@@ -649,6 +649,14 @@
 
     const main = mainContent();
     const categorize = (el) => categorizeWithMain(el, mainBoxOf(main, el));
+    // The author's byline, and the author boxes themes put under an article. A commenter's name
+    // (Genesis marks it itemprop="author" too) is not the byline.
+    const IN_COMMENTS = '[itemprop="comment"], .comment, .comments, #comments, .comment-list, .commentlist, .comments-section, #substack-comments, ol.notes li.note';
+    // WordPress block themes write the byline as .wp-block-post-author-name (no rel, no .author). In a
+    // query loop (a blog index, "More posts") it is another post's.
+    const bylineEl = [...(document.body?.querySelectorAll('a[rel~="author"], .author, .byline, [itemprop="author"]:not(meta):not(link), .wp-block-post-author-name, .wp-block-post-author__name') || [])]
+      .find((e) => !e.closest(IN_COMMENTS) && !e.closest(".wp-block-query, .wp-block-post-template")) || null;
+    const AUTHOR_BIO = '.author-bio, .author-description, .author__bio, .author__description, .author-box, .about-author, .author-info, .post-author-bio, .entry-author-bio, .saboxplugin-desc, [itemprop="author"] [itemprop="description"], .wp-block-post-author__bio, .wp-block-post-author-biography, .elementor-author-box__bio';
 
     pageLinks.length = 0;
     const linkDetails = collectLinks().map((a, i) => {
@@ -667,6 +675,16 @@
         nofollow: rels.includes("nofollow"),
         ugc: rels.includes("ugc"),
         sponsored: rels.includes("sponsored"),
+        author: rels.includes("author"),
+        me: rels.includes("me"),
+        // In the comments (or Tumblr's notes): the commenters' links, not the article's sources. A
+        // "Notes" section of endnotes (Quarto, R Markdown) is the article's own.
+        comment: !!a.closest(IN_COMMENTS),
+        // A link around a picture (Blogger and Substack link every image to its file).
+        // A lightbox may add hidden or overlay text ("Afbeelding vergroten"); an icon is usually an svg, so not that.
+        image: !!a.querySelector('img, picture, [role="img"]') || (!cleanText(a) && !!a.querySelector("svg")),
+        // WordPress's toolbar, shown to a logged-in owner: its links are WordPress's, not the site's.
+        toolbar: !!a.closest("#wpadminbar"),
         broken: !k.raw.trim(),
         context: categorize(a)
       };
@@ -1006,7 +1024,68 @@
       mainContentSelector: main?.selector || null,
       textRatio,
       authorMeta: document.querySelector('meta[name="author" i]')?.getAttribute("content") || "",
-      authorByline: cleanText(document.body?.querySelector('a[rel~="author"], .author, .byline, [itemprop="author"]:not(meta):not(link)')).slice(0, 100),
+      authorByline: cleanText(bylineEl).slice(0, 100),
+      // Where the byline may lead: rel=author links outside the comments, the byline itself when it
+      // is a link (or sits in one that holds only its name, not a whole post card), then the links in
+      // it. lib/trust-links.js picks the author page among them. At most 8.
+      authorLinks: (() => {
+        const out = [];
+        const add = (a) => {
+          if (!a || out.some((c) => c.el === a)) return;
+          const rels = (a.getAttribute("rel") || "").toLowerCase().split(/\s+/);
+          let href;
+          try { href = new URL(a.getAttribute("href") || "", document.baseURI).href.slice(0, 500); } catch { return; }
+          out.push({ el: a, href, text: cleanText(a).slice(0, 100), ugc: rels.includes("ugc"), author: rels.includes("author") });
+        };
+        for (const a of document.body?.querySelectorAll('a[rel~="author"][href]') || []) if (!a.closest(IN_COMMENTS)) add(a);
+        if (bylineEl) {
+          const around = bylineEl.matches("a[href]") ? bylineEl : bylineEl.closest("a[href]");
+          if (around && cleanText(around) === cleanText(bylineEl)) add(around);
+          for (const a of bylineEl.querySelectorAll("a[href]")) add(a);
+        }
+        return out.slice(0, 8).map(({ href, text, ugc, author }) => ({ href, text, ugc, author }));
+      })(),
+      // Same-page links to a section that exists ("#over", "About"): on a one-page site they stand
+      // for the About and contact pages. At most 50, each text cut to 100 characters.
+      sectionLinks: (() => {
+        const out = [];
+        // "#over", and "/#over" or "https://site/#over" on the page itself (a one-page menu that also
+        // works from the privacy page), also when the address bar carries ?fbclid= or no final slash.
+        const TRACKING = /^(utm_[a-z_]+|gclid|gbraid|wbraid|dclid|fbclid|msclkid|yclid|twclid|ttclid|li_fat_id|igshid|mc_cid|mc_eid|_ga|_gl|_hsenc|_hsmi|mkt_tok)$/i;
+        const pageOf = (href) => {
+          const u = new URL(href);
+          for (const k of [...u.searchParams.keys()]) if (TRACKING.test(k)) u.searchParams.delete(k);
+          const q = u.searchParams.toString();
+          return `${u.origin}${u.pathname.replace(/\/+$/, "")}${q ? `?${q}` : ""}`;
+        };
+        const here = pageOf(location.href);
+        // From the site's menu (a one-page site's), not a table of contents: Easy TOC and Rank Math put
+        // theirs in a <nav> too, inside the article or under a "toc" class.
+        const TOC = /(^|[-_\s])(toc|ez-toc|lwptoc|table-of-contents|tableofcontents|inhoudsopgave|sommaire|inhaltsverzeichnis|indice)([-_\s]|$)/i;
+        const inSiteMenu = (a) => {
+          if (!a.closest('nav, header, [role="navigation"], [role="banner"]') || a.closest("article")) return false;
+          for (let n = a; n && n !== document.body; n = n.parentElement) if (TOC.test(`${attrOf(n, "class")} ${attrOf(n, "id")}`)) return false;
+          return true;
+        };
+        for (const a of document.querySelectorAll('a[href*="#"]')) {
+          const raw = a.getAttribute("href") || "";
+          if (!raw.startsWith("#")) {
+            try { if (pageOf(new URL(raw, document.baseURI).href) !== here) continue; } catch { continue; }
+          }
+          let id = raw.slice(raw.indexOf("#") + 1);
+          try { id = decodeURIComponent(id); } catch { /* keep it as written */ }
+          if (!id || !document.getElementById(id)) continue;
+          out.push({ id: id.slice(0, 100), text: cleanText(a).slice(0, 100), menu: inSiteMenu(a) });
+          if (out.length >= 50) break;
+        }
+        return out;
+      })(),
+      // A short visible bio of the author (an author box under the article); at least 40 characters,
+      // so a box that only repeats the name doesn't count.
+      authorBio: (() => {
+        const el = [...(document.body?.querySelectorAll(AUTHOR_BIO) || [])].find((e) => !isHidden(e) && cleanText(e).length >= 40);
+        return el ? cleanText(el).length : 0;
+      })(),
       publishedMeta: document.querySelector('meta[property="article:published_time"]')?.getAttribute("content")
         || document.querySelector('time[datetime][pubdate], time[datetime][itemprop="datePublished"]')?.getAttribute("datetime") || "",
       modifiedMeta: document.querySelector('meta[property="article:modified_time"]')?.getAttribute("content")

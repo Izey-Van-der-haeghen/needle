@@ -307,10 +307,12 @@ describe("trust signals by kind of page", () => {
   it("a byline and dates are information on a home or category page, and scored on an article", async () => {
     const { analyzeEEAT, aiReadinessScore } = await import("../lib/geo.js");
     const shop = analyzeEEAT({ schema: [], og: { type: "website" }, externalLinkCount: 0 });
-    expect(shop.filter((s) => s.info).map((s) => s.label)).toEqual(["Author byline", "Published date", "Modified date"]);
+    // Author details (1.0.3) is information whenever no author is found: the byline row already says so.
+    // Since 1.0.3 sources are information on a page that isn't an article, like the byline and dates.
+    expect(shop.filter((s) => s.info).map((s) => s.label)).toEqual(["Author byline", "Author details", "Published date", "Modified date", "External citations"]);
     expect(collectFindings({ onpage: page(), tech: tech(), geo: { eeat: shop } }).map((x) => x.id)).not.toContain("eeat");
     const article = analyzeEEAT({ schema: [{ type: "Article", raw: { "@type": "Article", headline: "x" } }], og: {}, externalLinkCount: 0 });
-    expect(article.filter((s) => s.info)).toEqual([]);
+    expect(article.filter((s) => s.info).map((s) => [s.label, s.value])).toEqual([["Author details", "no author found"]]);
     expect(aiReadinessScore({ blockedSearchCount: 0 }, shop, []).score).toBeGreaterThan(aiReadinessScore({ blockedSearchCount: 0 }, article, []).score);
   });
 

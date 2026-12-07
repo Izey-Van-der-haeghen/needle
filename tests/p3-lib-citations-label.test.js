@@ -4,7 +4,9 @@ import { describe, it, expect } from "vitest";
 import { analyzeEEAT } from "../lib/geo.js";
 import { signalStatus } from "../lib/labels.js";
 
-const citations = (n) => analyzeEEAT({ schema: [], externalLinkCount: n }).find((s) => s.label === "External citations");
+// On an article: since 1.0.3 a page that isn't one gets the citations row as information only.
+const ARTICLE = [{ type: "Article", raw: { "@type": "Article", headline: "x" } }];
+const citations = (n) => analyzeEEAT({ schema: ARTICLE, externalLinkCount: n }).find((s) => s.label === "External citations");
 
 describe("the External citations label", () => {
   it("says missing for 0 links, too few for 1 or 2, ok for 3", () => {

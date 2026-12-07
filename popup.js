@@ -823,7 +823,11 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
   if (onpageData) {
     renderVerdict();
     // The report button appears once every check has answered, so a report is never half done.
-    loadGEO(gen).finally(() => { if (gen === auditGen) $('export-audit-header').hidden = false; });
+    // An analyser that throws on a page Needle didn't foresee must not leave the AI tab on
+    // "Checking AI search access…" for good: it says so, with a way to try again.
+    loadGEO(gen).catch((e) => {
+      if (gen === auditGen) rerender($('panel-ai'), errorBox('The AI checks failed on this page', e?.message || '', `<button type="button" class="primary-btn" data-refresh="onpage">Try again</button>`));
+    }).finally(() => { if (gen === auditGen) $('export-audit-header').hidden = false; });
     const verdict = computeIndexability(onpageData, technicalData);
     const health = computeHealthScore(onpageData, technicalData, snippetPx());
     // One sentence once the server check is in: the verdict and the score, as the screen shows them.

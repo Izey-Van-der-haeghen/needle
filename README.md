@@ -51,7 +51,7 @@
 
 **AI search** (its own tab)
 - Which AI search bots, training bots and user-fetch bots robots.txt allows for this page, what each bot does, and the rule that blocks it
-- Trust signals (author, dates, sources, organisation) and how easy the page is to quote
+- Trust signals (author and author details, dates, sources, About and contact pages, privacy policy, organisation) and how easy the page is to quote
 - llms.txt, for information
 
 ![The AI tab: AI crawlers in robots.txt with their purpose and status](store/screenshots/4-ai-1280x800.png)

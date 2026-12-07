@@ -18,9 +18,19 @@ English
 
 **Description**
 
-Needle shows what search engines and AI assistants see on any web page, and what to fix. Open it on a page and you get a verdict first, with the details one click away.
+Needle audits the page in your tab for Google and for AI search, and tells you what to fix first. Open it on a page and you get a verdict first, with the details one click away.
 
-One tool for classic SEO and for optimising for AI search, whatever you call it: GEO (generative engine optimisation), AEO (answer engine optimisation), LLMO (large language model optimisation) or AI SEO. Needle checks what lets AI search, such as ChatGPT search, Claude, Perplexity and Google's AI Overviews, reach and quote a page.
+It installs with five permissions and no warning, and asks for access to other websites only when a feature needs it. No server, no analytics, no ads, no upsells, and no tabs opened on install or update. Its indexing, structured-data and AI-bot rules follow Google's, Bing's and the AI companies' own documentation, and the code is open (MIT).
+
+One tool for classic SEO and for optimising for AI search, whatever you call it: GEO (generative engine optimisation), AEO (answer engine optimisation), LLMO (large language model optimisation) or AI SEO. Needle checks what lets AI search, such as ChatGPT search, Claude, Perplexity, Microsoft Copilot and Google's AI Overviews, reach and quote a page.
+
+Built to WCAG 2.2 AA in light and dark, and fully usable by keyboard.
+
+HAND IT OFF
+• "Fix this first": the problems from every check in one list, most important first, shown on the page in one click
+• What changed since your last audit of a page
+• Copy all issues as a Markdown list for a developer or writer, or as a ready-made prompt for your AI assistant
+• Download an HTML audit report, export comparisons as CSV or Markdown, copy links, images and results as a table
 
 ON-PAGE
 • Indexability verdict: HTTP status, redirects, robots meta and googlebot tags, X-Robots-Tag, robots.txt and canonical, each with a plain-language fix
@@ -38,8 +48,9 @@ TECHNICAL
 • Snippet controls (nosnippet, max-snippet, data-nosnippet) that limit quotes in search and AI Overviews
 
 AI SEARCH
-• Which AI search bots, training bots and user-fetch bots your robots.txt allows, and which ones actually affect AI answers
-• Trust signals (author, dates, sources, organisation) and how easy the page is to quote
+• Which of 18 AI crawlers and controls your robots.txt allows, grouped by purpose (AI search, training, fetches a user asks for), and which ones actually affect AI answers
+• Bing's noarchive and nocache, which keep a page out of Microsoft Copilot answers
+• Trust signals (author and author details, dates, sources, About and contact pages, privacy policy, organisation) and how easy the page is to quote
 • llms.txt, for information
 
 SPEED AND KEYWORDS (optional)
@@ -56,15 +67,9 @@ AI AND INTERNATIONAL
 • With your DataForSEO account: whether Google shows an AI Overview for a search, which pages it cites, and whether your page is one of them
 • Hreflang cluster check: each alternate's status, canonical, noindex and return link (up to 20)
 • Is the page in the XML sitemap? Do the http, https, www and non-www versions end on one URL?
-• What changed since your last audit of a page
 
 WORK THE WAY YOU LIKE
 • Popup or side panel that follows your tabs; right-click menu to audit a page or compare a linked page
-
-HAND IT OFF
-• "Fix this first": the problems from every check in one list, most important first, shown on the page in one click
-• Copy all issues as a Markdown list for a developer or writer, or as a ready-made prompt for your AI assistant
-• Download an HTML audit report, export comparisons as CSV or Markdown, copy links, images and results as a table
 
 PRIVATE BY DEFAULT
 Needle has no server, no analytics and no ads. It installs with no access to websites and reads a page only when you open it there (or, while it is open in the side panel, each tab you switch to and each page you open in it). Results stay in your browser. It contacts Google, Bing or DataForSEO only when you start a check that says so, and asks for access to other websites only when a feature needs it.
@@ -72,6 +77,7 @@ Needle has no server, no analytics and no ads. It installs with no access to web
 Free and open source (MIT). No account needed for the on-page, technical and AI checks. Source code: github.com/Izey-Van-der-haeghen/needle
 
 WHAT'S NEW IN 1.0.3
+• AI tab: the trust signals also check About and contact pages, author details and a privacy policy. Share buttons, “ask an AI” buttons and social profiles no longer count as sources, and sources are scored on articles only
 • Screen readers hear every result, and each button names what it acts on
 • Long words, long addresses and right-to-left text no longer push the side panel or the report sideways, also at 200% zoom
 • Addresses show their letters (Région, bücher.example); characters that could disguise an address stay encoded
