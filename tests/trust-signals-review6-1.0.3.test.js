@@ -71,3 +71,27 @@ describe("#3 a byline link to the lawyer's or doctor's own page, with a title ou
     ["Maître Marie Dupont", "Marie Dupont"], ["Avv. Mario Rossi", "Mario Rossi"], ["Jan Peeters", "Jan Peeters"], ["Dr.", ""]])("stripTitles(%s)", (n, out) =>
     expect(stripTitles(n)).toBe(out));
 });
+
+// The confirmation run after round 6: a byline's tag, category, service or post link whose slug repeats
+// its own text is not the author's page.
+describe("#4 other links in a byline with an unlinked author", () => {
+  const article = (url, byline, href, text) => ({ url, og: { type: "article" }, schema: [], links: { details: [] }, sectionLinks: [], authorByline: byline,
+    authorLinks: [{ href, text, ugc: false, author: false }] });
+  it.each([
+    ["By Jane Doe in Personal Finance", "https://www.x.com/category/personal-finance/", "Personal Finance"],
+    ["By Jane Doe · New York · Dec 3, 2026", "https://www.citynews.com/tag/new-york/", "New York"],
+    ["By John Smith, Data Protection team", "https://www.lawfirm.com/services/data-protection/", "Data Protection"],
+    ["Jan Peeters, Partner – Real Estate", "https://www.lawfirm.com/practice-areas/real-estate/", "Real Estate"],
+    ["By Jane Doe, Computer Science", "https://www.uni.edu/departments/computer-science/", "Computer Science"],
+    ["Door dr. An De Smet, Interne geneeskunde", "https://www.az-zuid.be/diensten/interne-geneeskunde/", "Interne geneeskunde"],
+    ["Interview by Sarah Miller with Jan Peeters", "https://www.x.com/2026/12/jan-peeters-wins-award/", "Jan Peeters"],
+    ["By Jan Peeters · Award news", "https://www.x.com/2026/12/jan-peeters-wins-award/", "Award news"],
+    ["By Jane Doe · Sint-Niklaas", "https://www.x.be/tag/sint-niklaas/", "Sint-Niklaas"]
+  ])("%s", (byline, href, text) => expect(row(analyzeEEAT(article("https://www.x.com/2026/12/story/", byline, href, text)), "Author details").value).toMatch(/^no author page/));
+
+  it("through the real content.js", async () => {
+    const d = await analyze(html(`<head><meta property="og:type" content="article"></head><article><h1>x</h1>
+      <div class="byline">By Jane Doe · <a href="https://www.citynews.com/tag/new-york/">New York</a> · Dec 3, 2026</div><p>x</p></article>`), { url: "https://www.citynews.com/2026/12/story/" });
+    expect(row(analyzeEEAT(d), "Author details").value).toMatch(/^no author page/);
+  });
+});
