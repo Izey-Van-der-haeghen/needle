@@ -63,7 +63,8 @@ describe("robots meta and X-Robots-Tag", () => {
     expect(copilotLimit("noarchive", "")).toBe("noarchive");
     expect(copilotLimit("noarchive", "nocache")).toBe("nocache"); // both: Bing treats it as nocache
     expect(copilotLimit("googlebot: noarchive", "")).toBe(null);
-    const f = collectFindings({ onpage: page({ robots: "noarchive" }), tech: tech() });
+    // On a fixed day: from 1 February 2027 Bing's rules change (tests/bing-copilot-1.1.0.test.js).
+    const f = collectFindings({ onpage: page({ robots: "noarchive" }), tech: tech(), now: NOW });
     expect(f.find((x) => x.id === "copilot-noarchive")).toMatchObject({ severity: "low", title: "Kept out of Microsoft Copilot answers" });
   });
 

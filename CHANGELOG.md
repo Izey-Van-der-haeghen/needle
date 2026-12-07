@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Bing:** robots.txt is checked for Bingbot too (its own group, then msnbot's, then `*`), in the Technical tab and the report. A page that robots.txt blocks for Bing, or that has a noindex for bingbot or msnbot only, shows in Fix this first.
+- **Microsoft Copilot:** Bing's new `ai-grounding` rule for Bingbot is read, and `noarchive` and `nocache` are dated. Bing honours the new rules from 1 February 2027 as it recrawls pages, ignores `noarchive` and `nocache` on a site where it finds one of the new rules, and stops reading the old rules for Copilot after 1 March 2027. Needle sees one page, so from 1 February it says a `noarchive` page *may* be kept out.
+- **Robots meta tag:** a tag that combines the new AI rules with noindex, such as `ai-grounding:disallow, noindex`, keeps its noindex.
+- **Sitemaps:** sitemaps that robots.txt places on your local network are no longer requested, unless the audited page is there too. On a public site, such a sitemap is reported as one search engines can't reach.
+- **Copy for AI:** a page's language tag is copied into the prompt only when it is a plain language code, such as `nl-BE`, so it can no longer add instructions.
+
 ## 1.0.3 (7 December 2026)
 
 - **Trust signals (AI tab):** three new rows. *About & contact* looks for links to an About page and to a contact page, email address or phone number (or contact details in schema), in English, Dutch, French, German, Spanish and Italian; *Author details* checks whether the byline leads to an author page, a bio or the author's profiles (scored on articles, and only when there is an author); *Privacy policy* looks for a link to one. *External citations* now counts distinct sources only: share buttons, “summarize with AI” buttons, social links, sponsored links, links in comments and links to pictures are left out, and the row says how many; like the byline and dates, it is scored on articles and information elsewhere. Sources cited in the article, social networks, topic archives and the privacy policies of Google, captchas and mailing services don't count as the site's own About, contact or privacy page; a legal notice (Impressum) is named as one. Everything is read from the page itself; nothing extra is fetched. If an AI check ever fails on a page, the AI tab says so and offers Try again.

@@ -8,7 +8,7 @@ import { buildCompareCsv, buildCompareMd, compareExportFilename } from './lib/co
 import { classifyIntent } from './lib/intent.js';
 import { readableHost } from './lib/idn.js';
 import { plural, pageText, exampleHtml, escapeHtml, tag, row, pixelWidth, pixelTag, charTag, fmtKB, cachedBanner, cwvTag, timeAgo, fmtNum, SNIPPET, sheetCell, tsv, hasUncleanFilename, popupSizeForZoom, isHtmlDocument, notHtmlNotice, localDate, inlineImageLabel, displayUrl, pathSlug } from './lib/popup-helpers.js';
-import { computeHealthScore, computeIndexability, detectMarketFromUrl, snippetDirectives, limitsSnippets, robotsBlocksIndexing, copilotLimit } from './lib/popup-compute.js';
+import { computeHealthScore, computeIndexability, detectMarketFromUrl, snippetDirectives, limitsSnippets, robotsBlocksIndexing, copilotUse } from './lib/popup-compute.js';
 import { sendWithRetry, safeSendTabMessage } from './lib/popup-messaging.js';
 import { readableError } from './lib/errors.js';
 import { initTheme, setTheme } from './lib/theme.js';
@@ -37,7 +37,7 @@ import { urlKey, withoutTracking } from './lib/urls.js';
 import { noConnection } from './lib/link-checker.js';
 import { whatsNewFor, CHANGELOG_URL } from './lib/whats-new.js';
 import { MAX_IMAGES as MAX_MEASURED_IMAGES } from './lib/image-sizer.js';
-import { CONTEXT_NAME, SEV_KIND, BOT_KIND_LABEL, botStatus, signalStatus, llmsStatus, SCHEMA_LEVEL, HREFLANG_LEVEL, h1Status, leftOutNote } from './lib/labels.js';
+import { CONTEXT_NAME, SEV_KIND, BOT_KIND_LABEL, botStatus, signalStatus, llmsStatus, SCHEMA_LEVEL, HREFLANG_LEVEL, h1Status, leftOutNote, copilotRow } from './lib/labels.js';
 import { fetchWithTimeout, readTextCapped } from './lib/fetch-helper.js';
 import { isLocalUrl, isSafeHttpUrl } from './lib/url-safety.js';
 import { withStoreLock } from './lib/store-lock.js';
@@ -873,8 +873,9 @@ function renderFindings() {
   const slot = $('findings-slot');
   if (!slot || !onpageData) return;
   const leftOutBefore = currentFindings.leftOut?.length || 0;
+  // Today's date: Bing's Copilot rules change on set days.
   currentFindings = collectFindings({
-    onpage: onpageData, tech: technicalData, geo: geoData, rendered: renderedData, imageRules, hreflangCluster, ...snippetPx()
+    onpage: onpageData, tech: technicalData, geo: geoData, rendered: renderedData, imageRules, hreflangCluster, ...snippetPx(), now: new Date()
   });
   const f = currentFindings;
   // A noindex header arrives with the server check, after the first list: announce the shorter list.
@@ -2589,6 +2590,10 @@ function renderTechnical(d, age) {
   const xrt = d.headers['x-robots-tag'];
   const sitemapPath = d.sitemap?.url ? (() => { try { return new URL(d.sitemap.url).pathname; } catch { return '/sitemap.xml'; } })() : '/sitemap.xml';
   const robots = d.robotsTxt || {};
+  // A crawler's robots.txt verdict for this URL. allowed null: the rules were too many to check in time, no verdict either way.
+  const robotsVerdict = (v) => v.allowed === null
+    ? `${tag('not checked', 'neutral')} <span class="muted">${escapeHtml(ROBOTS_NOT_CHECKED_NOTE)}</span>`
+    : v.allowed ? tag('allowed', 'good') : `${tag('blocked', 'bad')} <span class="mono">${escapeHtml(v.rule || '')}</span>`;
   return `
     ${cachedBanner(age, 'onpage', { always: true })}
     <div class="card">
@@ -2610,12 +2615,13 @@ function renderTechnical(d, age) {
     ${onpageData ? (() => {
       const dirs = snippetDirectives(onpageData.robots, xrt);
       const limited = dirs.some(limitsSnippets) || onpageData.dataNosnippetCount > 0;
-      const copilot = copilotLimit(onpageData.robots, xrt);
+      // The page's own rules for Copilot, dated (Bing changes what it reads on 1 February and after 1 March 2027).
+      const copilot = copilotRow(copilotUse(onpageData.robots, xrt, d.robotsTxt, new Date()));
       return `<div class="card">
       <h2>Snippet and AI controls</h2>
       <p class="muted">These limit what Google may quote in results and in AI Overviews.</p>
       ${row('Directives', dirs.length ? dirs.map((x) => tag(x, limitsSnippets(x) ? 'warn' : 'info')).join(' ') : '<span class="muted">none (Google may quote freely)</span>')}
-      ${copilot ? row('Microsoft Copilot', tag(copilot === 'nocache' ? 'link, title and snippet only' : 'left out of answers', 'warn')) : ''}
+      ${copilot ? row('Microsoft Copilot', `${copilot.status ? tag(...copilot.status) : ''}${copilot.notes.map((n) => `<div class="hint">${escapeHtml(n)}</div>`).join('')}`) : ''}
       ${row('data-nosnippet', `${onpageData.dataNosnippetCount ? `${plural(onpageData.dataNosnippetCount, 'element')} kept out of snippets` : '<span class="muted">none</span>'}${onpageData.dataNosnippetIgnored ? `<div class="hint">${fmtNum(onpageData.dataNosnippetIgnored)} more on other elements, which Google ignores: use it on a span, div or section.</div>` : ''}`)}
       ${limited ? '<div class="hint">Some text may not be quoted in search snippets or AI answers. Check that this is intended.</div>' : ''}
     </div>`;
@@ -2624,10 +2630,8 @@ function renderTechnical(d, age) {
     <div class="card">
       <h2>robots.txt</h2>
       ${row('File', robots.ok ? tag('found', 'good') : robots.status >= 400 && robots.status < 500 ? '<span class="muted">none (everything allowed)</span>' : tag(robots.status ? `HTTP ${robots.status}` : 'not reachable', 'warn'))}
-      ${robots.pathAllowed ? row('This URL for Googlebot', robots.pathAllowed.allowed === null
-        // The rules were too many to check in time: no verdict either way.
-        ? `${tag('not checked', 'neutral')} <span class="muted">${escapeHtml(ROBOTS_NOT_CHECKED_NOTE)}</span>`
-        : robots.pathAllowed.allowed ? tag('allowed', 'good') : `${tag('blocked', 'bad')} <span class="mono">${escapeHtml(robots.pathAllowed.rule || '')}</span>`) : ''}
+      ${robots.pathAllowed ? row('This URL for Googlebot', robotsVerdict(robots.pathAllowed)) : ''}
+      ${robots.bingAllowed ? row('This URL for Bingbot', robotsVerdict(robots.bingAllowed)) : ''}
       ${row('Sitemaps listed', robots.sitemaps?.length ? fmtNum(robots.sitemaps.length) : '<span class="muted">none</span>')}
       ${robots.sitemaps?.length ? `<ul class="plain-list mono">${robots.sitemaps.slice(0, 10).map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : ''}
       ${robots.ok ? `<details class="sub"><summary>Show robots.txt</summary><pre class="code" tabindex="0" role="region" aria-label="robots.txt">${escapeHtml((robots.text || '').slice(0, 20000))}</pre></details>` : ''}
@@ -2672,7 +2676,7 @@ async function sitemapCheck(box) {
     if (gen !== auditGen) return;
     announce(r.unreadable ? 'Could not read the sitemap' : r.found ? 'This page is listed in the sitemap' : 'This page is not listed in the sitemap');
     rerender(box, r.unreadable
-      ? `<p>${tag('could not read the sitemap', 'neutral')}</p><div class="hint">The sitemap did not answer, is a compressed .gz file, or is on another site: this check can't read those. Open it in a tab to check it.</div>`
+      ? `<p>${tag('could not read the sitemap', 'neutral')}</p><div class="hint">The sitemap did not answer, is a compressed .gz file, or is on another site or your local network: this check can't read those. Open it in a tab to check it.</div>`
       : r.found
       ? `<p>${tag('listed', 'good')} in <span class="mono wrap-anywhere">${escapeHtml(displayUrl(r.sitemap))}</span></p>`
       : `<p>${tag('not listed', 'warn')} <span class="muted">${r.complete ? `checked ${plural(r.filesRead, 'sitemap file')}` : r.unread ? `${fmtNum(r.unread)} of ${plural(r.filesRead, 'sitemap file')} could not be read` : `checked the first ${r.filesRead} files only`}</span></p>
