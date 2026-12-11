@@ -17,6 +17,6 @@ it("catches page text drawn as HTML when escaping is broken", async () => {
   expect(injected().length).toBeGreaterThan(0);
 });
 
-it("catches page text drawn as HTML in the report when escaping is broken", () => {
-  expect(hostileReport().querySelectorAll(`[${MARK}]`).length).toBeGreaterThan(0);
+it("catches page text drawn as HTML in the report when escaping is broken", async () => {
+  expect((await hostileReport()).querySelectorAll(`[${MARK}]`).length).toBeGreaterThan(0);
 });

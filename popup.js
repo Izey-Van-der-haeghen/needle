@@ -7,7 +7,7 @@ import { buildHtmlReport, mayLoadPageImage, LOCAL_NOT_LOADED, LOCAL_NO_THUMB, RO
 import { buildCompareCsv, buildCompareMd, compareExportFilename } from './lib/compare-export.js';
 import { classifyIntent } from './lib/intent.js';
 import { readableHost } from './lib/idn.js';
-import { plural, pageText, exampleHtml, escapeHtml, tag, row, pixelWidth, pixelTag, charTag, fmtKB, cachedBanner, cwvTag, timeAgo, fmtNum, SNIPPET, sheetCell, tsv, hasUncleanFilename, popupSizeForZoom, isHtmlDocument, notHtmlNotice, localDate, inlineImageLabel, displayUrl, pathSlug } from './lib/popup-helpers.js';
+import { plural, pageText, escapeHtml, tag, row, pixelWidth, pixelTag, charTag, fmtKB, cachedBanner, cwvTag, timeAgo, fmtNum, SNIPPET, sheetCell, tsv, hasUncleanFilename, popupSizeForZoom, isHtmlDocument, notHtmlNotice, localDate, inlineImageLabel, displayUrl, pathSlug, nameBit, pageToggle } from './lib/popup-helpers.js';
 import { computeHealthScore, computeIndexability, detectMarketFromUrl, snippetDirectives, limitsSnippets, robotsBlocksIndexing, copilotUse } from './lib/popup-compute.js';
 import { sendWithRetry, safeSendTabMessage } from './lib/popup-messaging.js';
 import { readableError } from './lib/errors.js';
@@ -26,7 +26,7 @@ import { CWV_GOOD, CWV_POOR } from './lib/crux.js';
 import { BING_ORIGINS } from './lib/bing.js';
 import { storeUrl } from './lib/links.js';
 import { buildIssuesMarkdown } from './lib/handoff.js';
-import { collectFindings, SEVERITY_LABEL } from './lib/findings.js';
+import { collectFindings } from './lib/findings.js';
 import { buildAiPrompt } from './lib/ai-prompt.js';
 import { aiProductVerdicts } from './lib/ai-verdict.js';
 import { aiProductsHtml, aiProductsSummary, AI_PRODUCTS_ANNOUNCE_MS, usagePrefsHtml } from './lib/views/ai-products.js';
@@ -41,27 +41,17 @@ import { urlKey, withoutTracking } from './lib/urls.js';
 import { noConnection } from './lib/link-checker.js';
 import { whatsNewFor, CHANGELOG_URL } from './lib/whats-new.js';
 import { MAX_IMAGES as MAX_MEASURED_IMAGES } from './lib/image-sizer.js';
-import { CONTEXT_NAME, SEV_KIND, BOT_KIND_LABEL, botStatus, signalStatus, llmsStatus, SCHEMA_LEVEL, HREFLANG_LEVEL, h1Status, leftOutNote, copilotRow, aiListCheckedLine } from './lib/labels.js';
+import { CONTEXT_NAME, BOT_KIND_LABEL, botStatus, signalStatus, llmsStatus, SCHEMA_LEVEL, HREFLANG_LEVEL, h1Status, copilotRow, aiListCheckedLine } from './lib/labels.js';
 import { fetchWithTimeout, readTextCapped } from './lib/fetch-helper.js';
 import { isLocalUrl, isSafeHttpUrl } from './lib/url-safety.js';
 import { withStoreLock } from './lib/store-lock.js';
 import { setIn, withPaths } from './lib/state-paths.js';
 import { confirmClick } from './lib/confirm-button.js';
-
-// ---------------------------------------------------------------------------
-// Icons (inline SVG, no emoji)
-// ---------------------------------------------------------------------------
-
-const ICON = {
-  copy: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="5" width="8" height="9" rx="1"/><path d="M3.5 10.5V3.4A1.4 1.4 0 0 1 4.9 2H10"/></svg>',
-  check: '<svg viewBox="0 0 16 16" aria-hidden="true"><polyline points="3 8.5 7 12 13 4.5"/></svg>',
-  external: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M9 3h4v4M13 3 7 9M11 9.5V13H3V5h3.5"/></svg>',
-  locate: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4.5"/><path d="M8 1v2.5M8 12.5V15M1 8h2.5M12.5 8H15"/></svg>'
-};
+import { handlerTable, hookList } from './lib/registry.js';
+import { ICON } from './lib/views/icons.js';
+import { findingsCardHtml } from './lib/views/findings.js';
 
 const DFS_LOOKUP_COST = DFS_COST.rankedKeywords + DFS_COST.domainOverview;
-/** At most 80 characters of a text, for a button's name ("Show this link on the page: Bikes"). */
-const nameBit = (t) => { const a = Array.from(String(t ?? '').replace(/\s+/g, ' ').trim()); return a.length > 80 ? `${a.slice(0, 79).join('')}…` : a.join(''); };
 /** Dollar amount with at most 3 decimals and no trailing zeros, e.g. $0.025. */
 const usd = (n) => `$${Number(n).toFixed(3).replace(/0+$/, '').replace(/\.$/, '')}`;
 
@@ -94,6 +84,22 @@ let imageMeasureNote = ''; // the last "Measure them" result, kept when the imag
 // another tab, or after Refresh, carries an older number and is dropped.
 let tabGen = 0; // bumped when the view switches to a tab
 let auditGen = 0; // bumped on every on-page and technical run, Refresh included
+
+/** The current audit's ticket. A check takes it before its first await and drops its answer when
+ *  ticket.stale is true: the audit it was for is over (Refresh, or the side panel moved to another
+ *  tab). The test pattern is in tests/helpers/stale.js. */
+function auditTicket() {
+  const gen = auditGen;
+  return { gen, get stale() { return gen !== auditGen; } };
+}
+
+// The audit's hook points (PLAN 2.7). A feature adds its own reset or follow-up with .add(fn) instead
+// of editing loadOnpageAndTechnical. Each hook gets {ticket, refresh}: onAuditStart before anything is
+// read, afterOnpage once the On-page tab shows the page, afterTechnical once the server check answered
+// or failed. A hook that throws is reported and the others still run (lib/registry.js).
+const onAuditStart = hookList('onAuditStart');
+const afterOnpage = hookList('afterOnpage');
+const afterTechnical = hookList('afterTechnical');
 
 // Requests that should stop when this view closes (link check, image sizes) carry this id;
 // the worker aborts them when this view's port disconnects, and sends link-check progress over it.
@@ -218,6 +224,35 @@ async function copyWithFeedback(btn, text, toast) {
     btn.style.minWidth = '';
   }, 1500);
 }
+
+// One copy listener for the whole popup (PLAN 2.2). A button with data-copy-fn="<name>" copies what
+// registerCopy(name, fn, toast) gave for that name, in any tab, and shows COPY_TOASTS' words for it.
+// fn gets the button and the event, so one name serves a button per item (data-* on the button says which).
+const copyFns = handlerTable('copy');
+const COPY_TOASTS = new Map();
+function registerCopy(name, fn, toast = 'Copied') {
+  copyFns.add(name, fn);
+  COPY_TOASTS.set(name, toast);
+}
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('[data-copy-fn]');
+  if (!btn) return;
+  const fn = copyFns.get(btn.dataset.copyFn);
+  // A copy nobody registered is a bug, but the reader pressed a button: say it didn't work.
+  if (!fn) { showToast('Could not copy'); return; }
+  copyWithFeedback(btn, fn(btn, e), COPY_TOASTS.get(btn.dataset.copyFn));
+});
+
+// Click actions by button id, in any tab (PLAN 2.7): onAction('kw-check', fn) instead of a branch in a
+// panel's else-if chain. fn gets the button and the event. A busy button never gets here: the capture
+// listener above stops its click.
+const actions = handlerTable('click action');
+const onAction = (id, fn) => actions.add(id, fn);
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('button[id]');
+  const fn = btn && actions.get(btn.id);
+  if (fn) fn(btn, e);
+});
 
 function download(filename, text, mime) {
   const blob = new Blob([text], { type: mime });
@@ -722,10 +757,10 @@ function attachStatePersistence() {
 
 async function loadOnpageAndTechnical(forceRefresh = false) {
   const gen = ++auditGen;
+  const hook = { ticket: auditTicket(), refresh: forceRefresh };
   // Refresh means a fresh look at everything, the saved link check and llms.txt answer included.
   refreshForced = forceRefresh;
   issuesShown = false; // reading the page again takes the marks off it
-  hreflangCluster = null; // the hreflang card is drawn again without its check result
   // A report made now must not mix the new page read with the last server check or AI checks.
   technicalData = null;
   renderedData = null;
@@ -735,7 +770,7 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
   const tab = currentTab;
   const url = pageUrl;
   techPending = true;
-  imageMeasureNote = '';
+  onAuditStart.run(hook);
   const onpagePanel = $('panel-onpage');
   const technicalPanel = $('panel-technical');
   // A refresh keeps the reader where they were: the same cards open, at the same scroll position.
@@ -795,6 +830,7 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
     applyImageRules(onpageData.images, imageRules);
     rerender(onpagePanel, renderOnpage(onpageData, onpageAge));
     attachOnpageHandlers();
+    afterOnpage.run(hook);
     // Most findings and the page's own verdict need only the page: show them now, so the
     // cards below don't jump when the server check arrives.
     renderVerdict();
@@ -825,8 +861,8 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
     // A failed page fetch is not a result worth keeping.
     if (!tech.cached && tech.data.status) setCache(techKey, tech.data);
     rerender(technicalPanel, renderTechnical(technicalData, technicalAge));
-    loadRendered(gen);
   }
+  afterTechnical.run(hook);
 
   if (onpageData) {
     renderVerdict();
@@ -862,11 +898,6 @@ function setPageToggle(btn, on, offLabel = 'Show on page') {
   btn.removeAttribute('aria-pressed');
   btn.textContent = on ? 'Hide on page' : offLabel;
 }
-/** A Show/Hide on page toggle. Its name is the label, then what it marks: "Show on page (links)".
- *  The "(links)" part is a hidden span named by aria-labelledby, so the name follows the label
- *  wherever the label is set. */
-const pageToggle = (id, what, on = false, offLabel = 'Show on page') =>
-  `<button type="button" class="secondary-btn" id="${id}" aria-labelledby="${id} ${id}-what">${on ? 'Hide on page' : offLabel}</button><span id="${id}-what" hidden>(${what})</span>`;
 
 let showAllFindings = false;
 // Whether "Show all on page" marks are on the page. Kept here, not read from the button: Fix this
@@ -876,15 +907,19 @@ function setIssuesButton() {
   setPageToggle($('toggle-issues'), issuesShown, 'Show all on page');
 }
 
+/** What collectFindings reads: the audit's data as it stands. Fix this first, the copies and the report
+ *  all take their findings from one list (currentFindings), built from these. */
+function findingInputs(now = new Date()) {
+  // Today's date: Bing's Copilot rules change on set days.
+  return { onpage: onpageData, tech: technicalData, geo: geoData, rendered: renderedData, imageRules, hreflangCluster, ...snippetPx(), now };
+}
+
 /** "Fix this first": every problem from every check, most important first. */
 function renderFindings() {
   const slot = $('findings-slot');
   if (!slot || !onpageData) return;
   const leftOutBefore = currentFindings.leftOut?.length || 0;
-  // Today's date: Bing's Copilot rules change on set days.
-  currentFindings = collectFindings({
-    onpage: onpageData, tech: technicalData, geo: geoData, rendered: renderedData, imageRules, hreflangCluster, ...snippetPx(), now: new Date()
-  });
+  currentFindings = collectFindings(findingInputs());
   const f = currentFindings;
   // A noindex header arrives with the server check, after the first list: announce the shorter list.
   if (f.leftOut?.length && f.leftOut.length !== leftOutBefore) {
@@ -892,40 +927,10 @@ function renderFindings() {
     const n = f.leftOut.length;
     leftOutAnnounceTimer = setTimeout(() => announce(`${plural(n, 'finding')} left out while the page is noindex`), 1500);
   }
-  const counts = ['critical', 'high', 'medium', 'low'].map((sv) => [sv, f.filter((x) => x.severity === sv).length]).filter(([, n]) => n);
-  const shown = showAllFindings ? f : f.slice(0, 8);
-  const wasOpen = $('findings-card') ? $('findings-card').open : true;
+  const open = $('findings-card') ? $('findings-card').open : true;
   // Re-renders (AI checks, link check, image sizes) keep what the reader opened and focused.
   const openWhy = new Set([...slot.querySelectorAll('details.sub[open]')].map((d) => d.dataset.fid));
-  rerender(slot, `<details class="card collapsible" id="findings-card"${wasOpen ? ' open' : ''}>
-    <summary id="findings-summary" data-focus-fallback><h2 class="card-title">Fix this first</h2>
-      ${f.length ? counts.map(([sv, n]) => tag(`${n} ${SEVERITY_LABEL[sv].toLowerCase()}`, SEV_KIND[sv])).join(' ') : tag('nothing found', 'good')}${f.leftOut?.length ? ` ${tag(`${f.leftOut.length} left out`, 'info')}` : ''}</summary>
-    <div class="card-body">
-      ${f.leftOut?.length ? `<p class="muted">${escapeHtml(leftOutNote(f.leftOut.length))}</p>
-        <details class="sub"><summary>Show the ${f.leftOut.length} left out</summary><ul class="plain-list muted">${f.leftOut.map((x) => `<li>${escapeHtml(x.title)}</li>`).join('')}</ul></details>` : ''}
-      ${f.length ? `<ol class="finding-list">${shown.map((x, i) => {
-        const targets = x.targets || [];
-        const locate = targets.length === 1
-          ? `<button type="button" class="locate" id="loc-${escapeHtml(x.id)}" aria-describedby="ft-${escapeHtml(x.id)}" data-highlight="${escapeHtml(JSON.stringify(targets[0]))}" aria-label="${escapeHtml(`Show on the page: ${nameBit(x.title)}`)}" title="Show on the page">${ICON.locate}</button>`
-          : targets.length > 1 ? `<button type="button" class="link-btn" id="show-${escapeHtml(x.id)}" aria-describedby="ft-${escapeHtml(x.id)}" data-finding-show="${i}">Show ${targets.length} on page</button>` : '';
-        return `<li class="finding">
-          <div class="finding-head">${tag(SEVERITY_LABEL[x.severity], SEV_KIND[x.severity])} <span class="finding-title" id="ft-${escapeHtml(x.id)}">${escapeHtml(x.title)}</span> ${locate}</div>
-          <details class="sub" data-fid="${escapeHtml(x.id)}"${openWhy.has(x.id) ? ' open' : ''}><summary id="why-${escapeHtml(x.id)}" aria-describedby="ft-${escapeHtml(x.id)}">Why and how · ${escapeHtml(x.area)}<span class="visually-hidden">: ${escapeHtml(nameBit(x.title))}</span></summary>
-            <p>${escapeHtml(x.why)}</p><p><strong>Fix:</strong> ${escapeHtml(x.fix)}</p>
-            ${x.examples?.length ? `<ul class="plain-list mono">${x.examples.slice(0, 8).map((e, i) => `<li>${exampleHtml(e, x.targets?.[i])}</li>`).join('')}</ul>${x.examples.length > 8 ? `<p class="muted">…and ${fmtNum(x.examples.length - 8)} more</p>` : ''}` : ''}
-          </details>
-        </li>`;
-      }).join('')}</ol>
-      ${f.length > 8 ? `<button type="button" class="link-btn" id="findings-more">${showAllFindings ? 'Show the top 8' : `Show all ${f.length}`}</button>` : ''}`
-      : '<p class="muted">The automated checks found nothing to fix. Still read the page as a visitor would.</p>'}
-      <div class="actions">
-        ${f.some((x) => x.targets?.length) ? pageToggle('toggle-issues', 'findings', issuesShown, 'Show all on page') : ''}
-        <button type="button" class="secondary-btn copy-btn" id="copy-dev" data-copy-fn="issuesMarkdown">Copy for a developer</button>
-        <button type="button" class="secondary-btn copy-btn" id="copy-ai" data-copy-fn="aiPrompt">Copy for AI</button>
-      </div>
-      <p class="muted">"Copy for AI" copies a prompt with this page's data for ChatGPT, Claude or Gemini.</p>
-    </div>
-  </details>`);
+  rerender(slot, findingsCardHtml({ findings: f, open, showAll: showAllFindings, openWhy, issuesShown }));
 }
 
 /** Mark findings on the page: all of them, or one finding's elements. Resolves false when the page didn't answer. */
@@ -1477,12 +1482,8 @@ async function autoRestoreSerpResult() {
 
 $('run-serp').addEventListener('click', () => loadSerp(false));
 let lastSerp = null;
-$('serp-result').addEventListener('click', (e) => {
-  const btn = e.target.closest('[data-serp-copy]');
-  if (!btn || !lastSerp) return;
-  copyWithFeedback(btn, tsv(['Position', 'Title', 'URL', 'Domain', 'Snippet', 'Featured snippet'],
-    lastSerp.organic.map((o) => [o.position, o.title, o.url, o.domain, o.snippet, o.isFeaturedSnippet ? 'yes' : ''])), 'Results copied: paste into a spreadsheet');
-});
+registerCopy('serpTsv', () => (lastSerp ? tsv(['Position', 'Title', 'URL', 'Domain', 'Snippet', 'Featured snippet'],
+  lastSerp.organic.map((o) => [o.position, o.title, o.url, o.domain, o.snippet, o.isFeaturedSnippet ? 'yes' : ''])) : ''), 'Results copied: paste into a spreadsheet');
 $('serp-keyword').addEventListener('keydown', (e) => { if (e.key === 'Enter') loadSerp(false); });
 
 function renderAiOverview(ai, me) {
@@ -1520,7 +1521,7 @@ function renderSerp(d, myDomain, age) {
     ${renderAiOverview(d.aiOverview, me)}
     <div class="card">
       <h2>Top ${plural(d.organic.length, 'result')}</h2>
-      <div class="actions"><button type="button" class="secondary-btn" data-serp-copy>Copy results as table</button></div>
+      <div class="actions"><button type="button" class="secondary-btn" data-copy-fn="serpTsv">Copy results as table</button></div>
       <ol class="serp-list">
         ${d.organic.map((o) => {
           const isMe = me && (o.domain || '').replace(/^www\./, '') === me;
@@ -1890,24 +1891,26 @@ async function runLinkCheck() {
   const urls = [...new Set(onpageData.links.details.filter((l) => /^https?:/.test(l.href)).map((l) => l.href))];
   if (!urls.length) return;
   const key = cacheKey('linkcheck', pageId(pageUrl));
-  if (!(await hasOrigins(ALL_SITES))) {
+  const ticket = auditTicket();
+  const access = await hasOrigins(ALL_SITES);
+  if (ticket.stale) return;
+  if (!access) {
     rerender($('link-check-status'), permissionNotice('To check whether links work, Needle has to request each linked page.').replace('data-grant="all-sites"', 'data-grant="all-sites" data-retry="check-broken"'));
     return;
   }
-  const gen = auditGen;
   setBusy(btn, true);
   rerender($('link-check-status'), `${loading(`Checking ${plural(urls.length, 'link')}…`)}<span class="muted" id="link-check-progress" aria-hidden="true"></span>`);
   try {
     const res = await sendWithRetry({ type: 'CHECK_LINKS', urls, pageUrl, viewId: viewId() });
     // Every link failed without an answer: that's the connection, not the links. Don't keep it.
     if (noConnection(res.data)) {
-      if (gen === auditGen) rerender($('link-check-status'), errorBox('No internet connection', 'None of the links answered. Check the connection and try again.'));
+      if (!ticket.stale) rerender($('link-check-status'), errorBox('No internet connection', 'None of the links answered. Check the connection and try again.'));
       return;
     }
     await setCache(key, res.data);
-    if (gen === auditGen) applyLinkCheckResults(res.data, 0);
+    if (!ticket.stale) applyLinkCheckResults(res.data, 0);
   } catch (e) {
-    if (gen === auditGen) rerender($('link-check-status'), errorBox('The link check stopped', e.message));
+    if (!ticket.stale) rerender($('link-check-status'), errorBox('The link check stopped', e.message));
   } finally {
     setBusy(btn, false);
   }
@@ -2155,7 +2158,10 @@ function renderImageItems() {
 async function measureImages() {
   const missing = [...new Set(getBodyImages().filter((i) => !i.bytes && /^https?:/.test(i.src)).map((i) => i.src))];
   if (!missing.length) return;
-  if (!(await hasOrigins(ALL_SITES))) {
+  const ticket = auditTicket();
+  const access = await hasOrigins(ALL_SITES);
+  if (ticket.stale) return;
+  if (!access) {
     const note = $('image-size-note');
     if (note) note.outerHTML = permissionNotice('To measure image files, Needle asks each image server for the file size.').replace('data-grant="all-sites"', 'data-grant="all-sites" data-retry="measure-images"');
     document.querySelector('[data-retry="measure-images"]')?.focus({ preventScroll: true });
@@ -2167,10 +2173,9 @@ async function measureImages() {
   // The button says it is busy, in place: no line moves, and keyboard focus stays on it.
   if (btn) btn.textContent = `Measuring ${plural(missing.length, 'image')}…`;
   else if ($('image-size-status')) $('image-size-status').textContent = `Measuring ${plural(missing.length, 'image')}…`;
-  const gen = auditGen;
   try {
     const res = await sendWithRetry({ type: 'FETCH_IMAGE_SIZES', urls: missing, pageUrl, viewId: viewId() });
-    if (gen !== auditGen) return;
+    if (ticket.stale) return;
     const sizes = res.data || {};
     onpageData.images.forEach((i) => {
       if (sizes[i.src] != null) i.bytes = sizes[i.src];
@@ -2184,9 +2189,11 @@ async function measureImages() {
     // The button is gone once every size is known: keep focus in the images card.
     if (hadFocus) ($('measure-images') || $('images-card')?.querySelector('summary'))?.focus();
   } catch (e) {
+    // The button and status line are the new audit's now, maybe measuring again: leave them.
+    if (ticket.stale) return;
     setBusy($('measure-images'), false);
     if ($('measure-images')) $('measure-images').textContent = missing.length === 1 ? 'Measure it' : 'Measure them';
-    if (gen === auditGen && $('image-size-status')) $('image-size-status').textContent = e.message;
+    if ($('image-size-status')) $('image-size-status').textContent = e.message;
   }
 }
 
@@ -2462,7 +2469,10 @@ async function runHreflangCluster() {
   const btn = $('hreflang-check');
   // Busy while it runs: a second Enter would load every alternate again.
   if (btn?.getAttribute('aria-disabled') === 'true') return;
-  if (!(await hasOrigins(ALL_SITES))) {
+  const ticket = auditTicket();
+  const access = await hasOrigins(ALL_SITES);
+  if (ticket.stale) return;
+  if (!access) {
     rerender(box, permissionNotice('To check the alternates, Needle loads each of them from its site.').replace('data-grant="all-sites"', 'data-grant="all-sites" data-retry="hreflang-check"'));
     return;
   }
@@ -2470,7 +2480,6 @@ async function runHreflangCluster() {
   const self = withoutTracking(pageUrl);
   const total = alternatesOf(self, onpageData.hreflang).length;
   rerender(box, loading(total > CLUSTER_MAX ? `Loading the first ${CLUSTER_MAX} of ${total} alternates…` : `Loading ${plural(total, 'alternate')}…`));
-  const gen = auditGen;
   // Alternates are chosen by the page: never request addresses on the user's own network.
   const pageIsLocal = isLocalUrl(pageUrl);
   const load = async (url) => {
@@ -2491,7 +2500,7 @@ async function runHreflangCluster() {
   } finally {
     setBusy(btn, false);
   }
-  if (gen !== auditGen) return;
+  if (ticket.stale) return;
   hreflangCluster = { rows, total };
   renderFindings();
   const bad = rows.filter((r) => r.problems.length).length;
@@ -2526,9 +2535,20 @@ function attachOnpageHandlers() {
   imageFilter = { kind: 'all' };
   renderLinkList();
   renderImagesCard();
-  const gen = auditGen;
-  if (!refreshForced) getCache(cacheKey('linkcheck', pageId(pageUrl))).then((hit) => { if (hit && gen === auditGen && onpageData) applyLinkCheckResults(hit.data, hit.age); });
 }
+
+// Each audit starts without the last one's alternates check and image-size note.
+onAuditStart.add(() => {
+  hreflangCluster = null; // the hreflang card is drawn again without its check result
+  imageMeasureNote = '';
+});
+// The saved link check comes back with the page, unless Refresh asked for a fresh look.
+afterOnpage.add(({ ticket, refresh }) => {
+  if (refresh) return;
+  getCache(cacheKey('linkcheck', pageId(pageUrl))).then((hit) => { if (hit && !ticket.stale && onpageData) applyLinkCheckResults(hit.data, hit.age); });
+});
+// The server check is in: compare its raw HTML with the rendered page (nothing to compare when it failed).
+afterTechnical.add(({ ticket }) => loadRendered(ticket.gen));
 
 // Delegated handlers for everything inside the on-page panel.
 $('panel-onpage').addEventListener('click', async (e) => {
@@ -2549,71 +2569,66 @@ $('panel-onpage').addEventListener('click', async (e) => {
     }
     return;
   }
-  const t = e.target.closest('button');
-  if (!t) return;
-  if (t.id === 'toggle-links') setLinkHighlight(!shownOnPage(t));
-  else if (t.id === 'check-broken') runLinkCheck();
-  else if (t.id === 'measure-images') measureImages();
-  else if (t.id === 'kw-check') checkKeyword();
-  else if (t.id === 'findings-more') { showAllFindings = !showAllFindings; renderFindings(); }
-  else if (t.id === 'recheck-images') recheckImages();
-  else if (t.id === 'toggle-issues') {
-    const on = !issuesShown;
-    issuesShown = on;
+  // "Show N on page" names its finding by ID: the drawn list can be a part of the whole (top 8, a filter).
+  const show = e.target.closest('[data-finding-show]');
+  const finding = show && currentFindings.find((x) => x.id === show.dataset.findingShow);
+  if (finding) {
+    issuesShown = true;
     setIssuesButton();
-    if (!(await showIssuesOnPage(currentFindings, on)) && on) { issuesShown = false; setIssuesButton(); }
-  } else if (t.dataset.findingShow != null) {
-    const finding = (showAllFindings ? currentFindings : currentFindings.slice(0, 8))[Number(t.dataset.findingShow)];
-    if (finding) {
-      issuesShown = true;
-      setIssuesButton();
-      if (!(await showIssuesOnPage([finding]))) { issuesShown = false; setIssuesButton(); }
-    }
-  }
-  else if (t.id === 'hreflang-check') runHreflangCluster();
-  else if (t.id === 'toggle-headings') {
-    const on = !shownOnPage(t);
-    try {
-      await safeSendTabMessage(currentTab.id, { type: on ? 'HIGHLIGHT_HEADINGS' : 'UNHIGHLIGHT_HEADINGS' });
-      setPageToggle(t, on);
-    } catch (err) { showToast(err.message); }
-  } else if (t.dataset.copyFn) {
-    const toast = { title: 'Title copied', description: 'Description copied', issuesMarkdown: 'Issues copied as Markdown', aiPrompt: 'Prompt copied: paste it into your AI assistant', linksTsv: 'Links copied: paste into a spreadsheet', imagesTsv: 'Images copied: paste into a spreadsheet' }[t.dataset.copyFn];
-    copyWithFeedback(t, copyFunctions[t.dataset.copyFn]?.(), toast);
+    if (!(await showIssuesOnPage([finding]))) { issuesShown = false; setIssuesButton(); }
   }
 });
 
+onAction('toggle-links', (t) => setLinkHighlight(!shownOnPage(t)));
+onAction('check-broken', () => runLinkCheck());
+onAction('measure-images', () => measureImages());
+onAction('kw-check', () => checkKeyword());
+onAction('findings-more', () => { showAllFindings = !showAllFindings; renderFindings(); });
+onAction('recheck-images', () => recheckImages());
+onAction('toggle-issues', async () => {
+  const on = !issuesShown;
+  issuesShown = on;
+  setIssuesButton();
+  if (!(await showIssuesOnPage(currentFindings, on)) && on) { issuesShown = false; setIssuesButton(); }
+});
+onAction('hreflang-check', () => runHreflangCluster());
+onAction('toggle-headings', async (t) => {
+  const on = !shownOnPage(t);
+  try {
+    await safeSendTabMessage(currentTab.id, { type: on ? 'HIGHLIGHT_HEADINGS' : 'UNHIGHLIGHT_HEADINGS' });
+    setPageToggle(t, on);
+  } catch (err) { showToast(err.message); }
+});
+
+registerCopy('title', () => onpageData?.title || '', 'Title copied');
+registerCopy('description', () => onpageData?.description || '', 'Description copied');
 /** Tab-separated table that pastes cleanly into Sheets or Excel. */
-const copyFunctions = {
-  title: () => onpageData?.title || '',
-  description: () => onpageData?.description || '',
-  metaTsv: () => {
-    if (!onpageData) return '';
-    const d = onpageData;
-    const h1s = d.headings.filter((h) => h.level === 1 && !h.hidden);
-    return [
-      ['url', d.url], ['title', d.title], ['title_length', charCount(d.title)],
-      ['description', d.description], ['description_length', charCount(d.description)],
-      ['canonical', d.canonical], ['robots', d.robots], ['lang', d.lang],
-      ['og_title', d.og.title], ['og_description', d.og.description], ['og_image', d.og.image],
-      ['h1', h1s.map((h) => h.text).join(' | ')], ['h1_count', h1s.length], ['word_count', d.wordCount]
-    ].map((r) => r.map(sheetCell).join('\t')).join('\n');
-  },
-  headingsMarkdown: () => (onpageData?.headings || []).map((h) => `${'#'.repeat(h.level)} ${h.text}`).join('\n'),
-  fullJson: () => JSON.stringify({ onpage: onpageData, technical: technicalData }, null, 2),
-  issuesMarkdown: () => (onpageData ? buildIssuesMarkdown(onpageData, technicalData, { findings: currentFindings }) : ''),
-  aiPrompt: () => (onpageData ? buildAiPrompt({ onpage: onpageData, tech: technicalData, findings: currentFindings }) : ''),
-  linksTsv: () => tsv(['URL', 'Link text', 'Region', 'Type', 'rel', 'Status'], (onpageData?.links?.details || []).map((l) => [
-    l.href, l.text, CONTEXT_NAME[l.context] || l.context, l.internal ? 'internal' : l.external ? 'external' : 'other',
-    [l.nofollow && 'nofollow', l.ugc && 'ugc', l.sponsored && 'sponsored'].filter(Boolean).join(' '),
-    l.checkedStatus ? `${l.checkedStatus.kind}${l.checkedStatus.status ? ' ' + l.checkedStatus.status : ''}` : ''
-  ])),
-  imagesTsv: () => tsv(['URL', 'Alt', 'Width', 'Height', 'KB', 'Issues'], getBodyImages().map((i) => [
-    i.src, (i.altMissing ?? !i.alt) ? '(no alt attribute)' : i.alt, i.naturalWidth || '', i.naturalHeight || '',
-    i.bytes ? (i.bytes / 1024).toFixed(1) : '', imageIssues(i).map(([t]) => t).join('; ')
-  ])),
-  schemaAll: () => JSON.stringify((onpageData?.schema || []).map((s) => s.raw), null, 2)
-};
+registerCopy('metaTsv', () => {
+  if (!onpageData) return '';
+  const d = onpageData;
+  const h1s = d.headings.filter((h) => h.level === 1 && !h.hidden);
+  return [
+    ['url', d.url], ['title', d.title], ['title_length', charCount(d.title)],
+    ['description', d.description], ['description_length', charCount(d.description)],
+    ['canonical', d.canonical], ['robots', d.robots], ['lang', d.lang],
+    ['og_title', d.og.title], ['og_description', d.og.description], ['og_image', d.og.image],
+    ['h1', h1s.map((h) => h.text).join(' | ')], ['h1_count', h1s.length], ['word_count', d.wordCount]
+  ].map((r) => r.map(sheetCell).join('\t')).join('\n');
+});
+registerCopy('headingsMarkdown', () => (onpageData?.headings || []).map((h) => `${'#'.repeat(h.level)} ${h.text}`).join('\n'));
+registerCopy('fullJson', () => JSON.stringify({ onpage: onpageData, technical: technicalData }, null, 2));
+registerCopy('issuesMarkdown', () => (onpageData ? buildIssuesMarkdown(onpageData, technicalData, { findings: currentFindings }) : ''), 'Issues copied as Markdown');
+registerCopy('aiPrompt', () => (onpageData ? buildAiPrompt({ onpage: onpageData, tech: technicalData, findings: currentFindings }) : ''), 'Prompt copied: paste it into your AI assistant');
+registerCopy('linksTsv', () => tsv(['URL', 'Link text', 'Region', 'Type', 'rel', 'Status'], (onpageData?.links?.details || []).map((l) => [
+  l.href, l.text, CONTEXT_NAME[l.context] || l.context, l.internal ? 'internal' : l.external ? 'external' : 'other',
+  [l.nofollow && 'nofollow', l.ugc && 'ugc', l.sponsored && 'sponsored'].filter(Boolean).join(' '),
+  l.checkedStatus ? `${l.checkedStatus.kind}${l.checkedStatus.status ? ' ' + l.checkedStatus.status : ''}` : ''
+])), 'Links copied: paste into a spreadsheet');
+registerCopy('imagesTsv', () => tsv(['URL', 'Alt', 'Width', 'Height', 'KB', 'Issues'], getBodyImages().map((i) => [
+  i.src, (i.altMissing ?? !i.alt) ? '(no alt attribute)' : i.alt, i.naturalWidth || '', i.naturalHeight || '',
+  i.bytes ? (i.bytes / 1024).toFixed(1) : '', imageIssues(i).map(([t]) => t).join('; ')
+])), 'Images copied: paste into a spreadsheet');
+registerCopy('schemaAll', () => JSON.stringify((onpageData?.schema || []).map((s) => s.raw), null, 2));
 
 // ---------------------------------------------------------------------------
 // Technical rendering
@@ -2800,14 +2815,16 @@ async function runVariantsCheck() {
 }
 
 async function variantsCheck(box) {
-  if (!(await hasOrigins(ALL_SITES))) {
+  const ticket = auditTicket();
+  const access = await hasOrigins(ALL_SITES);
+  if (ticket.stale) return;
+  if (!access) {
     rerender(box, permissionNotice('http and https count as different sites, so Needle needs access to request both.').replace('data-grant="all-sites"', 'data-grant="all-sites" data-retry="variants-check"'));
     return;
   }
   rerender(box, loading(variantsLoadingText(pageUrl)));
-  const gen = auditGen;
   const r = await checkHostVariants(pageUrl);
-  if (gen !== auditGen) return;
+  if (ticket.stale) return;
   // Each version: no answer (offline, a wrong address, a timeout), an HTTP error, or a page.
   const noAnswer = r.variants.filter((v) => v.error || !v.status).length;
   const httpErrors = r.variants.filter((v) => !v.error && v.status >= 400);
@@ -2839,11 +2856,8 @@ async function variantsCheck(box) {
     ${r.consistent || !pages ? '' : '<div class="hint">Redirect every version (http and https, with and without www) to one address with a permanent (301) redirect.</div>'}`);
 }
 
-$('panel-technical').addEventListener('click', (e) => {
-  const b = e.target.closest('button');
-  if (b?.id === 'sitemap-check') runSitemapCheck();
-  else if (b?.id === 'variants-check') runVariantsCheck();
-});
+onAction('sitemap-check', () => runSitemapCheck());
+onAction('variants-check', () => runVariantsCheck());
 
 function renderComparison(raw, rendered) {
   const diff = rendered.htmlLen - raw.htmlLen;

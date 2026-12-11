@@ -1,6 +1,10 @@
 import { describe, it, expect } from "vitest";
 import { buildIssuesMarkdown } from "../lib/handoff.js";
+import { collectFindings } from "../lib/findings.js";
 import { snippetDirectives } from "../lib/popup-compute.js";
+
+// The hand-off prints the findings the popup shows; these build that list as the popup does.
+const handoff = (onpage, tech, now) => buildIssuesMarkdown(onpage, tech, { findings: collectFindings({ onpage, tech, now }), now });
 
 describe("snippetDirectives", () => {
   it("collects snippet and AI-use directives from meta robots and X-Robots-Tag", () => {
@@ -19,7 +23,7 @@ describe("buildIssuesMarkdown", () => {
     hreflang: [{ lang: "en-UK", href: "/en" }],
     mixedContent: [{ tag: "img", url: "http://e.com/x.png" }]
   };
-  const md = buildIssuesMarkdown(onpage, { status: 200, headers: {}, robotsTxt: { ok: true, pathAllowed: { allowed: true, rule: null } } }, { now: new Date("2026-11-20T10:00:00Z") });
+  const md = handoff(onpage, { status: 200, headers: {}, robotsTxt: { ok: true, pathAllowed: { allowed: true, rule: null } } }, new Date("2026-11-20T10:00:00Z"));
 
   it("lists every kind of problem with a fix, grouped by priority, as Markdown", () => {
     expect(md).toMatch(/^# SEO issues: https:\/\/e\.com\/page/);
@@ -37,7 +41,7 @@ describe("buildIssuesMarkdown", () => {
 
   it("lists structured data and hreflang once the page may be indexed (left out while it is noindex)", () => {
     expect(md).not.toContain('Product: missing required "name"');
-    const indexable = buildIssuesMarkdown({ ...onpage, robots: "" }, { status: 200, headers: {}, robotsTxt: { ok: true, pathAllowed: { allowed: true, rule: null } } }, { now: new Date("2026-11-20T10:00:00Z") });
+    const indexable = handoff({ ...onpage, robots: "" }, { status: 200, headers: {}, robotsTxt: { ok: true, pathAllowed: { allowed: true, rule: null } } }, new Date("2026-11-20T10:00:00Z"));
     expect(indexable).toContain('Product: missing required "name"');
     expect(indexable).toContain("Invalid hreflang region");
   });
@@ -45,9 +49,8 @@ describe("buildIssuesMarkdown", () => {
 
 describe("buildIssuesMarkdown on GitHub and GitLab", () => {
   it("shows tags as code and keeps page text from adding links or tags", async () => {
-    const { buildIssuesMarkdown } = await import("../lib/handoff.js");
     const onpage = { url: "https://e.com/page", title: "[click](https://evil.example) *Sale*", description: "", robots: "", headings: [{ level: 1, text: "<details>Open" }, { level: 1, text: "B" }], images: [], schema: [], hreflang: [], links: { details: [] }, og: {} };
-    const md = buildIssuesMarkdown(onpage, null, { now: new Date(2026, 10, 22) });
+    const md = handoff(onpage, null, new Date(2026, 10, 22));
     expect(md).toContain("# SEO issues: \\[click\\](https://evil.example) \\*Sale\\*");
     expect(md).toContain("`<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">`");
     expect(md).toContain("  - \\<details\\>Open");

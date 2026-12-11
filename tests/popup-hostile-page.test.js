@@ -30,8 +30,8 @@ it("shows hostile texts as text in every tab, in History and in every check resu
   expect(sitemapCard().textContent).toContain(MARK);
 });
 
-it("keeps the hostile page's texts as text in the downloadable report too", () => {
-  const doc = hostileReport();
+it("keeps the hostile page's texts as text in the downloadable report too", async () => {
+  const doc = await hostileReport();
   expect([...doc.querySelectorAll(`[${MARK}], img[src="x"], [onerror]`)].map((el) => el.outerHTML.slice(0, 120))).toEqual([]);
   expect(doc.body.textContent).toContain(MARK);
 });

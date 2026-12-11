@@ -10,12 +10,31 @@
  *   welcome=1               show the first-run welcome note
  *   whatsnew=1              show "Needle was updated" (as after an update from 1.0.0)
  *   delay=<ms>              latency of every message (default 150)
+ *   tab=<name>              open that tab, as a saved popupState would
+ *
+ * The 1.1.0 views' states (PLAN 2.7), one full-check view each (dev/check/fullcheck.mjs): see STATES.
+ * A parameter the stub doesn't know throws, so a misspelt state can't draw the plain demo unnoticed.
  *
  * The preview never fabricates PageSpeed or DataForSEO results: those buttons
  * answer the way the real extension does without an API key or login.
  */
 (() => {
   const q = new URLSearchParams(location.search);
+  // Each state draws the demo with one new view filled. The step that builds the view fills in its
+  // state here (seed data, tab handlers); until then the state draws the plain demo.
+  const STATES = {
+    fx: "fx=1: Fix this first with a tracker from an earlier audit (step 17)",
+    filter: "filter=quick: Fix this first's Quick wins filter pressed (step 18)",
+    vitals: "vitals=1: Core Web Vitals from this visit (step 19)",
+    a11y: "a11y=1: Accessibility basics with counts and examples (step 20)",
+    release: "release=1: the release check's result (step 23)",
+    starters: "starters=1: the JSON-LD starters (step 24)",
+    list: "list=1: many pages of one site, 50 rows (step 25)"
+  };
+  const KNOWN = new Set(["theme", "access", "panel", "welcome", "whatsnew", "delay", "tab", ...Object.keys(STATES)]);
+  for (const k of q.keys()) {
+    if (!KNOWN.has(k)) throw new Error(`Needle preview: unknown parameter "${k}". Known: ${[...KNOWN].join(", ")}`);
+  }
   const DELAY = Math.max(0, Number(q.get("delay") ?? 150) || 0);
   const getSync = (url) => {
     const xhr = new XMLHttpRequest();
@@ -128,4 +147,17 @@
     sidePanel: { setPanelBehavior: async () => {}, open: async () => {} },
     contextMenus: { create: () => {}, removeAll: (cb) => cb && cb(), onClicked: listeners() }
   };
+
+  // filter=<value>: press Fix this first's filter button (#filter-findings-<value>) once, when the popup
+  // first draws it, the way a reader would. A redraw keeps the filter, so it is never pressed again.
+  if (q.has("filter")) {
+    const id = `filter-findings-${q.get("filter")}`;
+    const watch = new MutationObserver(() => {
+      const btn = document.getElementById(id);
+      if (!btn) return;
+      watch.disconnect();
+      btn.click();
+    });
+    watch.observe(document.documentElement, { childList: true, subtree: true });
+  }
 })();

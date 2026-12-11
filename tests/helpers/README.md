@@ -113,3 +113,46 @@ Wait for later content (the AI tab, a saved state) with `vi.waitFor`, never a fi
 ## The Settings harness
 
 `tests/helpers/options-harness.js` loads the real `options.html`, `theme-boot.js` and `options.js` the same way. `loadOptions({ local, sync, allowed })` resolves to `{ storage }` once `options.js` has filled the form; `allowed` (default `true`) is Chrome's answer to the host access Settings asks for. Nothing is fetched: stub `fetch` with `vi.stubGlobal`, and honour `signal` in the stub when a deadline matters.
+
+## Announcements
+
+`tests/helpers/announce.js` checks what a screen reader hears against what the screen shows. Result areas are not live regions: each result says one short sentence in `#sr-status`, and it must be the headline on the screen.
+
+- `said()`: what `#sr-status` says now.
+- `shown(box)`: the headline in a result box as a screen reader reads it (the first `p .tag` or `.notice strong`, without its `aria-hidden` symbol).
+- `wait(expected)`: waits until `#sr-status` says `expected` (a string exactly, or a RegExp), and resolves to it.
+
+`tests/popup-announcements.test.js` is frozen since 1.1.0. A new feature checks its own announcements in `tests/popup-announce-<feature>.test.js` with these helpers.
+
+## Stale answers
+
+An answer that arrives after Refresh, or after the side panel moved to another tab, belongs to an audit that is over. `popup.js` takes a ticket (`auditTicket()`) before a check's first await, and drops the answer when `ticket.stale` is true. `tests/helpers/stale.js` holds the test pattern; its header shows it in full:
+
+- `holdNext(obj, method, value)` holds the next call of `obj[method]` until `release()`, or `fail(error)`. A check has two places to hold: its first await (`chrome.permissions.contains`), and its answer once the request is out (a `runtime` handler given to `loadPopup`, such as `CHECK_LINKS`, or `globalThis.fetch`);
+- `startNewAudit()` presses Refresh and waits until the new audit has finished and said its result;
+- `settle()` lets released answers arrive.
+
+Prove each guard once by dropping its `ticket.stale` check: the test must fail. `tests/plumbing-stale-1.1.0.test.js` holds both places for every check there is today.
+
+## The audit's hooks
+
+`popup.js` runs `onAuditStart`, `afterOnpage` and `afterTechnical` hooks in every audit, and `findingInputs()` gathers what Fix this first is built from. A feature adds a hook with `.add(fn)` or an input to `findingInputs()`; `tests/popup-hooks-1.1.0.test.js` shows how to test that it runs, in the real popup.
+
+## The hostile page
+
+`tests/helpers/hostile-page.js` gives the popup a page whose every text is an injection attempt; `tests/popup-hostile-page.test.js` is the one test that visits everything and finds no element made from page text. A feature adds a file instead of editing the helper:
+
+- `tests/helpers/boxes/<feature>.js`: `export const boxes = ["<box id>", …]` (they join `RESULT_BOXES`, which the test reads) and `export async function visit(kit)`, which fills them. It runs after every `…-check` button was pressed.
+- `tests/helpers/report-parts/<feature>.js`: `export function reportInput(kit)`, which returns the feature's fields of `buildHtmlReport`'s input with hostile values. They merge into the hostile report's input, which already has the hostile page, its server check (`technical`, from `analyzeTechnical`), the AI checks and Fix this first, so every section is drawn. A field inside an object adds to it: `{ technical: { raw: { view } } }` keeps the rest of `technical`.
+- Either file may also `export function onpage(kit)`: fields the tab's page gains (as `content.js` will read them), for the popup's hostile run and the report alike.
+
+Two files can't set the same field, or a field inside another file's: the harness throws and names both.
+
+Either file may also add to the hostile server. What it adds reaches the popup's run (`hostileOptions`, `hostileFetch`) and the report's server check alike:
+
+- `export function serve(pages, kit)` changes the server's pages in place. `pages` maps an address to `{ status, headers, text }`: the page, robots.txt and sitemap.xml, plus what the files before it added (in file-name order, `boxes/` first). Add a page at a new address, or add to a page: a group to robots.txt, a tag to the page's head, a header. Never take an attempt away: the harness throws when a page holds fewer attempts after a file than before, and when a new page holds none. The tab's `pageFetchAll` reads these pages.
+- `export function fetch(url, kit)` returns a new answer for an address it handles (`kit.answer(…)`, or a `Response`), and `undefined` for any other. It must answer at once, not with a promise. `hostileFetch` asks it before its own answers, so it serves the popup's own requests: another host, the release check, an extension fetch. In the tab, an address it answers goes through the real `pageFetchAll` (lib/page-fetch.js, run from its source with that answer as its `fetch`), so the final address, a redirect, the cut at `maxBytes` and decoding are Needle's own. Use it for an address no page has (a made-up address, a file sent as bytes). Two files answering the same address throw.
+
+`kit` holds `PAYLOAD`, `PAYLOAD_NO_SPACE`, `hostile(value)` (the payload in every string), the demo fixture `FX`, `SITE`, `COMPETITOR`, `drawn(id, selector)`, which waits until a box shows its result, and for the server `answer(url, text, { status, headers, redirected })`, `escapeXml(text)` and `escapeAttr(text)`. Both folders are knip entries in `dev/check/knip.json`. `tests/hostile-registrations-1.1.0.test.js` checks that every file is loaded.
+
+`hostileReport(regs)` is async, because it runs the server check on the same server the popup gets: `const doc = await hostileReport()`.

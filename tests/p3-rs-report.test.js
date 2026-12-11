@@ -5,7 +5,7 @@
 // - P3-14: right-to-left page text after a label, in a social card or in a heading example sits in
 //   <bdi>, so its punctuation stays on its own side.
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
@@ -68,7 +68,8 @@ describe("the report's contents and section headings", () => {
   });
 
   it("use the popup's card and tab titles", () => {
-    const js = read("popup.js");
+    // popup.js and the card builders it draws with (lib/views/, since 1.1.0).
+    const js = [read("popup.js"), ...readdirSync(path.join(ROOT, "lib/views")).filter((f) => f.endsWith(".js")).map((f) => read(`lib/views/${f}`))].join("\n");
     const html = read("popup.html");
     const popupTitles = new Set([
       // Card titles, without the count or score after them: "Headings (${…})" is "Headings".

@@ -467,10 +467,12 @@ describe("9. collectFindings uses the now it is given (docs-schema review M6)", 
     expect(ids(collect({ ...input, now: FEB1 }))).toContain("noindex-meta");
   });
 
-  it("buildIssuesMarkdown passes its now on when it builds the list itself", () => {
+  // Since 1.1.0 step 2 the hand-off builds no list of its own: it prints the popup's, collected with one now.
+  it("buildIssuesMarkdown prints the list collected with the caller's now", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(DEC7);
-    const md = handoff.buildIssuesMarkdown(page({ robots: "noarchive" }), tech(), { imageRules: {}, now: MAR2 });
+    const input = { onpage: page({ robots: "noarchive" }), tech: tech() };
+    const md = handoff.buildIssuesMarkdown(input.onpage, input.tech, { findings: collect({ ...input, now: MAR2 }), now: MAR2 });
     expect(md).toContain("noarchive no longer keeps this page out of Copilot");
     expect(md).not.toContain("Kept out of Microsoft Copilot answers");
   });

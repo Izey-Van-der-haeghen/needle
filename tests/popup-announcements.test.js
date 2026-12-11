@@ -2,11 +2,14 @@
 // Result areas are not live regions (a whole result read out is too much): each result says one
 // short sentence in #sr-status instead, and it must be the headline the screen shows. Removing an
 // announce() call, or announcing other words than the screen, fails this test.
+// Frozen since 1.1.0: a new feature checks its announcements in tests/popup-announce-<feature>.test.js,
+// with said, shown and wait from tests/helpers/announce.js.
 import { it, expect, vi, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadPopup } from "./helpers/popup-harness.js";
+import { said, shown } from "./helpers/announce.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FX = JSON.parse(readFileSync(path.join(ROOT, "dev/preview/fixtures/riverside.json"), "utf8"));
@@ -16,15 +19,6 @@ const pageFetchAll = (requests) => (requests || []).map((r) => {
   return { ok: p.status < 400, status: p.status, url: r.url, redirected: false, headers: p.headers, text: p.text, truncated: false, ms: 40 };
 });
 
-const said = () => document.getElementById("sr-status").textContent;
-/** The headline as a screen reader reads it: the tag's words without its aria-hidden symbol. */
-const shown = (box) => {
-  const el = box.querySelector("p .tag, .notice strong");
-  if (!el) return "";
-  const copy = el.cloneNode(true);
-  copy.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
-  return copy.textContent.trim();
-};
 const click = (id) => document.getElementById(id).click();
 
 // One popup for the whole file (popup.js runs once); each test may answer the worker's messages.
