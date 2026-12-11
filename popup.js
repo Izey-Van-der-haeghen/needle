@@ -29,7 +29,8 @@ import { buildIssuesMarkdown } from './lib/handoff.js';
 import { collectFindings, SEVERITY_LABEL } from './lib/findings.js';
 import { buildAiPrompt } from './lib/ai-prompt.js';
 import { aiProductVerdicts } from './lib/ai-verdict.js';
-import { aiProductsHtml, aiProductsSummary, AI_PRODUCTS_ANNOUNCE_MS } from './lib/views/ai-products.js';
+import { aiProductsHtml, aiProductsSummary, AI_PRODUCTS_ANNOUNCE_MS, usagePrefsHtml } from './lib/views/ai-products.js';
+import { readUsagePrefs } from './lib/ai-prefs.js';
 import { snapshotOf, recordSnapshot } from './lib/changes.js';
 import { termFrequency, keywordPlacement } from './lib/terms.js';
 import { readability } from './lib/readability.js';
@@ -40,7 +41,7 @@ import { urlKey, withoutTracking } from './lib/urls.js';
 import { noConnection } from './lib/link-checker.js';
 import { whatsNewFor, CHANGELOG_URL } from './lib/whats-new.js';
 import { MAX_IMAGES as MAX_MEASURED_IMAGES } from './lib/image-sizer.js';
-import { CONTEXT_NAME, SEV_KIND, BOT_KIND_LABEL, botStatus, signalStatus, llmsStatus, SCHEMA_LEVEL, HREFLANG_LEVEL, h1Status, leftOutNote, copilotRow } from './lib/labels.js';
+import { CONTEXT_NAME, SEV_KIND, BOT_KIND_LABEL, botStatus, signalStatus, llmsStatus, SCHEMA_LEVEL, HREFLANG_LEVEL, h1Status, leftOutNote, copilotRow, aiListCheckedLine } from './lib/labels.js';
 import { fetchWithTimeout, readTextCapped } from './lib/fetch-helper.js';
 import { isLocalUrl, isSafeHttpUrl } from './lib/url-safety.js';
 import { withStoreLock } from './lib/store-lock.js';
@@ -1034,7 +1035,7 @@ const robotsPath = () => { try { const u = new URL(withoutTracking(pageUrl)); re
 function renderAiProducts(gen = auditGen, sourcesOpen = !!$('ai-products-sources')?.open) {
   const slot = $('ai-products-slot');
   if (!slot || !geoData || gen !== auditGen) return;
-  geoData.verdicts = aiProductVerdicts({ onpage: onpageData, tech: technicalData, aiAccess: geoData.aiAccess, path: robotsPath(), now: new Date() });
+  geoData.verdicts = aiProductVerdicts({ onpage: onpageData, tech: technicalData, aiAccess: geoData.aiAccess, path: robotsPath(), prefs: geoData.prefs, now: new Date() });
   rerender(slot, aiProductsHtml(geoData.verdicts, { sourcesOpen, externalIcon: ICON.external }));
   clearTimeout(aiProductsAnnounceTimer);
   const summary = aiProductsSummary(geoData.verdicts);
@@ -1066,7 +1067,9 @@ async function loadGEO(gen = auditGen) {
   const score = aiReadinessScore(aiAccess, eeat, citability);
   // A 4xx robots.txt means "no rules"; 429 and 5xx mean crawlers stay away, so nothing is known.
   const robotsKnown = !!technicalData?.robotsTxt?.ok || ((technicalData?.robotsTxt?.status || 0) >= 400 && technicalData.robotsTxt.status < 500 && technicalData.robotsTxt.status !== 429);
-  geoData = { aiAccess, eeat, citability, llmsTxt, score, robotsKnown };
+  // Usage preferences (Content-Signal, the training group): information only, never scored or a finding.
+  const usagePrefs = readUsagePrefs(technicalData?.robotsTxt || null, pagePath);
+  geoData = { aiAccess, eeat, citability, llmsTxt, score, robotsKnown, prefs: usagePrefs };
   renderFindings();
 
   // allowed is null when robots.txt had too many rules to check in time (lib/robots.js): neither blocked nor allowed.
@@ -1084,6 +1087,7 @@ async function loadGEO(gen = auditGen) {
       <p class="muted">Can AI search engines reach and quote this page? ${escapeHtml(AI_SCORE_NOTE)}</p>
       ${aiAccess.cloudflareManaged ? '<div class="hint">Cloudflare manages this robots.txt. Its AI Crawl Control may also block AI bots at the network level (HTTP 403), even ones allowed below. Check AI Crawl Control in the Cloudflare dashboard.</div>' : ''}
       <h3>AI crawlers in robots.txt ${!robotsKnown ? tag('robots.txt not read', 'warn') : blockedSearch.length ? tag(`${plural(blockedSearch.length, 'AI answer bot')} blocked`, 'bad') : uncheckedSearch.length ? tag(`${plural(uncheckedSearch.length, 'AI answer bot')} not checked`, 'neutral') : tag('AI answer bots allowed', 'good')}</h3>
+      <p class="muted">${escapeHtml(aiListCheckedLine())}</p>
       <ul class="bot-list">
         ${aiAccess.bots.map((b) => `
           <li>
@@ -1094,6 +1098,7 @@ async function loadGEO(gen = auditGen) {
             <span class="bot-purpose">${escapeHtml(b.purpose)}</span>
           </li>`).join('')}
       </ul>
+      ${usagePrefsHtml(usagePrefs)}
       <h3>llms.txt <span class="muted">(information only)</span></h3>
       ${row('/llms.txt', !llmsTxt ? tag('could not check', 'neutral') : llmsTxt.summary?.ok ? tag(llmsTxt.summary.size ? `found, ${fmtKB(llmsTxt.summary.size)}` : 'found', 'good') : tag(...llmsStatus(llmsTxt.summary)))}
       ${row('/llms-full.txt', !llmsTxt ? tag('could not check', 'neutral') : tag(...llmsStatus(llmsTxt.full)))}
