@@ -15,12 +15,18 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle shows this finding for each content image that is lazy-loaded and sits in the first screen of the page. Lazy means `loading="lazy"` or an attribute a lazy-load script uses, such as `data-src` or `data-srcset`. The first screen is the height of your browser window from the top of the page, whatever you have scrolled.
+
+A lazy image waits until the browser has worked out the layout, so the first image a visitor sees arrives later. When it is the largest element on screen, that slows Largest Contentful Paint.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+Remove `loading="lazy"` (or the lazy-load class or attribute) from images in the first screen; keep it for images further down. For the main image, `fetchpriority="high"` can make it load sooner:
+
+```html
+<img src="hero.jpg" alt="…" width="1200" height="630" fetchpriority="high">
+```
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- web.dev, [Browser-level image lazy loading for the web](https://web.dev/articles/browser-level-image-lazy-loading): “Don't lazy-load images that are likely to be in-viewport when the page loads, especially LCP images.” Checked 11 December 2026.

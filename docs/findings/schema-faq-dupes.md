@@ -15,12 +15,15 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle reads the questions in every FAQPage item in the page's JSON-LD and shows this finding when the same question appears more than once. Questions are compared without case and with spaces collapsed. The finding lists the repeated ones.
+
+This usually means a template or plugin writes the FAQ twice, or two FAQ blocks overlap. Google no longer shows FAQ rich results, so the markup's value is now mostly for other tools that read it.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+Keep each question once. If two plugins both write FAQ markup, turn it off in one of them.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [Latest documentation updates](https://developers.google.com/search/updates): “The FAQ rich result feature is no longer shown in Google Search results, as announced in the changelog entry in May 2026.” Checked 11 December 2026.
+- Needle's own rule: a repeated question is reported as a sign of a template or plugin error. No search engine documents a rule for repeated FAQ questions.

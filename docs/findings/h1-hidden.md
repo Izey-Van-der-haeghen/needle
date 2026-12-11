@@ -15,12 +15,17 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle shows this finding when an `<h1>` on the page is hidden from readers: it has the `hidden` attribute, is styled `display: none` or `visibility: hidden`, or sits inside an element that is. `aria-hidden` doesn't count, because the text is still on screen.
+
+Needle checks at the size of your browser window. An H1 that only a mobile or desktop layout hides is common in responsive themes; if it holds the main topic, the visible page has no main heading at that size. A page without any H1 gives [No H1 heading](h1-missing.md) instead.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+1. Check at a phone and a desktop width which heading the visible page shows as its main one.
+2. If the hidden H1 holds the main topic, show it, or move the H1 to the heading that is visible.
+3. If it is a leftover of the theme, remove it.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- W3C WAI, [Headings](https://www.w3.org/WAI/tutorials/page-structure/headings/): “Headings communicate the organization of the content on the page.” Checked 11 December 2026.
+- Needle's own rule: a main heading that readers don't see at the current screen size is Needle's concern for readers; no search engine documents a rule for hidden headings.

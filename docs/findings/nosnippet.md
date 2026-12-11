@@ -15,12 +15,17 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle shows this finding when the robots meta tag or X-Robots-Tag header, for all crawlers or for googlebot, says `nosnippet` or `max-snippet` with a number from 0 to 99. A rule only for another crawler doesn't count, and neither does `data-nosnippet` on part of the page.
+
+Besides the snippet under the title link, these rules limit what Google's AI Overviews and AI Mode may use from the page.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+- If you want the page quoted, remove `nosnippet`, or raise `max-snippet` (`-1` means no limit).
+- To keep only one part out of snippets, put `data-nosnippet` on that `<span>`, `<div>` or `<section>` instead of limiting the whole page.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [Robots meta tag, data-nosnippet, and X-Robots-Tag specifications](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag), on nosnippet: “will also prevent the content from being used as a direct input for AI Overviews and AI Mode.” Checked 11 December 2026.
+- Google Search Central, [Robots meta tag, data-nosnippet, and X-Robots-Tag specifications](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag), on max-snippet: “will also limit how much of the content may be used as a direct input for AI Overviews and AI Mode.” Checked 11 December 2026.
+- Needle's own rule: a max-snippet under 100 characters counts as a limit worth reporting; a higher number doesn't. Google sets no such line.

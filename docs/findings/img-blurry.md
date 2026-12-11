@@ -15,12 +15,20 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle compares each content image's file width with the width it is shown at on the page, in CSS pixels. It shows this finding when the image is shown more than 5% wider than its file: the browser stretches it. With a `srcset`, Needle uses the file the browser picked. SVG images and lazy images that haven't loaded yet aren't judged.
+
+The check is at your current window size, so a narrow window can hide a problem a wide screen has.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+Use a larger file, or add a `srcset` with larger versions so each screen gets a file that fills the box:
+
+```html
+<img src="photo-800.jpg" srcset="photo-800.jpg 800w, photo-1600.jpg 1600w" sizes="(min-width: 900px) 800px, 100vw" alt="…" width="800" height="533">
+```
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [Google image SEO best practices](https://developers.google.com/search/docs/appearance/google-images): “High-quality photos appeal to users more than blurry, unclear images.” Checked 11 December 2026.
+- web.dev, [Responsive images](https://web.dev/learn/design/responsive-images): “Images with lower pixel densities can look fuzzy.” Checked 11 December 2026.
+- Needle's own rule: the 5% margin is Needle's own, so that rounding doesn't count as stretching.

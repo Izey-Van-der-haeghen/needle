@@ -1,8 +1,10 @@
 # How Needle decides
 
-Needle checks the page in your tab and lists what to fix first. Each finding it can show has a page here, with the text Needle shows, taken from its code.
+Needle checks the page in your tab and lists what to fix first. Each finding it can show has a page here: the text Needle shows, taken from its code, when Needle shows it, how to fix it, and the sources it rests on.
 
-The sections on when Needle shows a finding, how to fix it and the sources it rests on are still being written. Where a rule rests on official documentation, its page will quote it with the date it was checked; where it is Needle's own rule or limit, the page will say so.
+Where a rule rests on official documentation, its page quotes it with the date it was checked; where it is Needle's own rule or limit, the page says so.
+
+In Needle, severity orders the list, from critical to low. It is Needle's judgement of how much a problem can cost, not a measured effect. On a page set to noindex, Needle leaves out the findings that only matter in search results, and says so.
 
 ## Findings
 

@@ -17,12 +17,26 @@ The fix names the first trust signal that is missing, so it differs from page to
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle checks the page for signals that help readers, and AI tools, judge who stands behind it. It shows this finding when at least three of them are missing or weak:
+
+- **Author byline:** an author named on the page, in `<meta name="author">` or in the schema's `author`;
+- **Author details:** for a person, a link to an author page, a short bio or profiles elsewhere (`sameAs`); for an organisation named as author, its About page, a description or profiles;
+- **Published date** and **Modified date**, in the schema or in `article:published_time` and `article:modified_time`;
+- **External citations:** at least three links to other sites in the main content, not counting share buttons, social profiles, sponsored links and comment links;
+- **About & contact:** links to an About page and to a contact page, email address or phone number;
+- **Privacy policy:** a link to it;
+- **Person entity:** when the schema has a Person, at least one `sameAs` profile;
+- **Organization entity:** Organization schema with a logo and `sameAs` profiles.
+
+On pages that aren't articles, the byline, author details, dates and citations are notes and don't count. The fix names the first missing signal, so it differs from page to page.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+Add what applies to your site, starting with the signal the fix names: name the author and link to a page about them, show when the page was published and updated, link to the sources behind figures and claims, and link to About, contact and privacy pages from every page, for example in the footer.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [Creating helpful, reliable, people-first content](https://developers.google.com/search/docs/fundamentals/creating-helpful-content): “Do pages carry a byline, where one might be expected?” Checked 11 December 2026.
+- Google Search Central, [Creating helpful, reliable, people-first content](https://developers.google.com/search/docs/fundamentals/creating-helpful-content): “Do bylines lead to further information about the author or authors involved, giving background about them and the areas they write about?” Checked 11 December 2026.
+- Google Search Central, [Creating helpful, reliable, people-first content](https://developers.google.com/search/docs/fundamentals/creating-helpful-content): “Does the content present information in a way that makes you want to trust it, such as clear sourcing, evidence of the expertise involved, background about the author or the site that publishes it, such as through links to an author page or a site's About page?” Checked 11 December 2026.
+- Needle's own rule: the list of signals, and the line of three missing ones, are Needle's own. Google describes these as questions to ask about content, not as checks it runs, which is why the finding is low.

@@ -25,12 +25,23 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle looks for the site's sitemap: first the `Sitemap:` lines in robots.txt, otherwise `/sitemap.xml`. It accepts an XML sitemap or sitemap index, RSS, Atom or a text list of URLs. It shows this finding when none works: the sitemap answers with an HTTP error or isn't found, the address serves a web page or nothing, the request fails on the site's own domain, or the sitemap is on a local network address that search engines can't reach.
+
+When Needle can't check a sitemap from the browser, it shows nothing rather than guess: for example a sitemap on another site it has no access to, or one listed in robots.txt that refuses the check (401, 403 or 429).
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+- Publish a sitemap at `/sitemap.xml` (most CMSs and SEO plugins make one) and add it to robots.txt:
+
+```text
+Sitemap: https://www.example.com/sitemap.xml
+```
+
+- If the sitemap address shows a web page, make it serve the sitemap itself, not an HTML page or a redirect to the home page.
+- Submit it in Google Search Console and Bing Webmaster Tools too.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [Build and submit a sitemap](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap): “Google supports the sitemap formats defined by the sitemaps protocol.” Checked 11 December 2026.
+- Google Search Central, [Build and submit a sitemap](https://developers.google.com/search/docs/crawling-indexing/sitemaps/build-sitemap): “Insert the following line anywhere in your robots.txt file, specifying the path to your sitemap.” Checked 11 December 2026.
+- Google Crawling Infrastructure, [How Google interprets the robots.txt specification](https://developers.google.com/crawling/docs/robots-txt/robots-txt-spec): “Google, Bing, and other major search engines support the sitemap field in robots.txt, as defined by sitemaps.org.” Checked 11 December 2026.

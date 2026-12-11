@@ -15,12 +15,16 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle shows this finding for each link whose `href` is empty or only spaces: `<a href="">`. A link to `#` doesn't count. The finding lists them, and Needle can mark them on the page.
+
+An empty `href` points to the page itself, so clicking it reloads the page or does nothing. Such links are often buttons that run a script, or links whose address a template left empty.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+- If the link should go somewhere, give it the real address.
+- If it runs a script (opens a menu, a dialog or a tab), make it a `<button type="button">`, which also works with the keyboard and screen readers.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [Link best practices for Google](https://developers.google.com/search/docs/crawling-indexing/links-crawlable): “Google can't reliably extract URLs from `<a>` elements that don't have an href attribute or other tags that perform as links because of script events.” Checked 11 December 2026.
+- Needle's own rule: Needle reports an empty href as a link that goes nowhere. Google's page is about links without a usable address in general; it doesn't name empty ones.

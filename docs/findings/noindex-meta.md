@@ -25,12 +25,20 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle reads the robots meta tags in the page: `<meta name="robots">` for all crawlers and `<meta name="googlebot">` for Google. It shows this finding when one of them says `noindex` or `none`, or has an `unavailable_after` date that has passed on the day of the audit. The title says which.
+
+A noindex only for Bing (`<meta name="bingbot">` or `msnbot`) gives [The page tells Bing not to index it](noindex-bing.md) instead. The same rule in an HTTP header gives [noindex in the X-Robots-Tag header](noindex-header.md).
+
+While the page says noindex, Needle leaves out the findings that only matter in search results, and says so; the explanation above lists them.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+- If the page should be found in search, remove `noindex` and `none` from the robots and googlebot meta tags. In a CMS this is often a "hide from search engines" or "discourage search engines" setting, for the page or for the whole site.
+- If an `unavailable_after` date has passed and the page should stay, remove the rule or set a later date.
+- If the page should stay out of search, leave it: the finding confirms the rule is there. Make sure robots.txt doesn't block the page, or Google can't read the noindex (see [robots.txt blocks Google](robots-blocked.md)).
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [Robots meta tag, data-nosnippet, and X-Robots-Tag specifications](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag), on noindex: “Do not show this page, media, or resource in search results.” Checked 11 December 2026.
+- Google Search Central, [Robots meta tag, data-nosnippet, and X-Robots-Tag specifications](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag), on unavailable_after: “Do not show this page in search results after the specified date/time.” Checked 11 December 2026.
+- Google Search Central, [Block Search indexing with noindex](https://developers.google.com/search/docs/crawling-indexing/block-indexing): “Google will drop that page entirely from Google Search results, regardless of whether other sites link to it.” Checked 11 December 2026.

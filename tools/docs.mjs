@@ -10,9 +10,14 @@
 // An ID without a page gets a stub with the hand-written sections marked "Not written yet".
 // Files are read with CRLF taken as LF (a Git for Windows checkout) and written with LF.
 //
+// The hand-written sections are checked too (pageGaps, incompleteDocs): each page has "When Needle
+// shows it", "How to fix it" and "Sources", in that order and written; each source quotes an official
+// page and gives the day it was checked, or says the rule is Needle's own.
+//
 // Run: node tools/docs.mjs          writes what is out of date
 //      node tools/docs.mjs --check  lists what is out of date and exits 1 (writes nothing)
-// tests/finding-registry.test.js fails while anything is out of date.
+// tests/finding-registry.test.js fails while anything is out of date; tests/finding-docs.test.js
+// while a written page is incomplete.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -76,16 +81,169 @@ function facts(id) {
   return ["<!-- generated:facts (node tools/docs.mjs) -->", head, "", ...body, ...varies, "", "<!-- /generated -->"].join("\n");
 }
 
+/** The hand-written sections of a new page, still to write. */
+const todo = (what) => `Not written yet. <!-- TODO: ${what} -->`;
+const STUB_SECTIONS = [
+  "## When Needle shows it", "", todo("the exact condition, what Needle can't see, and the findings next to it."), "",
+  "## How to fix it", "", todo("the steps, with an example."), "",
+  "## Sources", "", todo("one bullet per source: the page title as a link, a quote word for word and \"Checked D Month YYYY\"; or \"Needle's own rule: …\" with what the limit is."), ""
+].join("\n");
+
 /** A new page: the title, the facts, and the hand-written sections still to write. */
 function stub(id) {
-  const todo = (what) => `Not written yet. <!-- TODO: ${what} -->`;
-  return [
-    `# ${mdText(FINDING_INFO[id].name)}`, "",
-    facts(id), "",
-    "## When Needle shows it", "", todo("the exact condition, what Needle can't see, and the findings next to it."), "",
-    "## How to fix it", "", todo("the steps, with an example."), "",
-    "## Sources", "", todo("one bullet per source: the page title as a link, a quote word for word and \"Checked D Month YYYY\"; or \"No official source: this is Needle's own rule, because …\"."), ""
-  ].join("\n");
+  return [`# ${mdText(FINDING_INFO[id].name)}`, "", facts(id), "", STUB_SECTIONS].join("\n");
+}
+
+// ----- The hand-written sections -----
+
+/** The sections every page has, in this order; "Further reading" may follow (studies, never sources). */
+export const SECTIONS = Object.freeze(["When Needle shows it", "How to fix it", "Sources"]);
+const FURTHER = "Further reading";
+/**
+ * Hosts a source may link to: the official documentation of Google, Chrome and the web platform, Bing
+ * and Microsoft, the AI vendors and Cloudflare, and the standards. A study or an SEO blog is never a
+ * source; it can go under "Further reading".
+ */
+export const SOURCE_HOSTS = Object.freeze([
+  "developers.google.com", "support.google.com", "search.google.com", "blog.google",
+  "developer.chrome.com", "web.dev",
+  "blogs.bing.com", "www.bing.com", "learn.microsoft.com", "about.ads.microsoft.com",
+  "developers.openai.com", "platform.openai.com", "help.openai.com", "support.claude.com", "docs.perplexity.ai",
+  "developers.facebook.com", "developer.amazon.com", "support.apple.com", "duckduckgo.com",
+  "developers.cloudflare.com",
+  "www.rfc-editor.org", "datatracker.ietf.org", "www.ietf.org", "www.w3.org", "html.spec.whatwg.org", "schema.org", "ogp.me"
+]);
+/** The words a source without an official page starts with, followed by what the limit is. */
+export const OWN_RULE = "Needle's own rule";
+/**
+ * An own rule that gives a vendor's page or help as its basis isn't Needle's own: quote that page, or
+ * leave a TODO until it can be quoted.
+ */
+const VENDOR_BASIS = /\b(?:is|are|comes?|came|taken) from (?:the )?(?:Bing|Google|Microsoft|OpenAI|Anthropic|Perplexity|Apple|Amazon|Meta|Cloudflare|DuckDuckGo|W3C|WHATWG)\b|\bhelp (?:page|article|center|centre)\b/i;
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const CHECKED = new RegExp(`\\bChecked (\\d{1,2}) (${MONTHS.join("|")}) (\\d{4})\\.`, "g");
+/** Words a page must not use outside its quotes: Needle can't promise rankings or AI answers. */
+const PROMISE = /\bguarantee|\bboosts?\b|\bwill rank\b|\brank(?:s|ing)? higher\b/i;
+const words = (s) => (s.match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
+/** Text without code spans (a quote mark in `content="noindex"` is code, not a quote). */
+const withoutCode = (s) => s.replace(/`[^`\n]*`/g, " ");
+/** Text without its quotations, for what the page says in its own words. */
+const withoutQuotes = (s) => withoutCode(s).replace(/“[^”]*”|"[^"\n]*"/g, " ");
+
+/**
+ * The hand-written part of a page: what follows its facts block (or its first line, without one).
+ * @param {string} text
+ */
+function handWritten(text) {
+  const m = BLOCK("facts").exec(text);
+  return m ? text.slice(m.index + m[0].length) : text.split("\n").slice(1).join("\n");
+}
+
+/**
+ * Is this page still a stub as tools/docs.mjs writes it for a new ID: the three sections, each with
+ * only "Not written yet." (and its TODO comment)? A page that is partly written is not.
+ * @param {string} text - the page
+ */
+export function isStub(text) {
+  const parts = handWritten(String(text ?? "").replace(/\r\n/g, "\n")).split(/^## +(.*)$/m);
+  const names = parts.filter((_, i) => i % 2).map((s) => s.trim());
+  const bodies = parts.filter((_, i) => i && i % 2 === 0).map((b) => b.replace(/<!--[\s\S]*?-->/g, "").trim());
+  return !parts[0].trim() && names.join("|") === SECTIONS.join("|") && bodies.every((b) => b === "Not written yet.");
+}
+
+/**
+ * What a source bullet lacks: an official page (one link, https, on SOURCE_HOSTS) with a quote and
+ * "Checked D Month YYYY" (a real day, not after today); or, without a link, the words "Needle's own
+ * rule" and what the limit is, with no vendor's page as its basis.
+ * @param {string} bullet - the bullet's text, its lines joined
+ * @param {Date} today
+ * @returns {string[]}
+ */
+function sourceGaps(bullet, today) {
+  const short = bullet.length > 70 ? `${bullet.slice(0, 70)}…` : bullet;
+  const links = [...bullet.matchAll(/\[[^\]]*\]\(([^)\s]+)\)/g)].map((m) => m[1]);
+  const bare = (bullet.replace(/\[[^\]]*\]\([^)\s]+\)/g, " ").match(/\bhttps?:\/\//g) || []).length;
+  if (bare) return [`a web address outside a link in "${short}": link the page's title`];
+  if (!links.length) {
+    if (!bullet.includes(OWN_RULE)) return [`"${short}" has no link to an official page and doesn't say "${OWN_RULE}"`];
+    if (VENDOR_BASIS.test(bullet)) return [`"${short}" says "${OWN_RULE}" but gives a vendor's page as its basis: quote that page, or leave a TODO`];
+    return words(bullet) < 10 ? [`"${short}" says "${OWN_RULE}" but not what the rule or limit is`] : [];
+  }
+  const gaps = [];
+  if (links.length > 1) gaps.push(`"${short}" links ${links.length} pages: one source per bullet, each with its own quote and date`);
+  for (const href of links) {
+    let url = null;
+    try { url = new URL(href); } catch {}
+    if (url?.protocol !== "https:") gaps.push(`"${href}" isn't an https:// address`);
+    else if (!SOURCE_HOSTS.includes(url.hostname)) gaps.push(`${url.hostname} isn't an official source (SOURCE_HOSTS in tools/docs.mjs); a study goes under "${FURTHER}"`);
+  }
+  const prose = withoutCode(bullet.replace(/\[[^\]]*\]\([^)\s]+\)/g, " "));
+  const quotes = [...prose.matchAll(/“([^”]*)”|"([^"\n]*)"/g)].map((m) => m[1] ?? m[2]);
+  if (!quotes.some((q) => words(q) >= 3)) gaps.push(`"${short}" quotes nothing from the page (a quote in “…” or "…", word for word)`);
+  const dates = [...bullet.matchAll(CHECKED)];
+  if (dates.length !== 1) gaps.push(`"${short}" needs one "Checked D Month YYYY." (it has ${dates.length})`);
+  for (const [whole, d, month, y] of dates) {
+    const day = new Date(Number(y), MONTHS.indexOf(month), Number(d));
+    if (day.getDate() !== Number(d)) gaps.push(`"${whole}" isn't a real day`);
+    else if (day > today) gaps.push(`"${whole}" is after today`);
+  }
+  return gaps;
+}
+
+/**
+ * What keeps a docs page from being complete, in words a writer can act on; [] when it is complete.
+ *  - a title, the facts block, then exactly the sections in SECTIONS, in order ("Further reading" may
+ *    follow), each written: no TODO, no "Not written yet", no comment;
+ *  - each bullet under Sources is a source (sourceGaps), and there is at least one;
+ *  - the page promises no rankings or AI answers in its own words.
+ * @param {string} text - the page
+ * @param {Date} [today] - a "Checked" day may not be after it
+ * @returns {string[]}
+ */
+export function pageGaps(text, today = new Date()) {
+  const page = String(text ?? "").replace(/\r\n/g, "\n");
+  const gaps = [];
+  if (!/^# \S/.test(page)) gaps.push("the page doesn't start with its title (# …)");
+  if (!BLOCK("facts").test(page)) gaps.push("the facts block is missing: run node tools/docs.mjs");
+  if (/\bTODO\b|Not written yet/.test(page)) gaps.push("a TODO or \"Not written yet\" is left");
+  const own = handWritten(page);
+  if (own.includes("<!--")) gaps.push("a comment is left in the hand-written sections");
+  const parts = own.split(/^## +(.*)$/m);
+  if (parts[0].trim()) gaps.push("text between the facts block and the first section");
+  const names = parts.filter((_, i) => i % 2).map((s) => s.trim());
+  const bodies = new Map(names.map((n, i) => [n, parts[2 * i + 2] || ""]));
+  const expected = names.at(-1) === FURTHER ? [...SECTIONS, FURTHER] : SECTIONS;
+  if (names.join("|") !== expected.join("|")) gaps.push(`the sections are ${names.length ? names.map((n) => `"${n}"`).join(", ") : "missing"}; a page has ${SECTIONS.map((n) => `"${n}"`).join(", ")} in that order`);
+  for (const name of SECTIONS) {
+    if (bodies.has(name) && words(withoutCode(bodies.get(name))) < 5) gaps.push(`"${name}" is empty or nearly so`);
+  }
+  for (const name of ["When Needle shows it", "How to fix it"]) {
+    if (PROMISE.test(withoutQuotes(bodies.get(name) || ""))) gaps.push(`"${name}" promises a ranking or a result: Needle can't`);
+  }
+  if (bodies.has("Sources")) {
+    const bullets = [];
+    for (const line of bodies.get("Sources").split("\n")) {
+      if (/^- /.test(line)) bullets.push(line.slice(2));
+      else if (/^\s+\S/.test(line) && bullets.length) bullets[bullets.length - 1] += ` ${line.trim()}`;
+      else if (line.trim()) gaps.push(`a line in Sources that isn't part of a bullet: "${line.trim().slice(0, 70)}"`);
+    }
+    if (!bullets.length) gaps.push("Sources lists no source");
+    for (const b of bullets) gaps.push(...sourceGaps(b, today));
+  }
+  return gaps;
+}
+
+/**
+ * Every finding page that isn't complete, with its gaps: what the release gate in `npm run package`
+ * (a later step) is to refuse.
+ * @param {string} [root]
+ * @param {Date} [today]
+ * @returns {Array<{path: string, gaps: string[]}>}
+ */
+export function incompleteDocs(root = ROOT, today = new Date()) {
+  return FINDING_IDS.map((id) => ({ path: pagePath(id), text: readText(join(root, pagePath(id))) }))
+    .map(({ path, text }) => ({ path, gaps: text === null ? ["the page is missing: run node tools/docs.mjs"] : pageGaps(text, today) }))
+    .filter((p) => p.gaps.length);
 }
 
 /** The index: every ID once, by area, linked to its page. */
@@ -104,10 +262,16 @@ function index() {
     "", "<!-- /generated -->"].join("\n");
 }
 
+/** The opening of docs/README.md, under its title (hand-written there; this is what a new docs folder starts with). */
+export const README_INTRO = [
+  "Needle checks the page in your tab and lists what to fix first. Each finding it can show has a page here: the text Needle shows, taken from its code, when Needle shows it, how to fix it, and the sources it rests on.", "",
+  "Where a rule rests on official documentation, its page quotes it with the date it was checked; where it is Needle's own rule or limit, the page says so.", "",
+  "In Needle, severity orders the list, from critical to low. It is Needle's judgement of how much a problem can cost, not a measured effect. On a page set to noindex, Needle leaves out the findings that only matter in search results, and says so."
+].join("\n");
+
 const README = () => [
   "# How Needle decides", "",
-  "Needle checks the page in your tab and lists what to fix first. Each finding it can show has a page here, with the text Needle shows, taken from its code.", "",
-  "The sections on when Needle shows a finding, how to fix it and the sources it rests on are still being written. Where a rule rests on official documentation, its page will quote it with the date it was checked; where it is Needle's own rule or limit, the page will say so.", "",
+  README_INTRO, "",
   "## Findings", "",
   index(), "",
   "Found a mistake on these pages? Please open an issue: https://github.com/Izey-Van-der-haeghen/needle/issues", ""

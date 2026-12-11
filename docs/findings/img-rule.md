@@ -25,12 +25,17 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+This finding only appears when you have set a size rule in Settings, under Image checks: a width and a height, and either "Same shape (aspect ratio)" or "Exact size". Needle then shows it for each content image that doesn't match.
+
+- Same shape: the file's proportions may differ by at most 2% from the rule's.
+- Exact size: the file must be exactly that size. With a `srcset`, Needle checks the largest file the page offers.
+
+Images whose size can't be known yet, such as lazy images that haven't loaded, aren't judged. The rule is about content images; for the image that social media show, see [No og:image](og-image.md).
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+Export the images in the size or shape your site expects, or change the rule in Settings if the site's templates have changed.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Needle's own rule: the size rule is your own, set in Settings for your site's templates. No search engine requires a size for content images. The margin of 2% for the same shape is Needle's own.

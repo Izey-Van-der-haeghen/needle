@@ -15,12 +15,21 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle shows this finding when the page has no `<meta name="viewport">` tag with a value.
+
+Without it, a phone shows the page as a shrunken desktop page that visitors have to zoom. Google indexes the mobile version of a page, as its smartphone crawler sees it.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+Add this line to `<head>`:
+
+```html
+<meta name="viewport" content="width=device-width, initial-scale=1">
+```
+
+Then check the page on a phone, or in the device mode of your browser's developer tools: text should be readable without zooming, and nothing should scroll sideways.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- web.dev, [Responsive web design basics](https://web.dev/articles/responsive-web-design-basics): “Pages optimized for a variety of devices must include a meta viewport tag in the head of the document.” Checked 11 December 2026.
+- Google Search Central, [Mobile site and mobile-first indexing best practices](https://developers.google.com/search/docs/crawling-indexing/mobile/mobile-sites-mobile-first-indexing): “Google uses the mobile version of a site's content, crawled with the smartphone agent, for indexing and ranking.” Checked 11 December 2026.

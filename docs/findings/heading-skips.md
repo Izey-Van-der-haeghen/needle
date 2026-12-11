@@ -25,12 +25,15 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle reads the visible headings in order and shows this finding for each heading that is more than one level deeper than the heading before it: an H4 right after an H2, or an H3 right after an H1. Going back up any number of levels is fine, and the first heading on the page may have any level. Hidden headings don't count.
+
+Google says the order of headings doesn't matter for search. The finding is about readers: people who use a screen reader move through a page by its headings, and a skipped level suggests a missing section.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+Use the next level down: H2 after H1, H3 after H2. If a heading is smaller only for its looks, give it the right level in HTML and set its size in CSS.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- W3C WAI, [Headings](https://www.w3.org/WAI/tutorials/page-structure/headings/): “Skipping heading ranks can be confusing and should be avoided where possible” Checked 11 December 2026.
+- Google Search Central, [Search Engine Optimization (SEO) Starter Guide](https://developers.google.com/search/docs/fundamentals/seo-starter-guide): “Having your headings in semantic order is fantastic for screen readers, but from Google Search perspective, it doesn't matter if you're using them out of order.” Checked 11 December 2026.

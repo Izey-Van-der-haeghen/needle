@@ -15,12 +15,16 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle compares the HTML the server sends with the page in your tab after JavaScript has run. It shows this finding when the server HTML has a robots meta tag with `noindex` (or `none`, or a passed `unavailable_after` date) and the page in your tab has none: JavaScript removed or changed it.
+
+Needle only compares when the server answered 200 for the same address, without a redirect and without a bot check page, because otherwise the server sent another document. If the page in your tab still says noindex, Needle shows [noindex in the robots meta tag](noindex-meta.md) instead.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+- If the page should be found, remove `noindex` from the HTML the server sends. Don't rely on JavaScript to remove it.
+- In a single-page app or a framework, set the robots meta tag on the server or at build time, not after the page loads.
+- If the page should stay out of search, keep the noindex in both versions.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [Understand the JavaScript SEO basics](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics): “When Google encounters the noindex tag, it may skip rendering and JavaScript execution, which means using JavaScript to change or remove the robots meta tag from noindex may not work as expected.” Checked 11 December 2026.

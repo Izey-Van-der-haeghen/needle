@@ -25,12 +25,16 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle measures the meta description as Google shows it on a desktop: in 14 px Arial. It shows this finding when the description is wider than 990 pixels, about two lines of a desktop result. When the width can't be measured, it counts characters instead and shows the finding above 160 characters.
+
+Google may still show the whole description on some screens, or use other text from the page instead. Needle's line is an estimate; Google doesn't publish one. For a description that is too short, see [Meta description is short](desc-short.md).
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+- Put the key message in the first 120 characters, so a cut doesn't hide it.
+- Remove repetition and lists of keywords.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [Control your snippets in search results](https://developers.google.com/search/docs/appearance/snippet): “There's no limit on how long a meta description can be, but the snippet is truncated in Google Search results as needed, typically to fit the device width.” Checked 11 December 2026.
+- Needle's own rule: the 990 pixel width in 14 px Arial, and 160 characters when the width can't be measured, are Needle's estimate of a desktop result. Google publishes no number.

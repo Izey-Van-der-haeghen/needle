@@ -49,12 +49,24 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle shows this finding when the page still says `noarchive` or `nocache` (for all crawlers, bingbot or msnbot) on a day Bing no longer reads them for Copilot:
+
+- **After 1 March 2027:** Bing stopped reading both for training and grounding. If the page also says Bingbot `ai-grounding:disallow`, the fix says that rule already keeps it out.
+- **From 1 February 2027, on a site that uses the new rules:** this page has a Bingbot `ai-grounding` or `ai-training` rule, or the site's robots.txt has an `__usage_ai-training` group. Bing then ignores `noarchive` and `nocache` on the whole site.
+
+Days are counted in your own time zone. Before those days, Needle shows [Kept out of Microsoft Copilot answers](copilot-noarchive.md) or [Copilot shows only this page's link, title and snippet](copilot-nocache.md) instead.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+- Remove the old rule; Google doesn't use either.
+- If you want to keep the page out of Copilot answers, add Bing's new rule:
+
+```html
+<meta name="Bingbot" content="ai-grounding:disallow">
+```
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Bing Search Blog, [Your content, your choice: clearer preferences for training and grounding](https://blogs.bing.com/search/2026/10/your-content-your-choice-clearer-preferences-for-training-and-grounding/): “after that date, NoArchive and NoCache will no longer be read as a preference for training or grounding.” Checked 11 December 2026.
+- Bing Search Blog, [Your content, your choice: clearer preferences for training and grounding](https://blogs.bing.com/search/2026/10/your-content-your-choice-clearer-preferences-for-training-and-grounding/): “If we detect new AI Training or AI Grounding preferences on a site, we will disregard any NoArchive and NoCache preferences that may remain on that site.” Checked 11 December 2026.
+- Bing Search Blog, [Your content, your choice: clearer preferences for training and grounding](https://blogs.bing.com/search/2026/10/your-content-your-choice-clearer-preferences-for-training-and-grounding/): “Starting February 1, 2027, Microsoft will honor the new preferences as it crawls” Checked 11 December 2026.

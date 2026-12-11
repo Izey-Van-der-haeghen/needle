@@ -15,12 +15,16 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle compares the canonical in the HTML the server sends with the canonical in the page in your tab after JavaScript has run. It shows this finding when both have one and they name different addresses (tracking parameters and `#fragments` ignored).
+
+Needle only compares when the server answered 200 for the same address, without a redirect and without a bot check page. Google may read the canonical from the server HTML before it runs JavaScript, so two versions give it conflicting signals.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+- Put the right canonical in the HTML the server sends.
+- Keep JavaScript, a tag manager or a client-side router from changing it. In a single-page app, render the canonical on the server or at build time for each address.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [Understand the JavaScript SEO basics](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics): “you shouldn't use JavaScript to change the canonical URL to something else than the URL you specified as the canonical URL in the original HTML.” Checked 11 December 2026.
+- Google Search Central, [Understand the JavaScript SEO basics](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics): “Conflicting or multiple rel="canonical" link tags may lead to unexpected results.” Checked 11 December 2026.

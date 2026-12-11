@@ -15,12 +15,17 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+On a page served over https, Needle shows this finding when the page loads a file over plain http: an image, script, iframe, video, audio, `<source>`, stylesheet, embed or object. A relative address counts when the page's base address is http. The finding lists up to 20 of them.
+
+Browsers block most mixed content or upgrade it to https, and they warn about the rest, so the file may be missing from the page. Links to http pages are not mixed content and don't count.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+- Change the addresses to `https://`, or to a relative address on your own site.
+- If a file isn't available over https, host it yourself or find another source.
+- Look in templates, widgets and old content in the CMS database: an old `http://` image in a post is the most common case.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- web.dev, [What is mixed content?](https://web.dev/articles/what-is-mixed-content): “Most browsers now block mixed content for security reasons.” Checked 11 December 2026.
+- Needle's own rule: the finding lists at most 20 files; that limit is Needle's own. The page may load more over http.

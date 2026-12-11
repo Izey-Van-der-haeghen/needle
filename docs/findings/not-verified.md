@@ -15,12 +15,16 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+To read the status, redirects and headers, Needle requests the page's address again from the extension, without your cookies. Needle shows this finding when that request gets no HTTP answer at all: the connection failed, timed out or was refused.
+
+Without that answer Needle can't check the status ([The page answers HTTP …](http-error.md)), redirects ([This URL redirects](redirect.md)), the X-Robots-Tag header ([noindex in the header](noindex-header.md)) or the server HTML that [Server HTML says noindex; JavaScript removes it](noindex-js.md) and [JavaScript changes the canonical](canonical-js.md) compare with the page in your tab. The findings from the page itself still appear.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+1. Check your internet connection and refresh the audit.
+2. If it keeps failing while other sites work, open the address in a private window: a page that needs a login or a cookie to load will fail here too.
+3. If the site's firewall or bot protection turns away requests without cookies, check that it lets search engine crawlers through. URL Inspection in Google Search Console shows what Googlebot gets.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Needle's own rule: this finding reports a limit of Needle's own check, not a search engine rule. Needle reads status, redirects and headers from a second request made without cookies, and says so when that request fails.

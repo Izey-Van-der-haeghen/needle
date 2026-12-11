@@ -15,12 +15,18 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle requests the page's address again and follows its redirects. It shows this finding when the request ended on another address than the one in your tab. The explanation names that final address.
+
+A redirect is often right: an old address that moved, or http that goes to https. The finding is there so you know that search engines index the final address, not this one. If the final address answers with an error, [The page answers HTTP …](http-error.md) appears too. Language redirects are not treated differently here; for links on the page, see [links that redirect](link-redirect.md).
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+- If the redirect is meant, link to the final address everywhere: in your menus, in your content, in your sitemap and in hreflang. Give the final page its own canonical.
+- If it isn't meant, find what redirects (the server, a plugin, the CDN) and remove the rule.
+- Keep redirect chains short: send the old address straight to the final one, not through several steps.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Crawling Infrastructure, [How HTTP status codes affect Google's crawlers](https://developers.google.com/crawling/docs/troubleshooting/http-status-codes), on 301 and 308: “Google follows the redirect, and Google systems use the redirect as a strong signal that the redirect target should be processed.” Checked 11 December 2026.
+- Google Search Central, [How to specify a canonical URL with rel="canonical" and other methods](https://developers.google.com/search/docs/crawling-indexing/consolidate-duplicate-urls): “Redirects: A strong signal that the target of the redirect should become canonical.” Checked 11 December 2026.
+- Google Crawling Infrastructure, [How HTTP status codes affect Google's crawlers](https://developers.google.com/crawling/docs/troubleshooting/http-status-codes): “By default, Google's crawlers follow up to 10 redirect hops.” Checked 11 December 2026.

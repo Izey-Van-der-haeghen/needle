@@ -17,12 +17,29 @@ The title names the structured data worth adding, and the explanation gives the 
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle shows this finding when the page lacks structured data that it treats as high priority for the kind of page:
+
+- **WebSite** on the site's root address, so Google can show the site name;
+- **Organization or Person** on the home page, when neither says who runs the site;
+- **BreadcrumbList** when a breadcrumb trail is visible and the page isn't the home page;
+- **Article** when an `<article>` element has a date or a byline, no Article, BlogPosting or NewsArticle markup is there, and the page isn't marked as a profile, about, contact, collection, list or search-results page.
+
+The title names what is worth adding and the explanation gives the reason for the first one. Lower-priority ideas (VideoObject, LocalBusiness, AggregateRating, Recipe) are in the Structured data card only.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+Add the type as JSON-LD in the page, for example on the home page:
+
+```html
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "WebSite", "name": "Example Shop", "url": "https://www.example.com/"}
+</script>
+```
+
+Then test it with the Rich Results Test. Structured data makes a page eligible for a feature; Google decides whether to show it.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [General structured data guidelines](https://developers.google.com/search/docs/appearance/structured-data/sd-policies): “Using structured data enables a feature to be present, it does not guarantee that it will be present.” Checked 11 December 2026.
+- Google Search Central, [Optimizing your website for generative AI features on Google Search](https://developers.google.com/search/docs/fundamentals/ai-optimization-guide): “Structured data isn't required for generative AI search, and there's no special schema.org markup you need to add.” Checked 11 December 2026.
+- Needle's own rule: which types Needle suggests, and when, is its own choice of what helps most pages. The finding is low because none of them is required.

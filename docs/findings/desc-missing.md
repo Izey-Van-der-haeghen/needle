@@ -15,12 +15,21 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle shows this finding when the page has no `<meta name="description">`, or one without text.
+
+Google then writes the snippet under the title link from text on the page. That can work well, but you don't choose what it says. For a description outside `<head>`, see [Meta description outside `<head>`](desc-body.md).
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+Add a description in `<head>` that says what the reader gets on this page:
+
+```html
+<meta name="description" content="How to remove, clean and refit a bicycle chain in six steps, with the tools you need and the mistakes to avoid.">
+```
+
+Write one for each page; about 120 to 155 characters fits a desktop result. In a CMS, the SEO description field usually sets it.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [Control your snippets in search results](https://developers.google.com/search/docs/appearance/snippet): “Snippets are primarily created from the page content itself. However, Google sometimes uses the meta description HTML element if it might give users a more accurate description of the page than content taken directly from the page.” Checked 11 December 2026.
+- Google Search Central, [Control your snippets in search results](https://developers.google.com/search/docs/appearance/snippet): “Create unique descriptions for each page on your site” Checked 11 December 2026.

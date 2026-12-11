@@ -15,12 +15,19 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+This finding appears after you use "Check if links work" in the Links card; it needs the optional permission to read other sites. Needle requests each link on the page (a HEAD request, then a GET when the server refuses HEAD) and shows the finding for each link that:
+
+- answers with an HTTP error, 400 or higher, except 401, 403, 429, 503 and 999: those are usually a site refusing automated checks, and Needle counts them as "blocked";
+- gets no answer at all (the domain doesn't exist or the connection fails), except a time-out, which is counted apart;
+- points to a one-word host such as `http://intranet/`, which only works on a local network.
+
+Links to local addresses, and links that aren't http or https (mail, phone), aren't checked.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+For each link in the finding: update it to the page's new address, link to another page that covers the topic, or remove it. Open a link in a tab to see what it answers. A link Needle counted as "blocked" may work fine in a browser; check those by hand.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Crawling Infrastructure, [How HTTP status codes affect Google's crawlers](https://developers.google.com/crawling/docs/troubleshooting/http-status-codes): “In the case of Google Search, Google doesn't index URLs that return a 4xx status code, and URLs that are already indexed and return a 4xx status code are removed from the index.” Checked 11 December 2026.
+- Needle's own rule: which statuses count as broken, and which as blocked (401, 403, 429, 503 and 999), is Needle's own choice, so that sites that turn away automated checks aren't reported as broken.

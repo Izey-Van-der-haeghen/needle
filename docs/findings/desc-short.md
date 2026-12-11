@@ -25,12 +25,15 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle measures the meta description as Google shows it on a desktop: in 14 px Arial. It shows this finding when the description is narrower than 460 pixels, half the width Needle takes as ideal (920 pixels). When the width can't be measured, it counts characters instead and shows the finding below 70 characters.
+
+A very short description says little about the page, so Google is more likely to write its own snippet from the page text. For a description that is too long, see [Meta description may be cut off](desc-long.md).
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+Expand it to about 120 to 155 characters: say what the page offers, for whom, and what makes it worth the click.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [Control your snippets in search results](https://developers.google.com/search/docs/appearance/snippet): “A meta description tag generally informs and interests users with a short, relevant summary of what a particular page is about.” Checked 11 December 2026.
+- Needle's own rule: the 460 pixel width (half of 920 pixels in 14 px Arial), and 70 characters when the width can't be measured, are Needle's own line. Google sets no minimum.

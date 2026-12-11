@@ -25,12 +25,20 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle requests the page again and reads its `X-Robots-Tag` HTTP header. It shows this finding when the header says `noindex` or `none` for all crawlers or for googlebot, or has an `unavailable_after` date that has passed on the day of the audit. The title says which.
+
+The header doesn't show in the page source, so it is easy to miss: a server, CDN or security plugin can add it to every page. A noindex in the header for bingbot only gives [The page tells Bing not to index it](noindex-bing.md) instead; the same rule in a meta tag gives [noindex in the robots meta tag](noindex-meta.md).
+
+While the header says noindex, Needle leaves out the findings that only matter in search results and says so.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+1. Check the header yourself: `curl -I https://www.example.com/guide/` lists it, as does the Network tab of your browser's developer tools.
+2. Find where it is set: the server configuration (for example `Header set X-Robots-Tag` in Apache or `add_header` in nginx), the CDN's rules, or a plugin.
+3. If the page should be found, remove `noindex` there. If an `unavailable_after` date has passed and the page should stay, remove the rule or set a later date.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [Robots meta tag, data-nosnippet, and X-Robots-Tag specifications](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag): “The X-Robots-Tag can be used as an element of the HTTP header response for a given URL.” Checked 11 December 2026.
+- Google Search Central, [Robots meta tag, data-nosnippet, and X-Robots-Tag specifications](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag): “Rules specified without a user agent are valid for all crawlers.” Checked 11 December 2026.
+- Google Search Central, [Block Search indexing with noindex](https://developers.google.com/search/docs/crawling-indexing/block-indexing): “Google will drop that page entirely from Google Search results, regardless of whether other sites link to it.” Checked 11 December 2026.

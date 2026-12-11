@@ -15,12 +15,22 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle counts the words in the HTML the server sends and in the page after JavaScript has run, the same way for both (body text, without scripts, styles and templates). It shows this finding when the server HTML has fewer than 70% of the words of the rendered page.
+
+Google runs JavaScript, though not always right away. Crawlers that don't run it only see the server HTML. Of the AI crawlers' own pages that Needle quotes, only Apple's says its crawler may render a page; the others don't say. The finding's "tests by others" are studies outside that documentation, such as Vercel's test of December 2024. They are listed under Further reading, not as sources.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+- Render the main content on the server: server-side rendering, static generation or pre-rendering, depending on your framework.
+- Keep the text, headings and links that matter in the HTML the server sends; load only extras with JavaScript.
+- Compare the two versions yourself: view the page source (server HTML) against the Elements panel of the developer tools (rendered page).
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Google Search Central, [Understand the JavaScript SEO basics](https://developers.google.com/search/docs/crawling-indexing/javascript/javascript-seo-basics): “Keep in mind that server-side or pre-rendering is still a great idea because it makes your website faster for users and crawlers, and not all bots can run JavaScript.” Checked 11 December 2026.
+- Apple Support, [About Applebot](https://support.apple.com/en-us/119829): “Applebot may render the content of your website within a browser.” Checked 11 December 2026.
+- Needle's own rule: the 70% line between the server HTML and the rendered page is Needle's own. Google publishes no threshold.
+
+## Further reading
+
+- Vercel, [The rise of the AI crawler](https://vercel.com/blog/the-rise-of-the-ai-crawler), 17 December 2024: a test by others, not a vendor's documentation. “The results consistently show that none of the major AI crawlers currently render JavaScript.” The crawlers it names are OpenAI's, Anthropic's, Meta's, ByteDance's and Perplexity's; it found that Applebot and Google's Gemini do render it. Checked 11 December 2026.

@@ -15,12 +15,17 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Not written yet. <!-- TODO: the exact condition, what Needle can't see, and the findings next to it. -->
+Needle reads every `<script type="application/ld+json">` block on the page and shows this finding for each one that isn't valid JSON. The title gives how many.
+
+The usual causes are a trailing comma after the last item, an HTML comment around the JSON, straight quotes that a CMS turned into curly ones, or a template that left a value empty. Search engines can't use a block they can't read, so the other structured data findings don't see it either. Microdata and RDFa are listed in the Structured data card but not checked.
 
 ## How to fix it
 
-Not written yet. <!-- TODO: the steps, with an example. -->
+1. Copy the block from the page source into a JSON validator, or test the page in the Rich Results Test.
+2. Fix the error it points to, often on the line before the one it names.
+3. Fix it in the template or plugin that writes the block, so every page gets the fix.
 
 ## Sources
 
-Not written yet. <!-- TODO: one bullet per source: the page title as a link, a quote word for word and "Checked D Month YYYY"; or "No official source: this is Needle's own rule, because …". -->
+- Search Console Help, [Unparsable structured data report](https://support.google.com/webmasters/answer/9166415): “This report lists structured data found on your site that could not be parsed because of a serious syntax error.” Checked 11 December 2026.
+- Google Search Central, [Introduction to structured data markup in Google Search](https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data): “all 3 formats are equally fine for Google, as long as the markup is valid and properly implemented per the feature's documentation.” Checked 11 December 2026.
