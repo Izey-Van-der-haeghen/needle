@@ -168,12 +168,12 @@ describe("3. Fix this first: robots.txt blocks Bing", () => {
 describe("4. Fix this first: a noindex for Bing only, read from the page by content.js", () => {
   const noindexBing = (list) => byId(list, "noindex-bing");
 
-  it("bingbot and msnbot meta tags (content.js reads both as bingbot:)", async () => {
+  it("bingbot and msnbot meta tags (content.js reads each under its own name, step 4)", async () => {
     for (const name of ["bingbot", "msnbot", "BingBot"]) {
       const d = await analyze(html("<p>x</p>", `<meta name="${name}" content="noindex">`));
-      expect(d.robots, name).toBe("bingbot: noindex");
+      expect(d.robots, name).toBe(`${name.toLowerCase()}: noindex`);
       const list = collect({ onpage: page({ robots: d.robots }), tech: tech() });
-      // content.js can't tell the two tags apart, so the texts name both (the page may have no bingbot tag).
+      // One text for both tags: it is true for either.
       expect(noindexBing(list), name).toMatchObject({
         severity: "medium", area: "Indexing", title: "The page tells Bing not to index it",
         why: '"noindex" in a bingbot or msnbot meta tag keeps this page out of Bing and Microsoft Copilot. Google ignores it.',

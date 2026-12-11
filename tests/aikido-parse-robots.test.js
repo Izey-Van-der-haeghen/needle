@@ -9,6 +9,7 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { Worker } from "node:worker_threads";
 import { isAllowedByRobots, parseRobots, ROBOTS_MATCH_MS } from "../lib/robots.js";
+import { AI_BOTS } from "../lib/ai-bots.js";
 
 const UNCHECKED = { allowed: null, rule: null, unchecked: true };
 
@@ -29,7 +30,7 @@ const { parentPort, workerData: w } = require("node:worker_threads");
   parentPort.postMessage(out);
 })();`;
 
-/** Googlebot plus the 18 AI bots, as one audit asks them, in a worker; null when it hasn't answered after limitMs. */
+/** Googlebot plus the AI bots, as one audit asks them, in a worker; null when it hasn't answered after limitMs. */
 function auditInWorker(runs, limitMs = 10000) {
   return new Promise((resolve, reject) => {
     const worker = new Worker(WORKER, { eval: true, workerData: {
@@ -68,7 +69,7 @@ describe("robots.txt matching is bounded for every bot together (finding 13)", (
     // Exact where the old matcher finished: nothing matches the first two, and "/*abc" blocks every bot.
     expect([same.google, same.blocked]).toEqual([{ allowed: true, rule: null }, 0]);
     expect([allow.google, allow.blocked]).toEqual([{ allowed: true, rule: null }, 0]);
-    expect([two.google, two.blocked]).toEqual([{ allowed: false, rule: "Disallow: /*abc" }, 18]);
+    expect([two.google, two.blocked]).toEqual([{ allowed: false, rule: "Disallow: /*abc" }, AI_BOTS.length]);
     // "/*abcd" blocks every bot here (the junction of the a's and ALPHA), but the old matcher needed
     // hours to get there: the time runs out first, and that is no verdict.
     const exact = { allowed: false, rule: "Disallow: /*abcd" };

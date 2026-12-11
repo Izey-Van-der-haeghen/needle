@@ -983,11 +983,13 @@
       canonical,
       canonicalOutsideHead,
       canonicalDistinct,
-      // Google honours robots metas anywhere in the document, for robots and googlebot.
+      // Google honours robots metas anywhere in the document, for robots and googlebot. Bing's two tags
+      // keep their own name: Bing documents ai-grounding and ai-training for Bingbot only.
       robots: [
         ...$$('meta[name="robots" i]').map(m => m.getAttribute("content")?.trim()),
         ...$$('meta[name="googlebot" i]').map(m => m.getAttribute("content")?.trim()).filter(Boolean).map(c => `googlebot: ${c}`),
-        ...$$('meta[name="bingbot" i], meta[name="msnbot" i]').map(m => m.getAttribute("content")?.trim()).filter(Boolean).map(c => `bingbot: ${c}`)
+        ...$$('meta[name="bingbot" i], meta[name="msnbot" i]').map(m => [m.getAttribute("name").toLowerCase(), m.getAttribute("content")?.trim()])
+          .filter(([, c]) => c).map(([n, c]) => `${n}: ${c}`)
       ].filter(Boolean).join(", "),
       lang: document.documentElement.getAttribute("lang") || "",
       viewport: getMeta("viewport"),

@@ -28,6 +28,8 @@ import { storeUrl } from './lib/links.js';
 import { buildIssuesMarkdown } from './lib/handoff.js';
 import { collectFindings, SEVERITY_LABEL } from './lib/findings.js';
 import { buildAiPrompt } from './lib/ai-prompt.js';
+import { aiProductVerdicts } from './lib/ai-verdict.js';
+import { aiProductsHtml, aiProductsSummary, AI_PRODUCTS_ANNOUNCE_MS } from './lib/views/ai-products.js';
 import { snapshotOf, recordSnapshot } from './lib/changes.js';
 import { termFrequency, keywordPlacement } from './lib/terms.js';
 import { readability } from './lib/readability.js';
@@ -115,6 +117,7 @@ function viewId() {
 const offpageData = { psi: null, psiError: null, dfs: null, dfsError: null };
 let popupState = {};
 let leftOutAnnounceTimer = null;
+let aiProductsAnnounceTimer = null;
 let saveStateTimer = null;
 let prefs = { defaultLocation: 2840, defaultLanguage: 'en' };
 let shortcutsOn = true;
@@ -1019,9 +1022,28 @@ async function loadRendered(gen = auditGen) {
 // GEO (AI search readiness)
 // ---------------------------------------------------------------------------
 
+/** The page's path and query, as robots.txt reads it. */
+const robotsPath = () => { try { const u = new URL(withoutTracking(pageUrl)); return u.pathname + u.search; } catch { return '/'; } };
+
+/**
+ * "Can AI products use this page?" (lib/ai-verdict.js), into its own slot so it can be drawn again
+ * alone. The report prints what was drawn (geoData.verdicts). It announces its title and counts after
+ * "Page analysed" and the noindex note, never cutting them off (AI_PRODUCTS_ANNOUNCE_MS), if the AI tab
+ * is on screen then and the audit is still this page's.
+ */
+function renderAiProducts(gen = auditGen, sourcesOpen = !!$('ai-products-sources')?.open) {
+  const slot = $('ai-products-slot');
+  if (!slot || !geoData || gen !== auditGen) return;
+  geoData.verdicts = aiProductVerdicts({ onpage: onpageData, tech: technicalData, aiAccess: geoData.aiAccess, path: robotsPath(), now: new Date() });
+  rerender(slot, aiProductsHtml(geoData.verdicts, { sourcesOpen, externalIcon: ICON.external }));
+  clearTimeout(aiProductsAnnounceTimer);
+  const summary = aiProductsSummary(geoData.verdicts);
+  aiProductsAnnounceTimer = setTimeout(() => { if (gen === auditGen && !$('panel-ai').hidden) announce(summary); }, AI_PRODUCTS_ANNOUNCE_MS);
+}
+
 async function loadGEO(gen = auditGen) {
   if (!onpageData) return;
-  const pagePath = (() => { try { const u = new URL(withoutTracking(pageUrl)); return u.pathname + u.search; } catch { return '/'; } })();
+  const pagePath = robotsPath();
   const aiAccess = analyzeAIAccess(technicalData?.robotsTxt?.ok ? technicalData.robotsTxt : null, pagePath);
   const eeat = analyzeEEAT(onpageData);
   const citability = analyzeCitability(onpageData);
@@ -1056,6 +1078,7 @@ async function loadGEO(gen = auditGen) {
       ${s.hint && !s.ok ? `<div class="hint">${escapeHtml(s.hint)}</div>` : ''}</div></div>`).join('');
 
   rerender(slot, `
+    <div id="ai-products-slot"></div>
     <div class="card">
       <h2>AI search readiness ${!robotsKnown ? tag(`${score.score}/100, robots.txt not read`, 'neutral') : aiAccess.bots.some((b) => b.unchecked) ? tag(`${score.score}/100, ${plural(aiAccess.bots.filter((b) => b.unchecked).length, 'bot')} not checked`, 'neutral') : tag(`${score.score}/100`, score.level)}</h2>
       <p class="muted">Can AI search engines reach and quote this page? ${escapeHtml(AI_SCORE_NOTE)}</p>
@@ -1080,6 +1103,8 @@ async function loadGEO(gen = auditGen) {
       <h3>Easy to quote</h3>
       ${signalRows(citability, 'low')}
     </div>`);
+  // Every audit draws the AI tab from "Checking AI search access…", so the sources fold starts closed.
+  renderAiProducts(gen, false);
 }
 
 // ---------------------------------------------------------------------------

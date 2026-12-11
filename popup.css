@@ -179,6 +179,15 @@ details.sub > summary { color: var(--ink-2); font-size: 13px; overflow-wrap: any
 .bot-rule { font-size: 11px; overflow-wrap: anywhere; min-width: 0; }
 .bot-purpose { flex-basis: 100%; padding-left: 78px; font-size: 12px; color: var(--ink-2); }
 @media (max-width: 380px) { .bot-purpose { padding-left: 0; } }
+/* "Can AI products use this page?": a list, not a table, so it reflows at 360 px (WCAG 1.4.10). */
+.verdict-counts { margin: 4px 0 8px; display: flex; flex-wrap: wrap; gap: 4px; }
+.verdict-list { list-style: none; padding: 0; margin: 4px 0 8px; display: grid; gap: 6px; }
+.verdict-list li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 13px; padding: 3px 0; }
+.verdict-list .tag { min-width: 84px; justify-content: center; }
+.product-name { font-weight: 700; overflow-wrap: anywhere; min-width: 0; }
+.product-why, .product-note { flex-basis: 100%; padding-left: 90px; font-size: 12px; overflow-wrap: anywhere; min-width: 0; }
+.product-note { color: var(--ink-2); }
+@media (max-width: 380px) { .product-why, .product-note { padding-left: 0; } }
 
 /* ----- Speed ----- */
 .psi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
