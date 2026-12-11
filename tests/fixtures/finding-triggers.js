@@ -1,0 +1,235 @@
+// One minimal input per finding ID, plus one per distinct title, why or fix template, for
+// collectFindings (lib/findings.js). tests/finding-registry.test.js checks that every trigger gives its
+// ID and that together they give exactly FINDING_IDS; tools/docs.mjs shows their texts on the docs
+// pages, so the docs quote what Needle really says.
+//
+// A new finding adds its trigger here, in its area, next to its registry entry and its docs page
+// (CONTRIBUTING.md). Every input carries its own `now`, so no text depends on the day the tests run;
+// a text that changes on a date gets one trigger per period. Values are made up (example.com).
+import { normaliseImageRules } from "../../lib/image-rules.js";
+import { analyzeEEAT } from "../../lib/geo.js";
+
+/** The moment every trigger is for, unless it names another: noon local time, 7 December 2026. */
+export const TRIGGER_NOW = new Date(2026, 11, 7, 12);
+/** Noon local time on another day, for the dated Bing and Copilot texts. */
+const day = (y, m, d) => new Date(y, m - 1, d, 12);
+
+const URL_ = "https://www.example.com/guide/";
+const ALLOWED = { allowed: true, rule: null };
+const UNCHECKED = { allowed: null, rule: null, unchecked: true };
+
+/** A page that gives no finding at all (the base of every trigger). */
+const page = (over = {}) => ({
+  url: URL_, title: "A clear title for this guide, about forty chars",
+  description: "A description long enough to pass the length check, saying what the reader gets here.",
+  canonical: URL_, robots: "", lang: "en", viewport: "width=device-width, initial-scale=1",
+  headings: [{ level: 1, text: "Main topic" }, { level: 2, text: "A section" }], images: [], schema: [], hreflang: [],
+  links: { details: [] }, mainContentWordCount: 600, og: { title: "A clear title", image: "https://www.example.com/share.jpg" }, ...over
+});
+/** robots.txt as analyzeTechnical leaves it: Googlebot and Bingbot may read the page. */
+const robotsFile = (over = {}) => ({ ok: true, status: 200, text: "User-agent: *\nDisallow: /checkout/\n", sitemaps: [], pathAllowed: ALLOWED, bingAllowed: ALLOWED, ...over });
+/** The server check of that page: 200, HTTPS, a valid sitemap. */
+const tech = (over = {}) => ({ status: 200, finalUrl: URL_, headers: {}, robotsTxt: robotsFile(), sitemap: { ok: true }, ...over });
+
+/**
+ * A collectFindings input: the clean page and server check with some fields changed.
+ * @param {{onpage?: Object, tech?: Object|null, now?: Date}} [over] - onpage and tech are merged into
+ *   the clean ones (tech: null means no server check); the other keys are passed as they are
+ */
+const input = ({ onpage = {}, tech: t = {}, now = TRIGGER_NOW, ...rest } = {}) => ({
+  onpage: page(onpage), tech: t === null ? null : tech(t), imageRules: normaliseImageRules({}), now, ...rest
+});
+
+/** The clean input: collectFindings gives nothing for it. */
+export const BASE_INPUT = input();
+
+/** A content image (large enough to count), with alt text, dimensions and a loaded file. */
+const image = (n, over = {}) => ({
+  src: `https://www.example.com/img/photo-${n}.jpg`, domIndex: n, alt: `Photo ${n}`,
+  displayedWidth: 800, displayedHeight: 600, naturalWidth: 800, naturalHeight: 600, ...over
+});
+const images = (count, over) => Array.from({ length: count }, (_, i) => image(i + 1, over));
+/** An article page (Discover's large previews apply) whose main image is `width` px wide. */
+const article = (width, robots = "") => ({ og: { type: "article", image: "https://www.example.com/share.jpg" }, robots,
+  images: [image(1, { naturalWidth: width, naturalHeight: Math.round(width * 0.6), displayedWidth: 800, displayedHeight: 480, aboveFold: true })] });
+const link = (n, over = {}) => ({ index: n, href: `https://www.example.com/page-${n}/`, text: `Page ${n}`, ...over });
+const ld = (raw) => ({ type: [].concat(raw["@type"]).join(", "), raw });
+const bot = (ua, over = {}) => ({ ua, kind: "search", allowed: true, ...over });
+/** An article with no byline, no dates, no sources and no About, contact or privacy links. */
+const bareArticle = page({ og: { type: "article", title: "A clear title", image: "https://www.example.com/share.jpg" } });
+
+/**
+ * Per finding ID, one or more triggers: `note` says which case it shows (empty when there is one).
+ * @type {Record<string, Array<{note: string, input: Object}>>}
+ */
+export const TRIGGERS = {
+  // ----- Indexing -----
+  "http-error": [{ note: "", input: input({ tech: { status: 404 } }) }],
+  "noindex-meta": [
+    { note: "noindex in the robots meta tag", input: input({ onpage: { robots: "noindex" } }) },
+    { note: "An unavailable_after date that has passed", input: input({ onpage: { robots: "unavailable_after: 2001-01-01" } }) }
+  ],
+  "noindex-header": [
+    { note: "noindex in the X-Robots-Tag header", input: input({ tech: { headers: { "x-robots-tag": "noindex" } } }) },
+    { note: "An unavailable_after date that has passed", input: input({ tech: { headers: { "x-robots-tag": "unavailable_after: 2001-01-01" } } }) }
+  ],
+  "noindex-bing": [
+    { note: "In a bingbot or msnbot meta tag", input: input({ onpage: { robots: "bingbot: noindex" } }) },
+    { note: "In the X-Robots-Tag header", input: input({ tech: { headers: { "x-robots-tag": "bingbot: noindex" } } }) }
+  ],
+  "robots-blocked": [
+    { note: "Googlebot is blocked", input: input({ tech: { robotsTxt: robotsFile({ pathAllowed: { allowed: false, rule: "Disallow: /guide/" } }) } }) },
+    { note: "Googlebot and Bingbot are blocked", input: input({ tech: { robotsTxt: robotsFile({ pathAllowed: { allowed: false, rule: "Disallow: /guide/" }, bingAllowed: { allowed: false, rule: "Disallow: /guide/" } }) } }) }
+  ],
+  "robots-unreachable": [{ note: "", input: input({ tech: { robotsTxt: robotsFile({ ok: false, status: 503, pathAllowed: null, bingAllowed: null }) } }) }],
+  "robots-unchecked": [{ note: "", input: input({ tech: { robotsTxt: robotsFile({ ok: false, status: 0, pathAllowed: null, bingAllowed: null }) } }) }],
+  "robots-blocked-bing": [{ note: "", input: input({ tech: { robotsTxt: robotsFile({ bingAllowed: { allowed: false, rule: "Disallow: /guide/" } }) } }) }],
+  "robots-too-complex": [
+    { note: "For Googlebot", input: input({ tech: { robotsTxt: robotsFile({ pathAllowed: UNCHECKED }) } }) },
+    { note: "For Bingbot", input: input({ tech: { robotsTxt: robotsFile({ bingAllowed: UNCHECKED }) } }) },
+    { note: "For several crawlers", input: input({ tech: { robotsTxt: robotsFile({ pathAllowed: UNCHECKED, bingAllowed: UNCHECKED }) } }) },
+    { note: "For an AI crawler only", input: input({ geo: { aiAccess: { bots: [bot("GPTBot", { kind: "training", allowed: null, unchecked: true })] }, eeat: [] } }) }
+  ],
+  "not-verified": [{ note: "", input: input({ tech: { status: 0 } }) }],
+  "redirect": [{ note: "", input: input({ tech: { redirected: true, finalUrl: "https://www.example.com/new-guide/" } }) }],
+  "canonical-elsewhere": [{ note: "", input: input({ onpage: { canonical: "https://www.example.com/other-guide/" } }) }],
+  "canonical-missing": [{ note: "", input: input({ onpage: { canonical: "" } }) }],
+  "canonical-multiple": [{ note: "", input: input({ onpage: { canonicalDistinct: 2 } }) }],
+  "canonical-body": [{ note: "", input: input({ onpage: { canonicalOutsideHead: true } }) }],
+  "noindex-js": [{ note: "", input: input({ tech: { raw: { robots: "noindex", wordCount: 600 } } }) }],
+  "canonical-js": [{ note: "", input: input({ tech: { raw: { robots: "", canonical: "https://www.example.com/server-guide/", wordCount: 600 } } }) }],
+
+  // ----- Content -----
+  "title-missing": [{ note: "", input: input({ onpage: { title: "" } }) }],
+  "title-long": [
+    { note: "Measured in pixels", input: input({ onpage: { title: "t".repeat(80) }, titlePx: 720 }) },
+    { note: "Counted in characters, when the width can't be measured", input: input({ onpage: { title: "t".repeat(80) } }) }
+  ],
+  "title-short": [
+    { note: "Measured in pixels", input: input({ onpage: { title: "Guide" }, titlePx: 60 }) },
+    { note: "Counted in characters, when the width can't be measured", input: input({ onpage: { title: "Guide" } }) }
+  ],
+  "desc-missing": [{ note: "", input: input({ onpage: { description: "" } }) }],
+  "desc-long": [
+    { note: "Measured in pixels", input: input({ onpage: { description: "d".repeat(200) }, descPx: 1200 }) },
+    { note: "Counted in characters, when the width can't be measured", input: input({ onpage: { description: "d".repeat(200) } }) }
+  ],
+  "desc-short": [
+    { note: "Measured in pixels", input: input({ onpage: { description: "A short one." }, descPx: 90 }) },
+    { note: "Counted in characters, when the width can't be measured", input: input({ onpage: { description: "A short one." } }) }
+  ],
+  "desc-body": [{ note: "", input: input({ onpage: { descriptionOutsideHead: true } }) }],
+  "h1-missing": [{ note: "", input: input({ onpage: { headings: [{ level: 2, text: "A section" }] } }) }],
+  "h1-multiple": [{ note: "", input: input({ onpage: { headings: [{ level: 1, text: "Main topic" }, { level: 1, text: "Site name" }, { level: 2, text: "A section" }] } }) }],
+  "heading-skips": [
+    { note: "One heading", input: input({ onpage: { headings: [{ level: 1, text: "Main topic" }, { level: 3, text: "A detail" }] } }) },
+    { note: "Several headings", input: input({ onpage: { headings: [{ level: 1, text: "Main topic" }, { level: 3, text: "A detail" }, { level: 2, text: "A section" }, { level: 4, text: "Another detail" }] } }) }
+  ],
+  "h1-hidden": [{ note: "", input: input({ onpage: { headings: [{ level: 1, text: "Main topic" }, { level: 1, text: "Menu", hidden: true }, { level: 2, text: "A section" }] } }) }],
+  "viewport": [{ note: "", input: input({ onpage: { viewport: "" } }) }],
+  "lang": [{ note: "", input: input({ onpage: { lang: "" } }) }],
+  "thin": [
+    { note: "Some text", input: input({ onpage: { mainContentWordCount: 90 } }) },
+    { note: "No text", input: input({ onpage: { mainContentWordCount: 0 } }) }
+  ],
+
+  // ----- Images -----
+  "img-broken": [
+    { note: "One image", input: input({ onpage: { images: images(1, { brokenLoad: true }) } }) },
+    { note: "Several images", input: input({ onpage: { images: images(2, { brokenLoad: true }) } }) }
+  ],
+  "img-alt": [{ note: "", input: input({ onpage: { images: images(2, { alt: "", altMissing: true }) } }) }],
+  "img-lazy-top": [{ note: "", input: input({ onpage: { images: images(1, { lazyAboveFold: true }) } }) }],
+  "img-heavy": [{ note: "", input: input({ onpage: { images: images(1, { bytes: 900 * 1024 }) } }) }],
+  "img-blurry": [{ note: "", input: input({ onpage: { images: images(1, { upscaled: true }) } }) }],
+  "img-dims": [{ note: "", input: input({ onpage: { images: images(1, { missingDims: true }) } }) }],
+  "img-rule": [
+    { note: "One image, an exact size rule", input: input({ onpage: { images: images(1) }, imageRules: normaliseImageRules({ imgWidth: "1200", imgHeight: "630", imgMode: "exact" }) }) },
+    { note: "Several images, a shape rule", input: input({ onpage: { images: images(2) }, imageRules: normaliseImageRules({ imgWidth: "1200", imgHeight: "630" }) }) }
+  ],
+  "img-lead": [
+    { note: "A narrow main image, large previews allowed", input: input({ onpage: article(800, "max-image-preview:large") }) },
+    { note: "A narrow main image, large previews not allowed", input: input({ onpage: article(800) }) },
+    { note: "Large previews limited by the page", input: input({ onpage: article(1600, "max-image-preview:standard") }) },
+    { note: "Large previews not turned on", input: input({ onpage: article(1600) }) }
+  ],
+
+  // ----- Links -----
+  "link-empty": [{ note: "", input: input({ onpage: { links: { details: [link(1, { href: "", broken: true })] } } }) }],
+  "link-broken": [{ note: "", input: input({ onpage: { links: { details: [link(1, { checkedStatus: { kind: "broken", status: 404 } })] } } }) }],
+  "link-redirect": [
+    { note: "One link", input: input({ onpage: { links: { details: [link(1, { checkedStatus: { kind: "redirect", status: 301 } })] } } }) },
+    { note: "Several links", input: input({ onpage: { links: { details: [1, 2].map((n) => link(n, { checkedStatus: { kind: "redirect", status: 301 } })) } } }) }
+  ],
+
+  // ----- Structured data -----
+  "schema-invalid": [{ note: "", input: input({ onpage: { schema: [{ type: "Invalid JSON", raw: null }] } }) }],
+  "schema-required": [{ note: "", input: input({ onpage: { schema: [ld({ "@context": "https://schema.org", "@type": "BreadcrumbList" })] } }) }],
+  "schema-faq-dupes": [{ note: "", input: input({ onpage: { schema: [ld({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: [1, 2].map(() => ({ "@type": "Question", name: "How long does it take?", acceptedAnswer: { "@type": "Answer", text: "A day." } })) })] } }) }],
+  "schema-suggest": [{ note: "", input: input({ onpage: { url: "https://www.example.com/", canonical: "https://www.example.com/" }, tech: { finalUrl: "https://www.example.com/" } }) }],
+
+  // ----- International -----
+  "hreflang-body": [{ note: "", input: input({ onpage: { hreflangOutsideHead: 2 } }) }],
+  "hreflang": [
+    { note: "An error", input: input({ onpage: { hreflang: [{ lang: "english", href: URL_ }] } }) },
+    { note: "Warnings only", input: input({ onpage: { hreflang: [{ lang: "en", href: "https://www.example.com/en/guide/" }, { lang: "fr", href: "https://www.example.com/fr/guide/" }] } }) }
+  ],
+  "hreflang-alternates": [
+    { note: "Every alternate checked", input: input({ hreflangCluster: { rows: [{ lang: "fr", href: "https://www.example.com/fr/guide/", problems: ["no return link"] }], total: 1 } }) },
+    { note: "Some alternates checked", input: input({ hreflangCluster: { rows: [{ lang: "fr", href: "https://www.example.com/fr/guide/", problems: ["no return link"] }], total: 40 } }) }
+  ],
+
+  // ----- Technical -----
+  "no-https": [{ note: "", input: input({ tech: { finalUrl: "http://www.example.com/guide/" } }) }],
+  "mixed-content": [{ note: "", input: input({ onpage: { mixedContent: [{ url: "http://www.example.com/script.js" }] } }) }],
+  "sitemap": [
+    { note: "No sitemap found", input: input({ tech: { sitemap: { ok: false, reason: "No sitemap found" } } }) },
+    { note: "The sitemap address serves a web page", input: input({ tech: { sitemap: { ok: false, url: "https://www.example.com/sitemap.xml", reason: "Not a sitemap: the address serves a web page" } } }) }
+  ],
+  "js-content": [{ note: "", input: input({ tech: { raw: { robots: "", wordCount: 100 } }, rendered: { wordCount: 600 } }) }],
+
+  // ----- AI search -----
+  "nosnippet": [{ note: "", input: input({ onpage: { robots: "nosnippet" } }) }],
+  "copilot-grounding": [
+    { note: "Before 1 February 2027", input: input({ onpage: { robots: "bingbot: ai-grounding:disallow" } }) },
+    { note: "From 1 February 2027", input: input({ onpage: { robots: "bingbot: ai-grounding:disallow" }, now: day(2027, 2, 1) }) }
+  ],
+  "copilot-legacy": [
+    { note: "noarchive, after 1 March 2027", input: input({ onpage: { robots: "noarchive" }, now: day(2027, 3, 2) }) },
+    { note: "nocache, after 1 March 2027", input: input({ onpage: { robots: "nocache" }, now: day(2027, 3, 2) }) },
+    { note: "After 1 March 2027, with ai-grounding:disallow on the page", input: input({ onpage: { robots: "noarchive, bingbot: ai-grounding:disallow" }, now: day(2027, 3, 2) }) },
+    { note: "From 1 February 2027, with a new rule on the page", input: input({ onpage: { robots: "noarchive, bingbot: ai-training:disallow" }, now: day(2027, 2, 1) }) },
+    { note: "From 1 February 2027, with an ai-training group in robots.txt", input: input({ onpage: { robots: "noarchive" }, tech: { robotsTxt: robotsFile({ text: "User-agent: __usage_ai-training\nDisallow: /\n\nUser-agent: *\nDisallow: /checkout/\n" }) }, now: day(2027, 2, 1) }) }
+  ],
+  "copilot-noarchive": [
+    { note: "Before 1 February 2027", input: input({ onpage: { robots: "noarchive" } }) },
+    { note: "Before 1 February 2027, on a site that uses the new rules", input: input({ onpage: { robots: "noarchive, bingbot: ai-training:disallow" } }) },
+    { note: "From 1 February to 1 March 2027", input: input({ onpage: { robots: "noarchive" }, now: day(2027, 2, 1) }) }
+  ],
+  "copilot-nocache": [
+    { note: "Before 1 February 2027", input: input({ onpage: { robots: "nocache" } }) },
+    { note: "Before 1 February 2027, on a site that uses the new rules", input: input({ onpage: { robots: "nocache, bingbot: ai-training:disallow" } }) },
+    { note: "From 1 February to 1 March 2027", input: input({ onpage: { robots: "nocache" }, now: day(2027, 2, 1) }) }
+  ],
+  "ai-blocked": [{ note: "", input: input({ geo: { aiAccess: { bots: [bot("OAI-SearchBot", { allowed: false })] }, eeat: [] } }) }],
+  "ai-google-extended": [{ note: "", input: input({ geo: { aiAccess: { bots: [bot("Google-Extended", { kind: "training", allowed: false })] }, eeat: [] } }) }],
+  "ai-cloudflare": [{ note: "", input: input({ geo: { aiAccess: { bots: [], cloudflareManaged: true }, eeat: [] } }) }],
+  // The trust signals as the AI checks read them (analyzeEEAT), so the fix is a hint Needle really gives.
+  "eeat": [{ note: "", input: input({ onpage: bareArticle, geo: { eeat: analyzeEEAT(bareArticle) } }) }],
+
+  // ----- Social -----
+  "og-image": [{ note: "", input: input({ onpage: { og: { title: "A clear title" } } }) }]
+};
+
+/**
+ * Findings whose text names what the page lacks, taken from another module's list, so part of it
+ * differs from page to page: what differs, in a sentence. The docs page quotes the triggers' text as
+ * an example and adds this sentence (tools/docs.mjs). A new entry also needs an input that gives
+ * another text, in OTHER in tests/finding-registry.test.js.
+ * @type {Record<string, string>}
+ */
+export const VARIES = {
+  "eeat": "The fix names the first trust signal that is missing, so it differs from page to page.",
+  "hreflang": "The fix names the first problem Needle finds, so it differs from page to page.",
+  "schema-suggest": "The title names the structured data worth adding, and the explanation gives the reason for the first type, so both differ from page to page."
+};

@@ -31,6 +31,19 @@ npm test
 - Interface text, code comments and docs are in English.
 - `npm run package` must still build, and `npm run lint:extension` must pass.
 
+## Adding or changing a finding
+
+Every finding Needle can show has a permanent ID, such as `canonical-missing`. A new finding needs, in the same change:
+
+- an entry in `FINDING_INFO` in `lib/findings.js`: one line, in sorted order;
+- a trigger in `tests/fixtures/finding-triggers.js`: one input per distinct title, explanation or fix;
+- the ID at the end of the pinned list in `tests/finding-registry.test.js`;
+- its page in `docs/findings/`: run `node tools/docs.mjs`, which writes a first version of the page and updates the index in `docs/README.md`.
+
+The tests fail on a finding ID that isn't registered, and on a docs page that no longer matches the code. After changing a finding's text, run `node tools/docs.mjs` again: it rewrites only the generated parts of each page.
+
+An ID is permanent: its docs page and the links to it depend on it. Don't rename one; if you must, map the old ID to the new one in `FINDING_ID_RENAMES` in `lib/findings.js`, and add the new one to the pinned list. When Needle stops showing a finding, its ID goes into `FINDING_ID_RETIRED` with the day it stopped, stays in the pinned list and is never used again. Its page stays too, with the line "Needle no longer shows this (since D Month YYYY)." under its title.
+
 ## Pull requests
 
 - Keep a pull request to one change, and describe what it fixes and how you checked it.

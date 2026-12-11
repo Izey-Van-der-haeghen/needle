@@ -7,6 +7,7 @@
 - **Robots meta tag:** a tag that combines the new AI rules with noindex, such as `ai-grounding:disallow, noindex`, keeps its noindex.
 - **Sitemaps:** sitemaps that robots.txt places on your local network are no longer requested, unless the audited page is there too. On a public site, such a sitemap is reported as one search engines can't reach.
 - **Copy for AI:** a page's language tag is copied into the prompt only when it is a plain language code, such as `nl-BE`, so it can no longer add instructions.
+- **How Needle decides (groundwork):** every finding has a permanent ID and a page in `docs/` (`docs/README.md` indexes them by group), with the text Needle shows taken from its code; CONTRIBUTING.md says how to add, rename or retire a finding.
 
 ## 1.0.3 (7 December 2026)
 
