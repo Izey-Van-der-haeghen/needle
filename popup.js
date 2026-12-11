@@ -7,7 +7,7 @@ import { buildHtmlReport, mayLoadPageImage, LOCAL_NOT_LOADED, LOCAL_NO_THUMB, RO
 import { buildCompareCsv, buildCompareMd, compareExportFilename } from './lib/compare-export.js';
 import { classifyIntent } from './lib/intent.js';
 import { readableHost } from './lib/idn.js';
-import { plural, pageText, escapeHtml, tag, row, pixelWidth, pixelTag, charTag, fmtKB, cachedBanner, cwvTag, timeAgo, fmtNum, SNIPPET, sheetCell, tsv, hasUncleanFilename, popupSizeForZoom, isHtmlDocument, notHtmlNotice, localDate, inlineImageLabel, displayUrl, pathSlug, nameBit, pageToggle } from './lib/popup-helpers.js';
+import { plural, pageText, escapeHtml, tag, row, pixelWidth, pixelTag, charTag, fmtKB, cachedBanner, cwvTag, timeAgo, fmtNum, SNIPPET, sheetCell, tsv, hasUncleanFilename, popupSizeForZoom, isHtmlDocument, notHtmlNotice, localDate, inlineImageLabel, displayUrl, pathSlug, nameBit, pageToggle, skipButton, nextFocusableAfter } from './lib/popup-helpers.js';
 import { computeHealthScore, computeIndexability, detectMarketFromUrl, snippetDirectives, limitsSnippets, robotsBlocksIndexing, copilotUse } from './lib/popup-compute.js';
 import { sendWithRetry, safeSendTabMessage } from './lib/popup-messaging.js';
 import { readableError } from './lib/errors.js';
@@ -252,6 +252,13 @@ document.addEventListener('click', (e) => {
   const btn = e.target.closest?.('button[id]');
   const fn = btn && actions.get(btn.id);
   if (fn) fn(btn, e);
+});
+
+// "Skip past the 13 links" (skipButton): focus goes to the first control after the list, or to the tab
+// panel when nothing follows it.
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest?.('[data-skip-list]');
+  if (btn) (nextFocusableAfter($(btn.dataset.skipList)) || btn.closest('[role="tabpanel"]'))?.focus();
 });
 
 function download(filename, text, mime) {
@@ -1860,7 +1867,9 @@ function renderLinkList() {
   if (!list) return;
   const filtered = getFilteredLinks();
   if (!filtered.length) { list.innerHTML = `<p class="muted">${onpageData?.links?.details?.length ? 'No links match this filter.' : 'This page has no links.'}</p>`; return; }
-  list.innerHTML = `<ul class="item-list">${filtered.slice(0, 200).map((l) => {
+  const shown = filtered.slice(0, 200);
+  // rerender: the link check draws the list again, and focus on its skip button stays.
+  rerender(list, `${skipButton(shown.length, 'links', 'link-items')}<ul class="item-list" id="link-items">${shown.map((l) => {
     const flags = [];
     if (l.external) flags.push(tag('external', 'info'));
     if (l.nofollow) flags.push(tag('nofollow', 'info'));
@@ -1882,7 +1891,7 @@ function renderLinkList() {
         ${linkCheckHint(l)}
       </div>
     </li>`;
-  }).join('')}</ul>${filtered.length > 200 ? `<p class="muted">First 200 of ${fmtNum(filtered.length)} links.</p>` : ''}`;
+  }).join('')}</ul>${filtered.length > 200 ? `<p class="muted">First 200 of ${fmtNum(filtered.length)} links.</p>` : ''}`);
 }
 
 async function runLinkCheck() {
@@ -2104,7 +2113,7 @@ function renderImagesCard() {
       ${unknownSizes ? `<p class="muted" id="image-size-note">${plural(unknownSizes, 'file size')} unknown. <button type="button" class="link-btn" id="measure-images">${unknownSizes === 1 ? 'Measure it' : 'Measure them'}</button></p>` : ''}
       <p class="muted" id="image-size-status">${escapeHtml(imageMeasureNote)}</p>
       ${lazyNoteText ? `<p class="muted">${escapeHtml(lazyNoteText)} <button type="button" class="link-btn" id="recheck-images">Check again</button></p>` : ''}
-      <ul class="item-list" id="image-list">${renderImageItems()}</ul>`
+      <div id="image-items">${imageListHtml()}</div>`
     : `<p class="muted">No content images found. Images in the header, menu, sidebar and footer, SVGs, backgrounds and images under 200 px are left out.</p>`);
   const sum = card.querySelector('.card-sum');
   if (sum) sum.innerHTML = counts.issues ? tag(`${counts.issues} with issues`, 'warn') : imgs.length ? tag('no issues', 'good') : '';
@@ -2125,14 +2134,20 @@ function socialImage(src, none) {
   return canPreview(src) ? `<img src="${escapeHtml(src)}" alt="" referrerpolicy="no-referrer">` : `<div class="social-empty">${LOCAL_NOT_LOADED}</div>`;
 }
 
-function renderImageItems() {
+const IMAGES_SHOWN = 100;
+/** The image list with its skip button, drawn together so the button's count follows the filter. */
+function imageListHtml() {
   const filtered = getFilteredImages();
+  return `${skipButton(Math.min(filtered.length, IMAGES_SHOWN), 'images', 'image-list')}<ul class="item-list" id="image-list">${renderImageItems(filtered)}</ul>`;
+}
+
+function renderImageItems(filtered) {
   if (!filtered.length) return '<li class="muted">No images match this filter.</li>';
   // The list stops at 100: say so in the list itself, so a filter change redraws the note too.
   // Copy as table copies every image, whatever the filter.
-  const more = filtered.length > 100
-    ? `<li class="muted">First 100 of ${fmtNum(filtered.length)} images. Copy as table lists all ${fmtNum(getBodyImages().length)}.</li>` : '';
-  return filtered.slice(0, 100).map((img) => {
+  const more = filtered.length > IMAGES_SHOWN
+    ? `<li class="muted">First ${IMAGES_SHOWN} of ${fmtNum(filtered.length)} images. Copy as table lists all ${fmtNum(getBodyImages().length)}.</li>` : '';
+  return filtered.slice(0, IMAGES_SHOWN).map((img) => {
     const issues = imageIssues(img);
     const safe = isSafeHttpUrl(img.src) && !img.brokenLoad;
     const preview = safe && canPreview(img.src);
@@ -2326,7 +2341,7 @@ function renderOnpage(d, age) {
           ${pageToggle('toggle-headings', 'headings')}
           <button type="button" class="secondary-btn copy-btn" data-copy-fn="headingsMarkdown">Copy as Markdown</button>
         </div>
-        <ul class="h-tree">${headingsTree || '<li class="muted">No headings on this page.</li>'}</ul>
+        ${skipButton(d.headings.length, 'headings', 'h-tree')}<ul class="h-tree" id="h-tree">${headingsTree || '<li class="muted">No headings on this page.</li>'}</ul>
       </div>
     </details>
 
@@ -2561,7 +2576,7 @@ $('panel-onpage').addEventListener('click', async (e) => {
     filterBtn.setAttribute('aria-pressed', 'true');
     if (filterBtn.closest('#images-card')) {
       imageFilter[group] = filterBtn.dataset.filterVal;
-      $('image-list').innerHTML = renderImageItems();
+      $('image-items').innerHTML = imageListHtml();
     } else {
       linkFilter[group] = filterBtn.dataset.filterVal;
       renderLinkList();

@@ -163,6 +163,10 @@ details.sub > summary { color: var(--ink-2); font-size: 13px; overflow-wrap: any
 .thumb { width: 64px; height: 48px; object-fit: cover; background: var(--surface); flex-shrink: 0; outline: 1px solid rgba(20, 19, 18, .1); outline-offset: -1px; }
 :root[data-theme="dark"] .thumb { outline-color: rgba(242, 239, 233, .1); }
 .thumb-empty { display: grid; place-items: center; color: var(--bad); }
+/* "Skip past the 13 links" before a long list (links, images, headings, all findings): hidden the way
+   .visually-hidden is until it has keyboard focus, then a link button in the flow, never over the text. */
+.skip-list:not(:focus-visible) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip-list:focus-visible { display: inline-flex; margin: 4px 0; }
 
 /* ----- Headings tree ----- */
 .h-tree { list-style: none; margin: 6px 0 0; padding: 4px 6px; max-height: 360px; overflow-y: auto; }

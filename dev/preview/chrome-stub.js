@@ -29,7 +29,8 @@
     a11y: "a11y=1: Accessibility basics with counts and examples (step 20)",
     release: "release=1: the release check's result (step 23)",
     starters: "starters=1: the JSON-LD starters (step 24)",
-    list: "list=1: many pages of one site, 50 rows (step 25)"
+    list: "list=1: many pages of one site, 50 rows (step 25)",
+    skip: "skip=1: the Links card open, so the Tab walk reaches the skip button before its 13 links (step 3)"
   };
   const KNOWN = new Set(["theme", "access", "panel", "welcome", "whatsnew", "delay", "tab", ...Object.keys(STATES)]);
   for (const k of q.keys()) {
@@ -157,6 +158,18 @@
       if (!btn) return;
       watch.disconnect();
       btn.click();
+    });
+    watch.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  // skip=1: open the Links card once, when the popup first draws it, the way a reader would. The full
+  // check's Tab walk then reaches "Skip past the 13 links" and sees it show when it has focus.
+  if (q.has("skip")) {
+    const watch = new MutationObserver(() => {
+      const card = document.getElementById("links-card");
+      if (!card) return;
+      watch.disconnect();
+      card.open = true;
     });
     watch.observe(document.documentElement, { childList: true, subtree: true });
   }

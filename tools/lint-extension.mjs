@@ -37,7 +37,7 @@ const CHROME_ONLY_API = /^sidePanel\./;
  * 24 November 2026. A new place raises the count: check that page text in it is escaped, then
  * raise the number here.
  */
-const KNOWN_HTML = { "popup.js": { UNSAFE_VAR_ASSIGNMENT: 18 } };
+const KNOWN_HTML = { "popup.js": { UNSAFE_VAR_ASSIGNMENT: 17 } };
 
 // Only a message that names Chrome-only permissions, and nothing else, is dropped.
 const chromeOnlyPermission = (m) => {

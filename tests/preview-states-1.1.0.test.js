@@ -43,6 +43,37 @@ describe("the preview stub's states for the 1.1.0 views", () => {
     expect(() => runStub("theme=light&fixes=1")).toThrow(/"fixes"/);
   });
 
+  it("no two parameters it knows are one letter apart, so a slip of one letter is refused, not taken for the other", () => {
+    let known = [];
+    try { runStub("zz=1"); } catch (e) { known = e.message.match(/Known: (.*)$/)?.[1].split(", ") ?? []; }
+    expect(known).toContain("theme");
+    expect(known).toContain("list");
+    /** Whether a becomes b by one letter changed, added or taken away. */
+    const oneApart = (a, b) => {
+      if (Math.abs(a.length - b.length) > 1 || a === b) return false;
+      let i = 0;
+      while (i < a.length && a[i] === b[i]) i++;
+      return a.slice(i + (a.length >= b.length ? 1 : 0)) === b.slice(i + (b.length >= a.length ? 1 : 0));
+    };
+    const close = known.flatMap((a, i) => known.slice(i + 1).filter((b) => oneApart(a, b)).map((b) => `${a}/${b}`));
+    expect(close).toEqual([]);
+  });
+
+  it("skip=1 opens the Links card once the popup draws it, so the Tab walk reaches its skip button (step 3)", async () => {
+    expect(runStub("skip=1&delay=0")?.runtime?.id).toBe("needle-preview");
+    const card = document.createElement("details");
+    card.id = "links-card";
+    document.body.append(card);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(card.open).toBe(true);
+    // Drawn again: left as the reader leaves it.
+    card.open = false;
+    const again = card.cloneNode(true);
+    card.replaceWith(again);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(again.open).toBe(false);
+  });
+
   it("filter=quick presses Fix this first's Quick wins filter once the popup draws it", async () => {
     runStub("filter=quick&delay=0");
     const btn = document.createElement("button");

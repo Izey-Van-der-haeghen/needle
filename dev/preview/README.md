@@ -8,7 +8,7 @@ node dev/preview/serve.js
 
 Then open http://localhost:5178/popup.html (add `?theme=dark`, `?access=1` for granted site access, `?panel=1` for side-panel mode, `?welcome=1` for the first-run note, `?whatsnew=1` for the note after an update, `?tab=ai` to open a tab). Open it at 560 px wide to match the popup.
 
-The 1.1.0 views have a state each: `?fx=1`, `?filter=quick`, `?vitals=1`, `?a11y=1`, `?release=1`, `?starters=1` and `?list=1` (`STATES` in `chrome-stub.js`, which says the step that fills each; until then a state draws the plain demo). The full check draws every state in light and dark. A parameter the stub doesn't know stops the page with an error that names it.
+The 1.1.0 views have a state each: `?fx=1`, `?filter=quick`, `?vitals=1`, `?a11y=1`, `?release=1`, `?starters=1`, `?list=1` and `?skip=1` (`STATES` in `chrome-stub.js`, which says the step that fills each; until then a state draws the plain demo). The full check draws every state in light and dark. A parameter the stub doesn't know stops the page with an error that names it.
 
 ## Demo data
 
