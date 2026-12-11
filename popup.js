@@ -15,7 +15,9 @@ import { initTheme, setTheme } from './lib/theme.js';
 import { validateHreflang } from './lib/hreflang.js';
 import { analyzeTechnical, readSitemaps } from './lib/technical.js';
 import { pageFetcher, fetchInPage } from './lib/page-fetch.js';
-import { extensionFetcher } from './lib/fetch-router.js';
+import { extensionFetcher, routedFetcher } from './lib/fetch-router.js';
+import { parseOtherHost, sameHostPath, tabPath, readReleaseSide, buildRelease, buildReleaseMd } from './lib/release.js';
+import { releaseHtml } from './lib/views/release.js';
 import { fetchCompetitor } from './lib/compare.js';
 import { parseCompetitorHtml } from './lib/parse-competitor.js';
 import { getSecrets, getPrefs, getImageRules, SITE_CHOICE_KEYS } from './lib/settings.js';
@@ -75,6 +77,9 @@ let renderedData = null;
 let refreshForced = false;
 // Result of "Check the alternates" for Fix this first: {rows, total}; null until it has run on this page.
 let hreflangCluster = null;
+// What the release check found on live for Fix this first ({stagingHost, refs}): only when this tab is
+// live, and null until the check has run for this audit.
+let releaseCheck = null;
 let geoData = null;
 let mainText = null;
 let currentFindings = [];
@@ -543,6 +548,7 @@ function applyPendingCompare(p) {
   const inp = document.querySelector('.competitor-url[data-idx="0"]');
   if (inp) inp.value = p.url;
   setStatePath('compare.competitorUrls', [...document.querySelectorAll('.competitor-url')].map((i) => i.value));
+  showCompareMode('competitors');
   selectTab('compare');
 }
 
@@ -560,6 +566,7 @@ async function startForTab(tab) {
   technicalData = null;
   renderedData = null;
   hreflangCluster = null;
+  resetRelease();
   geoData = null;
   mainText = null;
   Object.assign(offpageData, { psi: null, psiError: null, dfs: null, dfsError: null });
@@ -724,6 +731,11 @@ function restoreInputs() {
     visibleComps = Math.max(1, Math.min(3, Math.max(c.visibleComps || 1, c.competitorUrls.filter(Boolean).length)));
   }
   updateCompSlots();
+  const r = popupState.release || {};
+  if (r.role === 'live' || r.role === 'staging') $('release-role').value = r.role;
+  if (typeof r.host === 'string') $('release-host').value = r.host;
+  showReleaseRole();
+  showCompareMode(popupState.compareMode, { save: false });
 }
 
 function attachStatePersistence() {
@@ -918,7 +930,8 @@ function setIssuesButton() {
  *  all take their findings from one list (currentFindings), built from these. */
 function findingInputs(now = new Date()) {
   // Today's date: Bing's Copilot rules change on set days.
-  return { onpage: onpageData, tech: technicalData, geo: geoData, rendered: renderedData, imageRules, hreflangCluster, ...snippetPx(), now };
+  return { onpage: onpageData, tech: technicalData, geo: geoData, rendered: renderedData, imageRules, hreflangCluster, ...snippetPx(), now,
+    release: releaseCheck };
 }
 
 /** "Fix this first": every problem from every check, most important first. */
@@ -1819,6 +1832,123 @@ function attachCompareExportHandlers(sources, serpData, keyword) {
       }
     });
   });
+}
+
+// ---------------------------------------------------------------------------
+// Compare modes, and the release check (this page on another host)
+// ---------------------------------------------------------------------------
+
+/**
+ * Show one Compare mode: its radio, its form and its result box ([data-compare-mode]). Another mode is one
+ * more radio with its elements. An unknown mode shows the first, competitor pages.
+ */
+function showCompareMode(mode, { save = true } = {}) {
+  const radios = [...document.querySelectorAll('input[name="compare-mode"]')];
+  const radio = radios.find((r) => r.value === mode) || radios[0];
+  radio.checked = true;
+  document.querySelectorAll('#panel-compare [data-compare-mode]').forEach((el) => { el.hidden = el.dataset.compareMode !== radio.value; });
+  if (save) setStatePath('compareMode', radio.value);
+}
+document.querySelectorAll('input[name="compare-mode"]').forEach((r) => {
+  r.addEventListener('change', () => { if (r.checked) showCompareMode(r.value); });
+});
+
+/** The host field names the other side: staging when this tab is live, live when it shows staging. */
+function showReleaseRole() {
+  const staging = $('release-role').value === 'staging';
+  $('release-host-label').textContent = staging ? 'Live host' : 'Staging host';
+  $('release-host').placeholder = staging ? 'www.example.com' : 'staging.example.com';
+}
+
+/** The path both hosts are asked for: this tab's. */
+function showReleasePath() {
+  const el = $('release-path');
+  if (!/^https?:/.test(pageUrl)) { el.textContent = ''; return; }
+  const dropped = parseOtherHost($('release-host').value, pageUrl).droppedPath;
+  el.textContent = `Same path: ${displayUrl(tabPath(pageUrl))} (from this tab)${dropped ? '. Needle uses only the host; the path comes from this tab.' : ''}`;
+}
+
+const saveRelease = () => setStatePath('release', { role: $('release-role').value, host: $('release-host').value });
+$('release-role').addEventListener('change', () => { showReleaseRole(); saveRelease(); });
+$('release-host').addEventListener('input', () => { showReleasePath(); saveRelease(); });
+
+// Bumped by every release check and by Clear: a check that started before then draws nothing. A check
+// that started in an audit that is over drops its answer by its ticket (auditTicket).
+let releaseGen = 0;
+let releaseRunning = false;
+// The last result, for Copy Markdown.
+let releaseModel = null;
+
+/** A new audit, another tab, or Clear: the release check's result and its finding belonged to the one before. */
+function resetRelease() {
+  releaseCheck = null;
+  releaseModel = null;
+  rerender($('release-result'), '');
+  showReleasePath();
+}
+onAuditStart.add(() => resetRelease());
+
+// Clears this mode only: Compare's competitor inputs and result stay (and its Clear leaves these alone).
+onAction('clear-release', () => {
+  const hadFinding = !!releaseCheck;
+  releaseGen++;
+  $('release-host').value = '';
+  saveRelease();
+  resetRelease();
+  if (hadFinding) renderFindings();
+});
+onAction('run-release', () => runReleaseCheck());
+registerCopy('releaseMarkdown', () => (releaseModel ? buildReleaseMd(releaseModel) : ''));
+
+/**
+ * Load this tab's path on both hosts: the tab's own through the tab, the other through the extension page.
+ * Both without cookies, and only the page and robots.txt on each.
+ */
+async function runReleaseCheck() {
+  if (releaseRunning) return;
+  const result = $('release-result');
+  const typed = parseOtherHost($('release-host').value, pageUrl);
+  const gen = ++releaseGen;
+  if (typed.error) {
+    rerender(result, errorBox(typed.error.title, typed.error.detail));
+    return;
+  }
+  const ticket = auditTicket();
+  // Refresh, another tab or Clear since the press: this answer is for what was there then.
+  const stale = () => ticket.stale || gen !== releaseGen;
+  releaseRunning = true;
+  setBusy($('run-release'), true);
+  const tab = currentTab;
+  const url = pageUrl;
+  const role = $('release-role').value;
+  try {
+    const access = await hasOrigins(ALL_SITES);
+    if (stale()) return;
+    if (!access) {
+      rerender(result, permissionNotice(`To load this page from ${readableHost(typed.host)}, Needle has to request it from that site.`).replace('data-grant="all-sites"', 'data-grant="all-sites" data-retry="run-release"'));
+      return;
+    }
+    const tabOrigin = new URL(url).origin;
+    const tabUrl = sameHostPath(url, tabOrigin);
+    const otherUrl = sameHostPath(url, typed.origin);
+    rerender(result, loading(`Loading ${displayUrl(tabPath(tabUrl))} on both hosts… Keep Needle open while it runs.`));
+    const [tabSide, otherSide] = await Promise.all([
+      readReleaseSide(tabUrl, routedFetcher({ inPage: pageFetcher(tab.id), origin: tabOrigin, pageUrl: tabUrl }), { Parser: DOMParser }),
+      readReleaseSide(otherUrl, routedFetcher({ inPage: null, extension: extensionFetcher(), origin: typed.origin, pageUrl: otherUrl }), { Parser: DOMParser })
+    ]);
+    if (stale()) return;
+    const model = buildRelease({ tabSide, otherSide, role });
+    releaseModel = model;
+    rerender(result, releaseHtml(model));
+    releaseCheck = model.forFindings;
+    renderFindings();
+    announce(model.verdict.text);
+  } catch (e) {
+    if (!stale()) rerender(result, errorBox('The release check failed', e?.message || ''));
+  } finally {
+    releaseRunning = false;
+    setBusy($('run-release'), false);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -3131,7 +3261,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === '/') {
     const active = tabs.find((t) => t.classList.contains('active'))?.dataset.tab;
-    const target = active === 'serp' ? 'serp-keyword' : active === 'compare' ? 'compare-keyword' : null;
+    const target = active === 'serp' ? 'serp-keyword' : active === 'compare' ? ($('compare-mode-release').checked ? 'release-host' : 'compare-keyword') : null;
     if (target) { e.preventDefault(); $(target).focus(); }
   }
 });

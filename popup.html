@@ -103,29 +103,55 @@
 
       <section class="panel" id="panel-compare" role="tabpanel" aria-labelledby="tab-compare" tabindex="0" hidden>
         <div class="card form-card">
-          <p class="muted">Put this page next to up to three competitor pages: titles, headings, content length, links and structured data.</p>
-          <label class="field"><span>Your page</span>
-            <input type="url" id="compare-self" placeholder="This tab (leave empty)" autocomplete="off">
-          </label>
-          <label class="field comp-slot" data-idx="0"><span>Competitor 1</span>
-            <input type="url" class="competitor-url" data-idx="0" placeholder="https://competitor.example/page" autocomplete="off">
-          </label>
-          <label class="field comp-slot" data-idx="1" hidden><span>Competitor 2</span>
-            <input type="url" class="competitor-url" data-idx="1" placeholder="https://" autocomplete="off">
-          </label>
-          <label class="field comp-slot" data-idx="2" hidden><span>Competitor 3</span>
-            <input type="url" class="competitor-url" data-idx="2" placeholder="https://" autocomplete="off">
-          </label>
-          <label class="field"><span>Keyword <span class="muted">(optional, adds Google positions through DataForSEO, <span data-serp-cost>about $0.004</span>)</span></span>
-            <input type="text" id="compare-keyword" placeholder="e.g. running shoes" autocomplete="off">
-          </label>
-          <div class="actions">
-            <button id="run-compare" type="button" class="primary-btn">Compare</button>
-            <button id="add-competitor" type="button" class="link-btn">Add a competitor</button>
-            <button id="clear-compare" type="button" class="link-btn">Clear</button>
+          <!-- One radio and the elements marked data-compare-mode with its value make one more mode. -->
+          <fieldset class="choice" id="compare-mode">
+            <legend>What to compare</legend>
+            <label class="inline-check"><input type="radio" name="compare-mode" id="compare-mode-competitors" value="competitors" checked> Competitor pages</label>
+            <label class="inline-check"><input type="radio" name="compare-mode" id="compare-mode-release" value="release"> This page on another host</label>
+          </fieldset>
+          <div data-compare-mode="competitors">
+            <p class="muted">Put this page next to up to three competitor pages: titles, headings, content length, links and structured data.</p>
+            <label class="field"><span>Your page</span>
+              <input type="url" id="compare-self" placeholder="This tab (leave empty)" autocomplete="off">
+            </label>
+            <label class="field comp-slot" data-idx="0"><span>Competitor 1</span>
+              <input type="url" class="competitor-url" data-idx="0" placeholder="https://competitor.example/page" autocomplete="off">
+            </label>
+            <label class="field comp-slot" data-idx="1" hidden><span>Competitor 2</span>
+              <input type="url" class="competitor-url" data-idx="1" placeholder="https://" autocomplete="off">
+            </label>
+            <label class="field comp-slot" data-idx="2" hidden><span>Competitor 3</span>
+              <input type="url" class="competitor-url" data-idx="2" placeholder="https://" autocomplete="off">
+            </label>
+            <label class="field"><span>Keyword <span class="muted">(optional, adds Google positions through DataForSEO, <span data-serp-cost>about $0.004</span>)</span></span>
+              <input type="text" id="compare-keyword" placeholder="e.g. running shoes" autocomplete="off">
+            </label>
+            <div class="actions">
+              <button id="run-compare" type="button" class="primary-btn">Compare</button>
+              <button id="add-competitor" type="button" class="link-btn">Add a competitor</button>
+              <button id="clear-compare" type="button" class="link-btn">Clear</button>
+            </div>
+          </div>
+          <div data-compare-mode="release" hidden>
+            <p class="muted">Check a staging site against the live one before or after a launch. Needle loads this page's path and robots.txt on both hosts, without cookies, and shows what differs and anything on live that still points at staging.</p>
+            <label class="field"><span>This tab shows</span>
+              <select id="release-role">
+                <option value="live">the live site</option>
+                <option value="staging">staging or another test host</option>
+              </select>
+            </label>
+            <label class="field"><span id="release-host-label">Staging host</span>
+              <input type="text" id="release-host" placeholder="staging.example.com" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="release-path">
+            </label>
+            <p class="muted wrap-anywhere" id="release-path"></p>
+            <div class="actions">
+              <button id="run-release" type="button" class="primary-btn">Compare with this host</button>
+              <button id="clear-release" type="button" class="link-btn">Clear</button>
+            </div>
           </div>
         </div>
-        <div id="compare-result"></div>
+        <div id="compare-result" data-compare-mode="competitors"></div>
+        <div id="release-result" data-compare-mode="release" hidden></div>
       </section>
 
       <section class="panel" id="panel-serp" role="tabpanel" aria-labelledby="tab-serp" tabindex="0" hidden>

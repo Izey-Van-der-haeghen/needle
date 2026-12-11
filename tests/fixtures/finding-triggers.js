@@ -98,6 +98,13 @@ export const TRIGGERS = {
   "canonical-body": [{ note: "", input: input({ onpage: { canonicalOutsideHead: true } }) }],
   "noindex-js": [{ note: "", input: input({ tech: { raw: { robots: "noindex", wordCount: 600 } } }) }],
   "canonical-js": [{ note: "", input: input({ tech: { raw: { robots: "", canonical: "https://www.example.com/server-guide/", wordCount: 600 } } }) }],
+  "local-refs": [
+    { note: "The canonical and og:url on a development server", input: input({ onpage: { canonical: "http://localhost:3000/guide/", og: { title: "A clear title", image: "https://www.example.com/share.jpg", url: "http://localhost:3000/guide/" } } }) },
+    { note: "A robots.txt Sitemap line on a private network address", input: input({ tech: { robotsTxt: robotsFile({ sitemaps: ["http://192.168.1.20/sitemap.xml"] }) } }) }
+  ],
+  // The release check gives `release` only when the tab shows live; its places come from live's server HTML.
+  "staging-refs": [{ note: "", input: input({ onpage: { canonical: "https://staging.example.com/guide/" }, release: { stagingHost: "staging.example.com", refs: [
+    { place: "canonical", value: "https://staging.example.com/guide/" }, { place: "links", value: "https://staging.example.com/contact/" }] } }) }],
 
   // ----- Content -----
   "title-missing": [{ note: "", input: input({ onpage: { title: "" } }) }],

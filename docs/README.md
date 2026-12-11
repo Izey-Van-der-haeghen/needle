@@ -20,6 +20,7 @@ In Needle, severity orders the list, from critical to low. It is Needle's judgem
 | [No canonical URL](findings/canonical-missing.md) | `canonical-missing` | Medium |
 | [Several different canonical URLs](findings/canonical-multiple.md) | `canonical-multiple` | High |
 | [The page answers with an HTTP error](findings/http-error.md) | `http-error` | Critical |
+| [The page points at a local address](findings/local-refs.md) | `local-refs` | High |
 | [The page tells Bing not to index it](findings/noindex-bing.md) | `noindex-bing` | Medium |
 | [The X-Robots-Tag header keeps the page out of search](findings/noindex-header.md) | `noindex-header` | Critical |
 | [Server HTML says noindex; JavaScript removes it](findings/noindex-js.md) | `noindex-js` | Critical |
@@ -31,6 +32,7 @@ In Needle, severity orders the list, from critical to low. It is Needle's judgem
 | [robots.txt is too complex to check fully](findings/robots-too-complex.md) | `robots-too-complex` | Low |
 | [Needle couldn't read robots.txt](findings/robots-unchecked.md) | `robots-unchecked` | Low |
 | [robots.txt answers with an error](findings/robots-unreachable.md) | `robots-unreachable` | High |
+| [The live page points at the staging site](findings/staging-refs.md) | `staging-refs` | High |
 
 ### Content
 

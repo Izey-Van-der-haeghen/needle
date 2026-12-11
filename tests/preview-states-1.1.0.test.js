@@ -31,9 +31,9 @@ afterEach(() => { document.body.innerHTML = ""; });
 
 describe("the preview stub's states for the 1.1.0 views", () => {
   // filter=quick is the last test's: its stub waits for the filter button, and a second stub waiting
-  // in the same document would press it too.
+  // in the same document would press it too. release=1 has a test of its own for the same reason.
   it("knows each of the seven states and the existing parameters", () => {
-    for (const q of ["fx=1", "a11y=1", "vitals=1", "starters=1", "release=1", "list=1",
+    for (const q of ["fx=1", "a11y=1", "vitals=1", "starters=1", "list=1",
       "theme=dark&access=1&panel=1&welcome=1&whatsnew=1&delay=0&tab=ai"]) {
       expect(runStub(q)?.runtime?.id, q).toBe("needle-preview");
     }
@@ -72,6 +72,52 @@ describe("the preview stub's states for the 1.1.0 views", () => {
     card.replaceWith(again);
     await new Promise((r) => setTimeout(r, 0));
     expect(again.open).toBe(false);
+  });
+
+  it("release=1 opens Compare's release check with a staging host, answers for staging, and presses Run once the page is drawn (step 23)", async () => {
+    const before = window.fetch;
+    try {
+      const chrome = runStub("release=1&access=1&delay=0");
+      const FX = JSON.parse(readFileSync(path.join(ROOT, "dev/preview/fixtures/riverside.json"), "utf8"));
+      const live = new URL(FX.url);
+      const staging = "https://staging.riverside-bikes.example";
+      // Saved as a reader leaves it: Compare, "This page on another host", the staging host typed.
+      expect((await chrome.storage.local.get("popupState")).popupState).toMatchObject({
+        activeTab: "compare", compareMode: "release", release: { role: "live", host: "staging.riverside-bikes.example" }
+      });
+      // Live's page, read in the tab, links to staging once: a problem on live.
+      const fetchInTab = async (url) => (await chrome.scripting.executeScript({ func: function pageFetchAll() {}, args: [[{ url }]] }))[0].result[0];
+      expect((await fetchInTab(FX.url)).text.match(new RegExp(`href="${staging}/`, "g"))).toHaveLength(1);
+      // Staging, through the extension's fetch(): the demo page on its own addresses, noindex, another H1.
+      const page = await window.fetch(`${staging}${live.pathname}`, { credentials: "omit" });
+      expect(page.status).toBe(200);
+      const html = await page.text();
+      expect(html).toContain('<meta name="robots" content="noindex">');
+      expect(html).toContain("<h1>Bike repairs in Riverside</h1>");
+      expect(html).not.toContain(live.origin);
+      const robots = await window.fetch(`${staging}/robots.txt`);
+      expect([robots.status, robots.headers.get("content-type"), await robots.text()]).toEqual([200, "text/plain", "User-agent: *\nDisallow: /\n"]);
+      expect((await window.fetch(`${staging}/other/`)).status).toBe(404);
+
+      // Run is pressed once the audit has drawn the page, not before, and only once.
+      const btn = document.createElement("button");
+      btn.id = "run-release";
+      let pressed = 0;
+      btn.addEventListener("click", () => pressed++);
+      document.body.append(btn);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(pressed).toBe(0);
+      const slot = document.createElement("div");
+      slot.id = "verdict-slot";
+      document.body.append(slot);
+      await new Promise((r) => setTimeout(r, 0));
+      expect(pressed).toBe(1);
+      slot.replaceWith(slot.cloneNode(true));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(pressed).toBe(1);
+    } finally {
+      window.fetch = before;
+    }
   });
 
   it("filter=quick presses Fix this first's Quick wins filter once the popup draws it", async () => {

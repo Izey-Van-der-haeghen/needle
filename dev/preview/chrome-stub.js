@@ -27,7 +27,7 @@
     filter: "filter=quick: Fix this first's Quick wins filter pressed (step 18)",
     vitals: "vitals=1: Core Web Vitals from this visit (step 19)",
     a11y: "a11y=1: Accessibility basics with counts and examples (step 20)",
-    release: "release=1: the release check's result (step 23)",
+    release: "release=1: Compare's release check against a staging copy of the demo page, with one problem on live; needs access=1 (step 23)",
     starters: "starters=1: the JSON-LD starters (step 24)",
     list: "list=1: many pages of one site, 50 rows (step 25)",
     skip: "skip=1: the Links card open, so the Tab walk reaches the skip button before its 13 links (step 3)"
@@ -71,17 +71,28 @@
       onChanged
     };
   }
-  // ?tab=ai opens that tab, as a saved popupState would (the check pages use it).
-  const local = area("local", { popupState: { onboardingDismissed: q.get("welcome") !== "1", ...(q.get("tab") ? { activeTab: q.get("tab") } : {}) }, ...(q.get("whatsnew") === "1" ? { whatsNew: { from: "1.0.0", at: Date.now() } } : {}) });
+  // release=1: the release check's staging host, a copy of the demo site on another host.
+  const LIVE = new URL(FX.url);
+  const STAGING_HOST = `staging.${LIVE.hostname.replace(/^www\./, "")}`;
+  const STAGING = `https://${STAGING_HOST}`;
+  const release = q.has("release");
+  // ?tab=ai opens that tab, as a saved popupState would (the check pages use it). release=1 opens Compare
+  // on "This page on another host" with the staging host typed, as a reader left it.
+  const releaseState = release ? { activeTab: "compare", compareMode: "release", release: { role: "live", host: STAGING_HOST } } : {};
+  const local = area("local", { popupState: { onboardingDismissed: q.get("welcome") !== "1", ...releaseState, ...(q.get("tab") ? { activeTab: q.get("tab") } : {}) }, ...(q.get("whatsnew") === "1" ? { whatsNew: { from: "1.0.0", at: Date.now() } } : {}) });
   const sync = area("sync", { theme: q.get("theme") || "light" });
 
   // ----- the demo page as the active tab -----
   const TAB = { id: 1, windowId: 1, url: FX.url, title: FX.title, active: true };
   let access = q.get("access") === "1";
 
+  // release=1: live's page still links to staging once, so the release check finds a problem on live.
+  const PAGES = !release ? FX.pages : { ...FX.pages, [FX.url]: { ...FX.pages[FX.url],
+    text: FX.pages[FX.url].text.replace("</main>", `<p><a href="${STAGING}/contact/">Contact us</a></p></main>`) } };
+
   function pageFetchAll(requests) {
     return (requests || []).map((r) => {
-      const p = FX.pages[r.url];
+      const p = PAGES[r.url];
       if (!p) return { ok: false, status: 404, url: r.url, redirected: false, headers: { "content-type": "text/html" }, text: "<!doctype html><title>Not found</title>", truncated: false, ms: 20 };
       const max = r.maxBytes || 3 * 1024 * 1024;
       return { ok: p.status < 400, status: p.status, url: r.url, redirected: false, headers: p.headers, text: (p.text || "").slice(0, max), truncated: (p.text || "").length > max, ms: 40 };
@@ -156,6 +167,31 @@
     const watch = new MutationObserver(() => {
       const btn = document.getElementById(id);
       if (!btn) return;
+      watch.disconnect();
+      btn.click();
+    });
+    watch.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  // release=1: the staging host answers the extension's own fetch() (the release check's other side) with
+  // the demo page on its own addresses, noindex and another H1, and robots.txt with Disallow: /. Other
+  // addresses go to the real fetch(). Once the audit has drawn the page, the check's button is pressed
+  // once, the way a reader would.
+  if (release) {
+    const realFetch = window.fetch?.bind(window);
+    const STAGING_PAGE = FX.pages[FX.url].text.replaceAll(LIVE.origin, STAGING)
+      .replace("<head>", '<head>\n  <meta name="robots" content="noindex">')
+      .replace(/<h1>([^<]*) and servicing in /, "<h1>$1 in ");
+    const STAGING_ANSWERS = { [`${STAGING}${LIVE.pathname}`]: [STAGING_PAGE, "text/html; charset=utf-8"], [`${STAGING}/robots.txt`]: ["User-agent: *\nDisallow: /\n", "text/plain"] };
+    window.fetch = (input, init) => {
+      const url = String(input?.url ?? input);
+      if (!url.startsWith(`${STAGING}/`)) return realFetch ? realFetch(input, init) : Promise.reject(new TypeError("Failed to fetch"));
+      const [text, type] = STAGING_ANSWERS[url] || ["<!doctype html><title>Not found</title>", "text/html; charset=utf-8"];
+      return new Promise((resolve) => setTimeout(() => resolve(new Response(text, { status: STAGING_ANSWERS[url] ? 200 : 404, headers: { "content-type": type } })), DELAY));
+    };
+    const watch = new MutationObserver(() => {
+      const btn = document.getElementById("run-release");
+      if (!btn || !document.getElementById("verdict-slot")) return;
       watch.disconnect();
       btn.click();
     });

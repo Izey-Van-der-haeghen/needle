@@ -63,7 +63,8 @@ const PINNED = [
   "no-https", "mixed-content", "sitemap", "js-content",
   "nosnippet", "copilot-grounding", "copilot-legacy", "copilot-noarchive", "copilot-nocache",
   "ai-blocked", "ai-google-extended", "ai-cloudflare", "eeat",
-  "og-image"
+  "og-image",
+  "local-refs", "staging-refs"
 ];
 
 /** The findings a noindex page left out before they became a flag on each entry (lib/findings.js at 32a9914). */
@@ -185,7 +186,7 @@ describe("the registry: FINDING_INFO", () => {
         Object.keys(e).filter((k) => !KEYS.includes(k)).map((k) => `${id}: unknown field ${k}`),
         // Static: no count ("3 images"), no template, no page text.
         typeof e.name === "string" && e.name.length > 3 && e.name.length <= 80 && !/(^|\s)\d|\$\{|undefined/.test(e.name) ? [] : [`${id}: name "${e.name}"`],
-        ["page", "rendered", "ai", "links", "sizes", "alternates"].includes(e.src) ? [] : [`${id}: src ${e.src}`],
+        ["page", "rendered", "ai", "links", "sizes", "alternates", "release"].includes(e.src) ? [] : [`${id}: src ${e.src}`],
         ["writer", "cms", "developer", "server", "seo"].includes(e.owner) ? [] : [`${id}: owner ${e.owner}`],
         ["quick", "some", "release", "count"].includes(e.size) ? [] : [`${id}: size ${e.size}`],
         ["site", "cfg", "searchOnly"].filter((k) => k in e && e[k] !== true).map((k) => `${id}: ${k} is ${e[k]}`)
@@ -237,7 +238,8 @@ describe("src and cfg match what each finding needs", () => {
     ai: (i) => ({ ...i, geo: null }),
     links: (i) => ({ ...i, onpage: { ...i.onpage, links: { ...i.onpage.links, details: (i.onpage.links?.details || []).map(({ checkedStatus, ...l }) => l) } } }),
     sizes: (i) => ({ ...i, onpage: { ...i.onpage, images: (i.onpage.images || []).map(({ bytes, ...img }) => img) } }),
-    alternates: (i) => ({ ...i, hreflangCluster: null })
+    alternates: (i) => ({ ...i, hreflangCluster: null }),
+    release: (i) => ({ ...i, release: null })
   };
 
   it("src is the one check without whose input no trigger gives the finding, or the page read", () => {
