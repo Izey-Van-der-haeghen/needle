@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cacheKey, formatAge, isExpired, pageId, shareInflight, cachedCall } from "../lib/cache.js";
+import { cacheKey, formatAge, isExpired, pageId, shareInflight, cachedCall, setCache } from "../lib/cache.js";
 import { vi, beforeEach } from "vitest";
 
 describe("cacheKey", () => {
@@ -66,5 +66,14 @@ describe("shareInflight and cachedCall", () => {
     const failing = vi.fn(async () => { throw new Error("no funds"); });
     await expect(cachedCall("dfs::y", failing)).rejects.toThrow("no funds");
     expect(store._cache["dfs::y"]).toBeUndefined();
+  });
+
+  it("setCache keeps a given time, so a result updated in part keeps its age (1.1.0 step 13)", async () => {
+    const key = "technical::https://e.com/";
+    const ts = Date.now() - 10 * 60 * 1000;
+    await setCache(key, { v: 1 }, { ts });
+    expect(store._cache[key]).toEqual({ data: { v: 1 }, ts });
+    await setCache(key, { v: 2 });
+    expect(store._cache[key].ts).toBeGreaterThan(ts);
   });
 });

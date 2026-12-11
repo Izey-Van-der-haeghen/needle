@@ -13,8 +13,9 @@ import { sendWithRetry, safeSendTabMessage } from './lib/popup-messaging.js';
 import { readableError } from './lib/errors.js';
 import { initTheme, setTheme } from './lib/theme.js';
 import { validateHreflang } from './lib/hreflang.js';
-import { analyzeTechnical } from './lib/technical.js';
+import { analyzeTechnical, readSitemaps } from './lib/technical.js';
 import { pageFetcher, fetchInPage } from './lib/page-fetch.js';
+import { extensionFetcher } from './lib/fetch-router.js';
 import { fetchCompetitor } from './lib/compare.js';
 import { parseCompetitorHtml } from './lib/parse-competitor.js';
 import { getSecrets, getPrefs, getImageRules, SITE_CHOICE_KEYS } from './lib/settings.js';
@@ -30,7 +31,7 @@ import { buildAiPrompt } from './lib/ai-prompt.js';
 import { snapshotOf, recordSnapshot } from './lib/changes.js';
 import { termFrequency, keywordPlacement } from './lib/terms.js';
 import { readability } from './lib/readability.js';
-import { findInSitemaps } from './lib/sitemap-check.js';
+import { findInSitemaps, sitemapCheckHint } from './lib/sitemap-check.js';
 import { checkHostVariants, variantsLoadingText } from './lib/variants.js';
 import { checkHreflangCluster, alternatesOf, CLUSTER_MAX } from './lib/hreflang-cluster.js';
 import { urlKey, withoutTracking } from './lib/urls.js';
@@ -256,11 +257,14 @@ document.addEventListener('click', async (e) => {
     const panel = btn.closest('[role="tabpanel"]');
     btn.closest('.notice')?.remove();
     const retry = btn.dataset.retry;
-    // The pressed button is gone: keep focus on what the retry runs, else in the panel.
-    ($(retry) || panel)?.focus({ preventScroll: true });
+    // The pressed button is gone: keep focus on what the retry runs (or the element it names), else in the panel.
+    ($(btn.dataset.focus || retry) || panel)?.focus({ preventScroll: true });
     if (retry === 'measure-images') measureImages();
     else if (retry === 'panel-retry') chrome.tabs.get(currentTab.id).then(startForTab).catch(() => {});
     else if (retry && $(retry)) $(retry).click();
+    // Whichever button granted it, the Sitemap card reads the sitemap it offered access for (review M7). Only the
+    // card's own Allow announces it: another check announces its own result, maybe on another tab.
+    if (origins === ALL_SITES && technicalData?.sitemap?.needsAccess) rereadSitemap({ announce: retry === 'sitemap-read' });
   }
 });
 
@@ -752,7 +756,7 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
     : safeSendTabMessage(tab.id, { type: 'ANALYZE_ONPAGE' }).then((data) => ({ data, age: 0 })).catch((e) => ({ error: e.message, noAccess: !!e.noAccess }));
   const techPromise = techCached
     ? Promise.resolve({ data: techCached.data, age: techCached.age, cached: true })
-    : analyzeTechnical(url, pageFetcher(tab.id)).then((data) => ({ data, age: 0 })).catch((e) => ({ error: e.message }));
+    : crossSiteFetcher().then((crossFetcher) => analyzeTechnical(url, pageFetcher(tab.id), { crossFetcher })).then((data) => ({ data, age: 0 })).catch((e) => ({ error: e.message }));
 
   // The on-page panel renders as soon as the page is read; the server check fills in after.
   const op = await opPromise;
@@ -2588,7 +2592,6 @@ const copyFunctions = {
 function renderTechnical(d, age) {
   const statusTag = !d.status ? tag('not reachable', 'bad') : tag(String(d.status), d.status < 300 ? 'good' : d.status < 400 ? 'warn' : 'bad');
   const xrt = d.headers['x-robots-tag'];
-  const sitemapPath = d.sitemap?.url ? (() => { try { return new URL(d.sitemap.url).pathname; } catch { return '/sitemap.xml'; } })() : '/sitemap.xml';
   const robots = d.robotsTxt || {};
   // A crawler's robots.txt verdict for this URL. allowed null: the rules were too many to check in time, no verdict either way.
   const robotsVerdict = (v) => v.allowed === null
@@ -2637,15 +2640,7 @@ function renderTechnical(d, age) {
       ${robots.ok ? `<details class="sub"><summary>Show robots.txt</summary><pre class="code" tabindex="0" role="region" aria-label="robots.txt">${escapeHtml((robots.text || '').slice(0, 20000))}</pre></details>` : ''}
     </div>
 
-    <div class="card">
-      <h2>Sitemap</h2>
-      ${row(escapeHtml(sitemapPath), d.sitemap?.ok
-        ? `${tag('valid', 'good')}${{ rss: ' <span class="muted">RSS feed</span>', atom: ' <span class="muted">Atom feed</span>', text: ' <span class="muted">text file</span>' }[d.sitemap.format] || ''}`
-        // On another site or compressed: Needle can't read it, which is no sign of a problem.
-        : tag(d.sitemap?.reason || 'not found', d.sitemap?.unchecked ? 'neutral' : 'warn'))}
-      ${d.sitemap?.urlCount != null ? row(d.sitemap.isIndex ? 'Sitemaps in this index' : 'URLs listed', `${fmtNum(d.sitemap.urlCount)}${d.sitemap.truncated ? ' <span class="muted">(first 5 MB)</span>' : ''}`) : ''}
-      ${d.sitemap?.ok || robots.sitemaps?.length ? `<div class="actions"><button type="button" class="secondary-btn" id="sitemap-check">Is this page in the sitemap?</button></div><div id="sitemap-result"></div>` : ''}
-    </div>
+    <div class="card" id="sitemap-card">${sitemapCardHtml(d)}</div>
 
     <div class="card">
       <h2>Response headers</h2>
@@ -2654,6 +2649,78 @@ function renderTechnical(d, age) {
 
     <div id="rendering-slot"></div>
   `;
+}
+
+/**
+ * "Allow access to websites" for a sitemap on another site; `retry` runs after the grant, and focus goes to the
+ * element `focus` names (by default the one `retry` names).
+ */
+const allowSitesButton = (retry, focus = '') => `<div class="actions"><button type="button" class="secondary-btn" data-grant="all-sites" data-retry="${retry}"${focus ? ` data-focus="${focus}"` : ''}>Allow access to websites</button></div>`;
+
+/** The extension page's fetcher for other sites, when the user allowed access to websites (lib/fetch-router.js). */
+const crossSiteFetcher = async () => ((await hasOrigins(ALL_SITES)) ? extensionFetcher() : null);
+
+/**
+ * The Sitemap card: its rows, then "Is this page in the sitemap?" and its result. A re-read redraws the rows only.
+ */
+function sitemapCardHtml(d) {
+  return `<h2>Sitemap</h2>
+      <div id="sitemap-rows">${sitemapRowsHtml(d.sitemap || {})}</div>
+      ${d.sitemap?.ok || d.robotsTxt?.sitemaps?.length ? `<div class="actions"><button type="button" class="secondary-btn" id="sitemap-check">Is this page in the sitemap?</button></div><div id="sitemap-result"></div>` : ''}`;
+}
+
+/**
+ * The Sitemap card's rows. A sitemap on another site that Needle may not read yet offers access, quietly: the
+ * card is drawn on every audit, so it announces nothing. `reading`: the re-read after the grant is running.
+ */
+function sitemapRowsHtml(s, { reading = false } = {}) {
+  const path = s.url ? (() => { try { return new URL(s.url).pathname; } catch { return '/sitemap.xml'; } })() : '/sitemap.xml';
+  const host = s.host ? nameBit(readableHost(s.host)) : '';
+  // "on another site, not checked" names its site in the hint below instead.
+  const where = host && !(s.unchecked && s.needsAccess) ? ` <span class="muted">on ${escapeHtml(host)}</span>` : '';
+  const notes = [{ rss: 'RSS feed', atom: 'Atom feed', text: 'text file' }[s.format], s.compressed && 'compressed (.gz)']
+    .filter(Boolean).map((n) => ` <span class="muted">${escapeHtml(n)}</span>`).join('');
+  const accessHost = s.needsAccess ? escapeHtml(nameBit(readableHost(s.accessHost || s.host || ''))) : '';
+  const offer = !s.needsAccess ? ''
+    : reading ? loading('Reading the sitemap…')
+    : `<div class="hint">${s.accessHost ? 'robots.txt also names a sitemap on' : "It's on"} <span class="wrap-anywhere">${accessHost}</span>. Needle can read it with access to websites.</div>${allowSitesButton('sitemap-read', 'sitemap-check')}`;
+  return `${row(escapeHtml(path), s.ok ? `${tag('valid', 'good')}${notes}${where}`
+        // On another site, compressed in a way Needle can't unpack, or not a web address: no sign of a problem.
+        : `${tag(s.reason || 'not found', s.unchecked ? 'neutral' : 'warn')}${where}`)}
+      ${offer}
+      ${s.urlCount != null ? row(s.isIndex ? 'Sitemaps in this index' : 'URLs listed', `${fmtNum(s.urlCount)}${s.truncated ? ' <span class="muted">(first 5 MB)</span>' : ''}`) : ''}`;
+}
+
+/**
+ * After the user allowed access to websites: read the sitemap again, also on another site, and keep it. The card
+ * says it is reading meanwhile; a new audit that starts before the answer comes drops it. `announce`: say the
+ * result (the card's own Allow); otherwise the card changes quietly.
+ */
+async function rereadSitemap({ announce: say = true } = {}) {
+  const data = technicalData;
+  const rows = $('sitemap-rows');
+  if (!data || !currentTab || !rows || rows.querySelector('.loading')) return;
+  const gen = auditGen;
+  rerender(rows, sitemapRowsHtml(data.sitemap || {}, { reading: true }));
+  let sitemap;
+  try {
+    sitemap = await readSitemaps(pageUrl, data.robotsTxt || { sitemaps: [] }, pageFetcher(currentTab.id), { crossFetcher: await crossSiteFetcher() });
+  } catch (e) {
+    if (gen === auditGen && technicalData === data) rerender($('sitemap-rows'), `${sitemapRowsHtml(data.sitemap || {})}${errorBox('Needle could not read the sitemap again', e.message, '', { announce: say })}`);
+    return;
+  }
+  if (gen !== auditGen || technicalData !== data) return;
+  const updated = { ...data, sitemap };
+  technicalData = updated;
+  rerender($('sitemap-rows'), sitemapRowsHtml(sitemap));
+  renderFindings();
+  const host = sitemap.host ? `, on ${nameBit(readableHost(sitemap.host))}` : '';
+  if (say) announce(`Sitemap: ${sitemap.ok ? 'valid' : sitemap.reason || 'not found'}${host}`);
+  // Saved too, so Needle opened again within 15 minutes doesn't offer access that is already granted. The saved
+  // server check keeps its own time: only the sitemap was read again. One that was never saved stays unsaved.
+  const key = cacheKey('technical', pageId(pageUrl));
+  const saved = await getCache(key);
+  if (saved && technicalData === updated) setCache(key, updated, { ts: saved.ts });
 }
 
 async function runSitemapCheck() {
@@ -2672,15 +2739,22 @@ async function sitemapCheck(box) {
   rerender(box, loading('Reading the sitemaps…'));
   const gen = auditGen;
   try {
-    const r = await findInSitemaps(withoutTracking(pageUrl), starts, pageFetcher(currentTab.id));
+    const r = await findInSitemaps(withoutTracking(pageUrl), starts, pageFetcher(currentTab.id), { crossFetcher: await crossSiteFetcher() });
     if (gen !== auditGen) return;
     announce(r.unreadable ? 'Could not read the sitemap' : r.found ? 'This page is listed in the sitemap' : 'This page is not listed in the sitemap');
+    // Why files couldn't be read, and the button that lets Needle read those on another site.
+    const hint = sitemapCheckHint(r);
+    const why = `<div class="hint">${escapeHtml(hint.text)}</div>${hint.offerAccess ? allowSitesButton('sitemap-check') : ''}`;
     rerender(box, r.unreadable
-      ? `<p>${tag('could not read the sitemap', 'neutral')}</p><div class="hint">The sitemap did not answer, is a compressed .gz file, or is on another site or your local network: this check can't read those. Open it in a tab to check it.</div>`
+      ? `<p>${tag('could not read the sitemap', 'neutral')}</p>${why}`
       : r.found
       ? `<p>${tag('listed', 'good')} in <span class="mono wrap-anywhere">${escapeHtml(displayUrl(r.sitemap))}</span></p>`
-      : `<p>${tag('not listed', 'warn')} <span class="muted">${r.complete ? `checked ${plural(r.filesRead, 'sitemap file')}` : r.unread ? `${fmtNum(r.unread)} of ${plural(r.filesRead, 'sitemap file')} could not be read` : `checked the first ${r.filesRead} files only`}</span></p>
-         <div class="hint">Pages you want in Google belong in the sitemap. Sitemaps on another site can't be read from here.</div>`);
+      : `<p>${tag('not listed', 'warn')} <span class="muted">${r.complete ? `checked ${plural(r.filesRead, 'sitemap file')}`
+          : r.unread ? `${fmtNum(r.unread)} of ${plural(r.filesRead, 'sitemap file')} could not be read`
+          // Cut off at 10 MB: read in part (the hint below says so).
+          : r.partial ? `checked ${plural(r.filesRead, 'sitemap file')}${r.partial === r.filesRead ? ' in part' : `, ${fmtNum(r.partial)} in part`}`
+          : `checked the first ${r.filesRead} files only`}</span></p>
+         ${why}`);
   } catch (e) {
     rerender(box, errorBox('The sitemap check failed', e.message));
   }

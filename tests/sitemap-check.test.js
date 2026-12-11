@@ -11,7 +11,7 @@ const fetcher = vi.fn(async (reqs) => reqs.map((r) => (files[r.url] ? { ok: true
 describe("findInSitemaps", () => {
   it("follows a sitemap index and normalises URLs", async () => {
     const r = await findInSitemaps("https://e.com/two?x=1&y=2#top", ["https://e.com/sitemap_index.xml"], fetcher);
-    expect(r).toEqual({ found: true, sitemap: "https://e.com/b.xml", filesRead: 3, unread: 0, complete: true, unreadable: false });
+    expect(r).toEqual({ found: true, sitemap: "https://e.com/b.xml", filesRead: 3, unread: 0, partial: 0, complete: true, unreadable: false, unreadBy: {} });
   });
 
   it("reports not found, and whether every file was read", async () => {

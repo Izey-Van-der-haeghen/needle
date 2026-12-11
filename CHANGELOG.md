@@ -8,6 +8,7 @@
 - **Sitemaps:** sitemaps that robots.txt places on your local network are no longer requested, unless the audited page is there too. On a public site, such a sitemap is reported as one search engines can't reach.
 - **Copy for AI:** a page's language tag is copied into the prompt only when it is a plain language code, such as `nl-BE`, so it can no longer add instructions.
 - **How Needle decides (groundwork):** every finding has a permanent ID and a page in `docs/` (`docs/README.md` indexes them by group), with the text Needle shows taken from its code; CONTRIBUTING.md says how to add, rename or retire a finding.
+- **Compressed and other-site sitemaps:** sitemaps compressed with gzip (.xml.gz, .txt.gz) are unpacked in your browser and checked. One that Needle can't unpack is reported neutrally, with no finding. A sitemap on another site is read once you allow access to websites, with an Allow button in the Sitemap card and in "Is this page in the sitemap?", whose hint now says why a file couldn't be read. A sitemap address that isn't a web address is named as such and not requested.
 
 ## 1.0.3 (7 December 2026)
 

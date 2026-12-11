@@ -61,7 +61,7 @@ it("on 1 February 2027: the Copilot row reads robots.txt, and the sitemap check 
   const before = asked.length;
   document.getElementById("sitemap-check").click();
   await vi.waitFor(() => expect(document.getElementById("sitemap-result").textContent).toContain("could not read the sitemap"), { timeout: 3000 });
-  expect(document.getElementById("sitemap-result").textContent).toContain("is on another site or your local network");
+  expect(document.getElementById("sitemap-result").textContent).toContain("The sitemap is on your local network, which search engines can't reach.");
   expect(asked.slice(before).filter((u) => isLocalUrl(u))).toEqual([]);
   expect(asked.filter((u) => isLocalUrl(u))).toEqual([]);
 });

@@ -119,11 +119,12 @@ describe("sitemaps Google accepts are not reported missing (B2)", () => {
     expect(sitemapFinding(tech)).toBeUndefined();
   });
 
-  it("a .xml.gz that arrives compressed is 'not checked', not missing", async () => {
+  // Since 1.1.0 the real fetcher unpacks it (tests/sitemap-gzip.test.js); this fake one hands it over still packed.
+  it("a .xml.gz that arrives still compressed is 'not checked', not missing", async () => {
     const tech = await audit("Sitemap: https://www.example.com/sitemap.xml.gz", {
       "https://www.example.com/sitemap.xml.gz": { headers: { "content-type": "application/x-gzip" }, text: "\x1f�\b\0\0\0\0\0" }
     });
-    expect(tech.sitemap).toMatchObject({ ok: false, unchecked: true, reason: "compressed (.gz), not checked" });
+    expect(tech.sitemap).toMatchObject({ ok: false, unchecked: true, reason: "Needle couldn't unpack this compressed file" });
     expect(sitemapFinding(tech)).toBeUndefined();
   });
 

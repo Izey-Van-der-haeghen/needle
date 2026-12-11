@@ -15,7 +15,8 @@ describe("sitemaps that were not really read", () => {
   it("a sitemap cut off at 10 MB without the page is not 'complete'", async () => {
     const text = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"><url><loc>https://e.com/other</loc></url>';
     const r = await findInSitemaps("https://e.com/a", ["https://e.com/sitemap.xml"], async () => [{ ok: true, status: 200, text, truncated: true }]);
-    expect(r).toMatchObject({ found: false, complete: false, unread: 1 });
+    // Read in part since 1.1.0 (step 13), not unread: the hint says only its first 10 MB was read.
+    expect(r).toMatchObject({ found: false, complete: false, unread: 0, partial: 1, unreadable: false });
   });
 
   it("a page found in the part that was read is still found", async () => {

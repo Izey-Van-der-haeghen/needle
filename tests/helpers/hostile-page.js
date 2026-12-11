@@ -3,7 +3,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import { vi } from "vitest";
+import { pageFetchAll as realPageFetchAll } from "../../lib/page-fetch.js";
 import { buildHtmlReport } from "../../lib/export.js";
 import { analyzeAIAccess, analyzeEEAT, analyzeCitability, aiReadinessScore } from "../../lib/geo.js";
 
@@ -78,6 +80,9 @@ const COMPETITOR_PAGE = `<!doctype html><html lang="${escapeAttr(PAYLOAD)}"><hea
  * and Compare. Use it with vi.stubGlobal("fetch", hostileFetch). Nothing leaves the test.
  */
 export async function hostileFetch(url) {
+  // A file the server sends compressed: real gzip bytes, for the real pageFetchAll to unpack.
+  const gz = packed[String(url).replace(/\?.*$/, "")];
+  if (gz) return new Response(gz, { status: 200, headers: { "content-type": "application/x-gzip" } });
   const answer = (finalUrl, text, headers = {}) => ({ ok: true, status: 200, url: finalUrl, body: null,
     headers: new Headers({ "content-type": "text/html; charset=utf-8", ...headers }), text: async () => text });
   // Chrome's own error, as for an address fetch() can't load (javascript:, or a version that doesn't answer).
@@ -101,23 +106,28 @@ function hostileHistory() {
 
 /** What the hostile server answers now: set by hostileOptions(), changed by refreshWithOnlyRawSitemap(). */
 let served = {};
+/** Files it sends as gzip bytes, by address without the query: set by refreshWithOnlyGzipSitemap(). */
+let packed = {};
 
 /** Options for loadPopup: the hostile page in the tab and on the server, hostile history, access to websites. */
 export function hostileOptions() {
   served = hostilePages();
-  const pageFetchAll = (requests) => (requests || []).map((r) => {
+  packed = {};
+  const pageFetchAll = (requests) => Promise.all((requests || []).map(async (r) => {
+    // A compressed file goes through the real pageFetchAll, with fetch() serving its gzip bytes (hostileFetch).
+    if (packed[r.url.replace(/\?.*$/, "")]) return (await realPageFetchAll([r], 20000))[0];
     // Chrome's fetch() refuses a scheme other than http(s): no answer, as lib/page-fetch.js reports it.
     if (!/^https?:/.test(r.url)) return { ok: false, status: 0, url: r.url, error: "Could not connect" };
     const p = served[r.url.replace(/\?.*$/, "")] || served[r.url];
     if (!p) return { ok: false, status: 404, url: r.url, redirected: false, headers: { "content-type": "text/html" }, text: "", truncated: false, ms: 20 };
     return { ok: p.status < 400, status: p.status, url: r.url, redirected: false, headers: p.headers, text: p.text, truncated: false, ms: 40 };
-  });
+  }));
   return {
     allSites: true,
     local: { history: hostileHistory() },
     onpage: hostileOnpage(),
     tabHandlers: { GET_RENDERED: () => hostile(FX.rendered), GET_MAIN_TEXT: () => hostile(FX.main) },
-    scripting: async ({ func, args, files }) => [{ result: files ? undefined : func?.name === "pageFetchAll" ? pageFetchAll(args?.[0]) : undefined }]
+    scripting: async ({ func, args, files }) => [{ result: files ? undefined : func?.name === "pageFetchAll" ? await pageFetchAll(args?.[0]) : undefined }]
   };
 }
 
@@ -173,6 +183,27 @@ export async function refreshWithOnlyRawSitemap() {
     if (!document.querySelector("#panel-technical pre.code")?.textContent.includes(`Sitemap: ${RAW_SITEMAP}`)) throw new Error("new robots.txt not drawn");
     if (document.getElementById("export-audit-header").hidden) throw new Error("audit not finished");
   }, { timeout: 3000 });
+}
+
+/**
+ * The site's robots.txt names one sitemap only: a sitemap index compressed with gzip, whose <loc> names the
+ * site's sitemap with the attempt in its query. Its real gzip bytes go through the real pageFetchAll, so the
+ * attempt can reach the popup only if Needle unpacked the file (release-technical review M9). Press Refresh
+ * in the Technical tab and wait until every check of the new audit has answered.
+ * @returns {Promise<{index: string, child: string}>}
+ */
+export async function refreshWithOnlyGzipSitemap() {
+  const robotsUrl = Object.keys(served).find((u) => u.endsWith("robots.txt"));
+  const index = `${SITE}/sitemap-index.xml.gz`;
+  const child = `${SITE}/sitemap.xml?q=${PAYLOAD}`;
+  packed[index] = gzipSync(`<?xml version="1.0" encoding="UTF-8"?><sitemapindex><sitemap><loc>${escapeXml(child)}</loc></sitemap></sitemapindex>`);
+  served[robotsUrl] = { ...served[robotsUrl], text: `User-agent: *\nDisallow: /checkout/\n\nSitemap: ${index}\n` };
+  document.querySelector('#panel-technical [data-refresh="onpage"]').click();
+  await vi.waitFor(() => {
+    if (!document.querySelector("#panel-technical pre.code")?.textContent.includes(`Sitemap: ${index}`)) throw new Error("new robots.txt not drawn");
+    if (document.getElementById("export-audit-header").hidden) throw new Error("audit not finished");
+  }, { timeout: 3000 });
+  return { index, child };
 }
 
 /** The Technical tab's Sitemap card. */
