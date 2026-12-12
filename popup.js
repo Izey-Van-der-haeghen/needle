@@ -54,6 +54,8 @@ import { ICON } from './lib/views/icons.js';
 import { findingsCardHtml } from './lib/views/findings.js';
 import { filterFindings, filterNote } from './lib/fix-info.js';
 import { canPrompt, buildFindingPrompt, promptUsesMainText } from './lib/finding-prompts.js';
+import { serverView, crawlerModel, crawlerTargets } from './lib/crawler-view.js';
+import { crawlerViewHtml, crawlerShowLabel } from './lib/views/crawler-view.js';
 
 const DFS_LOOKUP_COST = DFS_COST.rankedKeywords + DFS_COST.domainOverview;
 /** Dollar amount with at most 3 decimals and no trailing zeros, e.g. $0.025. */
@@ -817,7 +819,7 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
     : safeSendTabMessage(tab.id, { type: 'ANALYZE_ONPAGE' }).then((data) => ({ data, age: 0 })).catch((e) => ({ error: e.message, noAccess: !!e.noAccess }));
   const techPromise = techCached
     ? Promise.resolve({ data: techCached.data, age: techCached.age, cached: true })
-    : crossSiteFetcher().then((crossFetcher) => analyzeTechnical(url, pageFetcher(tab.id), { crossFetcher })).then((data) => ({ data, age: 0 })).catch((e) => ({ error: e.message }));
+    : crossSiteFetcher().then((crossFetcher) => analyzeTechnical(url, pageFetcher(tab.id), { crossFetcher, keepHtml: true })).then((data) => ({ data, age: 0 })).catch((e) => ({ error: e.message }));
 
   // The on-page panel renders as soon as the page is read; the server check fills in after.
   const op = await opPromise;
@@ -869,6 +871,17 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
 
   const tech = await techPromise;
   if (gen !== auditGen) return;
+  // The server HTML as a crawler without JavaScript reads it (X1): read once, after the On-page tab has
+  // been drawn, and saved with the server check. The HTML itself is never saved.
+  if (typeof tech.data?.html === 'string') {
+    const { html } = tech.data;
+    delete tech.data.html;
+    if (tech.data.raw) {
+      await afterPaint();
+      if (gen !== auditGen) return;
+      tech.data.raw.view = timedServerView(html, tech.data);
+    }
+  }
   techPending = false;
   if (tech.error) {
     technicalData = null;
@@ -929,11 +942,12 @@ let findingsFilter = 'all';
 /** The findings as the filter shows them: what the list, "Show all on page" and its skip button act on. */
 const filteredFindings = () => filterFindings(currentFindings, findingsFilter);
 // Whether marks are on the page: "all" from "Show all on page", "one" from one finding's "Show N on page",
-// false for none. Kept here, not read from the button: Fix this first can redraw while the page answers,
+// "crawler" from the crawler card's "Show N on page" (crawlerShown says which), false for none. Kept here, not read from the button: Fix this first can redraw while the page answers,
 // and the new button must still say "Hide on page".
 let issuesShown = false;
 function setIssuesButton() {
   setPageToggle($('toggle-issues'), issuesShown, 'Show all on page');
+  setCrawlerToggles();
 }
 
 /** What collectFindings reads: the audit's data as it stands. Fix this first, the copies and the report
@@ -973,7 +987,8 @@ async function setFindingsFilter(value) {
   renderFindings();
   const note = filterNote(currentFindings, findingsFilter);
   if (note) announce(note);
-  if (!issuesShown) return;
+  // The crawler card's marks are not findings: a filter leaves them, and the card's own button, as they are.
+  if (!issuesShown || issuesShown === 'crawler') return;
   const list = filteredFindings();
   // With no place on the page, the list has no "Show all on page" button to take the marks off: take them off now.
   const on = list.some((x) => x.targets?.length);
@@ -1059,6 +1074,65 @@ function renderVerdict() {
   renderFindings();
 }
 
+/** Resolves once the browser has drawn what is on screen now: after a frame, then a task. A hidden page
+ *  gets no frames, so a timer stands in after 100 ms. */
+function afterPaint() {
+  return new Promise((resolve) => {
+    let done = false;
+    const go = () => { if (!done) { done = true; resolve(); } };
+    requestAnimationFrame(() => setTimeout(go, 0));
+    setTimeout(go, 100);
+  });
+}
+
+/** The crawler view of the server HTML (lib/crawler-view.js), with how long the parse took. */
+function timedServerView(html, tech) {
+  const t0 = performance.now();
+  const view = serverView(html, tech.finalUrl, { truncated: !!tech.raw.truncated });
+  if (view) view.parseMs = Math.round(performance.now() - t0);
+  return view;
+}
+
+// What the crawler card lists, and whose marks its "Show N on page" put on the page ("headings", "links"
+// or null). The marks are Fix this first's overlay (issuesShown): its Hide on page and Esc take them off.
+let crawlerParts = null;
+let crawlerShown = null;
+
+/** "What crawlers without JavaScript get" (X1), in the Technical tab. */
+function renderCrawlerView() {
+  const slot = $('rendering-slot');
+  if (!slot || !technicalData?.raw) return;
+  if (!renderedData) {
+    crawlerParts = null;
+    rerender(slot, '<p class="muted">Needle could not compare the server HTML with the page after JavaScript. Refresh to try again.</p>');
+    return;
+  }
+  const model = crawlerModel({ tech: technicalData, rendered: renderedData, onpage: onpageData });
+  crawlerParts = model.parts;
+  rerender(slot, crawlerViewHtml(model, { externalIcon: ICON.external, shown: issuesShown ? crawlerShown : null }));
+}
+
+/** The crawler card's two toggles say whether their own marks are on the page. */
+function setCrawlerToggles() {
+  if (!issuesShown) crawlerShown = null;
+  for (const kind of ['headings', 'links']) {
+    const n = crawlerParts?.[kind]?.added.length || 0;
+    setPageToggle($(`cv-show-${kind}`), issuesShown && crawlerShown === kind, crawlerShowLabel(n));
+  }
+}
+
+/** Mark the headings or links only after JavaScript on the page, or take the marks off again (the review's m5). */
+async function toggleCrawlerMarks(kind) {
+  const on = !(issuesShown && crawlerShown === kind);
+  issuesShown = on && 'crawler';
+  crawlerShown = on ? kind : null;
+  setIssuesButton();
+  const marks = [{ title: 'Only after JavaScript', severity: 'low', targets: crawlerTargets(crawlerParts, kind) }];
+  if (!(await showIssuesOnPage(marks, on)) && on) { issuesShown = false; setIssuesButton(); }
+}
+onAction('cv-show-headings', () => toggleCrawlerMarks('headings'));
+onAction('cv-show-links', () => toggleCrawlerMarks('links'));
+
 async function loadRendered(gen = auditGen) {
   if (!technicalData?.raw) return;
   let rendered = null;
@@ -1067,10 +1141,10 @@ async function loadRendered(gen = auditGen) {
   } catch {}
   if (gen !== auditGen) return;
   renderedData = rendered;
-  const slot = $('rendering-slot');
-  if (slot && renderedData) rerender(slot, renderComparison(technicalData.raw, renderedData));
-  else if (slot) rerender(slot, '<p class="muted">Needle could not compare the server HTML with the page after JavaScript. Refresh to try again.</p>');
+  renderCrawlerView();
   renderFindings();
+  // ChatGPT search's and Perplexity's JavaScript rows read the page after JavaScript too.
+  if (geoData) renderAiProducts(gen, undefined, { onlyIfChanged: true });
 }
 
 // ---------------------------------------------------------------------------
@@ -1086,10 +1160,13 @@ const robotsPath = () => { try { const u = new URL(withoutTracking(pageUrl)); re
  * "Page analysed" and the noindex note, never cutting them off (AI_PRODUCTS_ANNOUNCE_MS), if the AI tab
  * is on screen then and the audit is still this page's.
  */
-function renderAiProducts(gen = auditGen, sourcesOpen = !!$('ai-products-sources')?.open) {
+function renderAiProducts(gen = auditGen, sourcesOpen = !!$('ai-products-sources')?.open, { onlyIfChanged = false } = {}) {
   const slot = $('ai-products-slot');
   if (!slot || !geoData || gen !== auditGen) return;
-  geoData.verdicts = aiProductVerdicts({ onpage: onpageData, tech: technicalData, aiAccess: geoData.aiAccess, path: robotsPath(), prefs: geoData.prefs, now: new Date() });
+  const verdicts = aiProductVerdicts({ onpage: onpageData, tech: technicalData, aiAccess: geoData.aiAccess, path: robotsPath(), prefs: geoData.prefs, now: new Date(), rendered: renderedData });
+  // Drawn again when the page after JavaScript arrives: only when that changes a verdict, and only then announced.
+  if (onlyIfChanged && JSON.stringify(verdicts) === JSON.stringify(geoData.verdicts)) return;
+  geoData.verdicts = verdicts;
   rerender(slot, aiProductsHtml(geoData.verdicts, { sourcesOpen, externalIcon: ICON.external }));
   clearTimeout(aiProductsAnnounceTimer);
   const summary = aiProductsSummary(geoData.verdicts);
@@ -2750,6 +2827,7 @@ $('panel-onpage').addEventListener('click', async (e) => {
   const finding = show && currentFindings.find((x) => x.id === show.dataset.findingShow);
   if (finding) {
     issuesShown = 'one';
+    crawlerShown = null; // the finding's marks replace the crawler card's
     setIssuesButton();
     if (!(await showIssuesOnPage([finding]))) { issuesShown = false; setIssuesButton(); }
   }
@@ -2770,6 +2848,7 @@ onAction('recheck-images', () => recheckImages());
 onAction('toggle-issues', async () => {
   const on = !issuesShown;
   issuesShown = on && 'all';
+  crawlerShown = null; // every finding's marks replace the crawler card's
   setIssuesButton();
   if (!(await showIssuesOnPage(filteredFindings(), on)) && on) { issuesShown = false; setIssuesButton(); }
 });
@@ -3053,28 +3132,6 @@ async function variantsCheck(box) {
 onAction('sitemap-check', () => runSitemapCheck());
 onAction('variants-check', () => runVariantsCheck());
 
-function renderComparison(raw, rendered) {
-  const diff = rendered.htmlLen - raw.htmlLen;
-  const pct = raw.htmlLen ? Math.round((diff / raw.htmlLen) * 100) : 0;
-  const level = Math.abs(pct) > 50 ? ['mostly built by JavaScript', 'warn'] : Math.abs(pct) > 20 ? ['partly built by JavaScript', 'info'] : ['mostly in the HTML', 'good'];
-  const wordsLost = raw.wordCount < rendered.wordCount * 0.7;
-  return `<details class="card collapsible">
-    <summary><h2 class="card-title">JavaScript rendering</h2> ${tag(level[0], level[1])}</summary>
-    <div class="card-body">
-      <p class="muted">The HTML the server sends, next to the page after JavaScript ran. Search engines and AI crawlers that don't run JavaScript only see the first.</p>
-      <table class="data-table"><thead><tr><th scope="col"><span class="visually-hidden">Check</span></th><th scope="col">Server HTML</th><th scope="col">After JavaScript</th></tr></thead><tbody>
-        <tr><th scope="row">Words</th><td>${fmtNum(raw.wordCount)}</td><td>${fmtNum(rendered.wordCount)}</td></tr>
-        <tr><th scope="row">Headings</th><td>${fmtNum(raw.headings)}</td><td>${fmtNum(rendered.headings)}</td></tr>
-        <tr><th scope="row">Links</th><td>${fmtNum(raw.links)}</td><td>${fmtNum(rendered.links)}</td></tr>
-        <tr><th scope="row">JSON-LD blocks</th><td>${fmtNum(raw.schema)}</td><td>${fmtNum(rendered.schema)}</td></tr>
-        <tr><th scope="row">HTML size</th><td>${fmtNum(raw.htmlLen)}</td><td>${fmtNum(rendered.htmlLen)} <span class="muted">(${pct >= 0 ? '+' : ''}${pct}%)</span></td></tr>
-      </tbody></table>
-      ${wordsLost ? `<div class="notice"><strong>Much of the text needs JavaScript</strong><div>Crawlers that don't run JavaScript miss it, and tests by others suggest many AI crawlers don't run it.</div></div>` : ''}
-      <details class="sub"><summary>First 5 KB of the server HTML</summary><pre class="code" tabindex="0" role="region" aria-label="Server HTML">${escapeHtml(raw.htmlSnippet)}</pre></details>
-    </div>
-  </details>`;
-}
-
 // ---------------------------------------------------------------------------
 // History
 // ---------------------------------------------------------------------------
@@ -3271,6 +3328,7 @@ $('export-audit-header').addEventListener('click', async () => {
     theme,
     version: chrome.runtime.getManifest().version,
     findings: currentFindings,
+    rendered: renderedData,
     ...snippetPx(),
     storeLink: await storeUrl(),
     fontCss: await reportFontCss()

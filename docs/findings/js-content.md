@@ -3,19 +3,31 @@
 <!-- generated:facts (node tools/docs.mjs) -->
 **ID** `js-content` · **Area** Technical · **Severity** Medium · **Left out on noindex pages** No
 
-As Needle shows it:
+As Needle shows it, case by case, for example:
+
+*When no heading, link or JSON-LD type appears only after JavaScript, or Needle couldn't compare them*
 
 > **Much of the text needs JavaScript**
 >
 > Crawlers that don't run JavaScript miss it, and tests by others suggest many AI crawlers don't run it.
 >
-> **Fix:** Render the main content on the server.
+> **Fix:** Render the main content on the server (server-side rendering or pre-rendering).
+
+*When headings, links or JSON-LD types appear only after JavaScript*
+
+> **Much of the text needs JavaScript**
+>
+> Crawlers that don't run JavaScript miss it, and tests by others suggest many AI crawlers don't run it. Only after JavaScript: 1 heading, 1 link and JSON-LD types (WebPage).
+>
+> **Fix:** Render the main content on the server (server-side rendering or pre-rendering).
+
+When Needle has read the server HTML, the explanation names what only appears after JavaScript: how many headings and links, and which JSON-LD types. So it differs from page to page.
 
 <!-- /generated -->
 
 ## When Needle shows it
 
-Needle counts the words in the HTML the server sends and in the page after JavaScript has run, the same way for both (body text, without scripts, styles and templates). It shows this finding when the server HTML has fewer than 70% of the words of the rendered page.
+Needle counts the words in the HTML the server sends and in the page after JavaScript has run, the same way for both (body text, without scripts, styles and templates). It shows this finding when the server HTML has fewer than 70% of the words of the rendered page, and only when the server answered this address itself with a 2xx page: not a redirect, a bot wall, an error page or a refresh that moves on at once (Needle then compares nothing). Needle also names the headings, links and JSON-LD types that appear only after JavaScript; "Show N on page" in the Technical tab's "What crawlers without JavaScript get" marks them.
 
 Google runs JavaScript, though not always right away. Crawlers that don't run it only see the server HTML. Of the AI crawlers' own pages that Needle quotes, only Apple's says its crawler may render a page; the others don't say. The finding's "tests by others" are studies outside that documentation, such as Vercel's test of December 2024. They are listed under Further reading, not as sources.
 

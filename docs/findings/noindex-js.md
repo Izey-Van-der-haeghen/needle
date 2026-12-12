@@ -17,7 +17,7 @@ As Needle shows it:
 
 Needle compares the HTML the server sends with the page in your tab after JavaScript has run. It shows this finding when the server HTML has a robots meta tag with `noindex` (or `none`, or a passed `unavailable_after` date) and the page in your tab has none: JavaScript removed or changed it.
 
-Needle only compares when the server answered 200 for the same address, without a redirect and without a bot check page, because otherwise the server sent another document. If the page in your tab still says noindex, Needle shows [noindex in the robots meta tag](noindex-meta.md) instead.
+Needle only compares when the server answered 2xx for the same address, without a redirect, without a bot check page and without a refresh that moves on at once (a meta refresh or Refresh header of 0 seconds), because otherwise the server sent another document. If the page in your tab still says noindex, Needle shows [noindex in the robots meta tag](noindex-meta.md) instead.
 
 ## How to fix it
 

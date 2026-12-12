@@ -278,7 +278,9 @@ describe("C1 and X9 in the hostile harness: the AI products card and the usage p
   });
 
   it("works out the AI product verdicts from the merged server check, even one a registration says failed", async () => {
-    const doc = await hostileReport([...ALL, { file: "report-parts/x.js", reportInput: () => ({ technical: null }) }]);
+    // A failed server check has no server HTML, so the crawler view's registration (technical.raw.view) stays out.
+    const withoutView = ALL.filter((r) => r.file !== "report-parts/crawler-view.js");
+    const doc = await hostileReport([...withoutView, { file: "report-parts/x.js", reportInput: () => ({ technical: null }) }]);
     expect(text(productRow(doc, "Gemini apps"))).toContain("The server check failed, so the HTTP status, X-Robots-Tag and robots.txt are unknown.");
     expect(text(doc.querySelector("#usage-prefs-report"))).toContain("robots.txt couldn't be read, so its usage preferences are unknown.");
   });

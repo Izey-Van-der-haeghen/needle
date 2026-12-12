@@ -54,6 +54,9 @@ const article = (width, robots = "") => ({ og: { type: "article", image: "https:
   images: [image(1, { naturalWidth: width, naturalHeight: Math.round(width * 0.6), displayedWidth: 800, displayedHeight: 480, aboveFold: true })] });
 const link = (n, over = {}) => ({ index: n, href: `https://www.example.com/page-${n}/`, text: `Page ${n}`, ...over });
 const ld = (raw) => ({ type: [].concat(raw["@type"]).join(", "), raw });
+/** The server HTML as the popup reads it (lib/crawler-view.js serverView): no links, no JSON-LD. */
+const serverHtmlView = ({ headings = [] } = {}) => ({ text: "", textCut: false, headings, headingCount: headings.length,
+  linkKeys: [], linkCount: 0, linksCut: false, types: [], invalidJsonLd: 0, refresh: null, truncated: false, garbled: false });
 const bot = (ua, over = {}) => ({ ua, kind: "search", allowed: true, ...over });
 /** An article with no byline, no dates, no sources and no About, contact or privacy links. */
 const bareArticle = page({ og: { type: "article", title: "A clear title", image: "https://www.example.com/share.jpg" } });
@@ -193,7 +196,14 @@ export const TRIGGERS = {
     { note: "No sitemap found", input: input({ tech: { sitemap: { ok: false, reason: "No sitemap found" } } }) },
     { note: "The sitemap address serves a web page", input: input({ tech: { sitemap: { ok: false, url: "https://www.example.com/sitemap.xml", reason: "Not a sitemap: the address serves a web page" } } }) }
   ],
-  "js-content": [{ note: "", input: input({ tech: { raw: { robots: "", wordCount: 100 } }, rendered: { wordCount: 600 } }) }],
+  "js-content": [
+    { note: "When no heading, link or JSON-LD type appears only after JavaScript, or Needle couldn't compare them", input: input({ tech: { raw: { robots: "", wordCount: 100 } }, rendered: { wordCount: 600 } }) },
+    { note: "When headings, links or JSON-LD types appear only after JavaScript", input: input({
+      tech: { raw: { robots: "", wordCount: 100, view: serverHtmlView({ headings: [{ level: 1, text: "Main topic" }] }) } },
+      onpage: { links: { details: [{ index: 0, href: "https://www.example.com/prices/", text: "Prices", internal: true }] },
+        schema: [ld({ "@context": "https://schema.org", "@type": "WebPage", name: "Guide" })] },
+      rendered: { wordCount: 600 } }) }
+  ],
 
   // ----- AI search -----
   "nosnippet": [{ note: "", input: input({ onpage: { robots: "nosnippet" } }) }],
@@ -238,5 +248,6 @@ export const TRIGGERS = {
 export const VARIES = {
   "eeat": "The fix names the first trust signal that is missing, so it differs from page to page.",
   "hreflang": "The fix names the first problem Needle finds, so it differs from page to page.",
+  "js-content": "When Needle has read the server HTML, the explanation names what only appears after JavaScript: how many headings and links, and which JSON-LD types. So it differs from page to page.",
   "schema-suggest": "The title names the structured data worth adding, and the explanation gives the reason for the first type, so both differ from page to page."
 };

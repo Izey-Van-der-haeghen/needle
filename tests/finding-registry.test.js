@@ -421,6 +421,7 @@ describe("6. docs: a page per ID, an index, and generated blocks that are curren
     const OTHER = {
       "eeat": { ...BASE_INPUT, onpage: article, geo: { eeat: analyzeEEAT(article) } },
       "hreflang": onpage({ hreflang: [{ lang: "en", href: BASE_INPUT.onpage.url }, { lang: "fr", href: "/fr/guide/" }] }),
+      "js-content": { ...TRIGGERS["js-content"][1].input, onpage: onpage({ headings: [{ level: 1, text: "Main topic" }, { level: 2, text: "A section" }, { level: 2, text: "Prices" }] }).onpage },
       "schema-suggest": onpage({ schemaSignals: { hasBreadcrumb: true } })
     };
     expect(Object.keys(fixture.VARIES ?? {}).sort()).toEqual(Object.keys(OTHER).sort());

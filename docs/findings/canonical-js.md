@@ -17,7 +17,7 @@ As Needle shows it:
 
 Needle compares the canonical in the HTML the server sends with the canonical in the page in your tab after JavaScript has run. It shows this finding when both have one and they name different addresses (tracking parameters and `#fragments` ignored).
 
-Needle only compares when the server answered 200 for the same address, without a redirect and without a bot check page. Google may read the canonical from the server HTML before it runs JavaScript, so two versions give it conflicting signals.
+Needle only compares when the server answered 2xx for the same address, without a redirect, without a bot check page and without a refresh that moves on at once (a meta refresh or Refresh header of 0 seconds). Google may read the canonical from the server HTML before it runs JavaScript, so two versions give it conflicting signals.
 
 ## How to fix it
 

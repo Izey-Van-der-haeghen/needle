@@ -292,7 +292,7 @@ html.side-panel .social-grid, html.side-panel .psi-grid, html.side-panel .term-g
 .finding-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 26px; }
 .finding-title { flex: 1 1 9em; min-width: 0; font-weight: 700; overflow-wrap: anywhere; text-wrap: balance; }
 .finding details.sub { margin: 4px 0 0; }
-.finding details.sub p { margin: 4px 0; }
+.finding details.sub p { margin: 4px 0; overflow-wrap: anywhere; }
 /* "Show all on page" and "Hide from page" take the same room, so the copy buttons don't move. */
 #toggle-issues { min-width: 10em; }
 .plain-list li { overflow-wrap: anywhere; }
