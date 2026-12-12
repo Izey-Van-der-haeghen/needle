@@ -224,7 +224,8 @@ describe("meta refresh and the Refresh header: the list reads them as On-page's 
     ["reloads itself every 30 seconds", refresh("30"), "", {}, ["meta-refresh-reload", "low"]],
     ["reloads itself after more than 20 hours", refresh("80000"), "", {}, null],
     ["only to a #fragment of the page", refresh("0; url=#top"), "", {}, null],
-    ["the first valid one counts", `${refresh("soon")}${refresh("3; url=/later/")}`, "", {}, ["meta-refresh", "medium"]],
+    ["an invalid one doesn't count, a valid one does", `${refresh("soon")}${refresh("3; url=/later/")}`, "", {}, ["meta-refresh", "medium"]],
+    ["of two valid ones, the sooner counts, as in Chrome", `${refresh("30; url=/later/")}${refresh("0; url=/now/")}`, "", {}, ["meta-refresh", "high"]],
     ["a javascript: address is none", refresh("0; url=javascript:alert(1)"), "", {}, null],
     ["inside <noscript>", `<noscript>${refresh("0; url=/no-js/")}</noscript>`, "", {}, null],
     ["as text in a script", `<script>var s = '${refresh("0; url=/x/")}';</script>`, "", {}, null],
@@ -232,7 +233,8 @@ describe("meta refresh and the Refresh header: the list reads them as On-page's 
     ["upper case and quotes", `<meta HTTP-EQUIV="Refresh" content="0;URL='/new/'">`, "", {}, ["meta-refresh", "high"]],
     ["in the body", "", refresh("2; url=/b/"), {}, ["meta-refresh", "medium"]],
     ["the Refresh header, at once", "", "", { headers: { refresh: "0; url=https://www.example.com/moved/" } }, ["meta-refresh", "high"]],
-    ["the Refresh header comes before a meta refresh", refresh("0; url=/m/"), "", { headers: { refresh: "10; url=/h/" } }, ["meta-refresh", "medium"]],
+    ["the Refresh header, when it comes sooner than a meta refresh", refresh("20; url=/m/"), "", { headers: { refresh: "10; url=/h/" } }, ["meta-refresh", "medium"]],
+    ["a meta refresh, when it comes sooner than the Refresh header", refresh("0; url=/m/"), "", { headers: { refresh: "10; url=/h/" } }, ["meta-refresh", "high"]],
     // pageRefresh's guard: another address's or an error page's refresh isn't this page's.
     ["a redirected answer's meta refresh", refresh("0; url=/elsewhere/"), "", { redirected: true, url: "https://www.example.com/new-home/" }, null],
     ["an error page's Refresh header", "", "", { status: 404, headers: { refresh: "0; url=https://www.example.com/" } }, null]

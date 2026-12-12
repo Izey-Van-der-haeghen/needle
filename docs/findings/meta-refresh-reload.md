@@ -41,7 +41,7 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-Needle requests the page's address again, without your cookies, and reads the refresh the server's answer asks for: the `Refresh` header, or else the first valid `<meta http-equiv="refresh">` in the HTML the server sent. It shows this finding when the refresh loads this same page again (the same address, ignoring `#fragments` and tracking parameters):
+Needle requests the page's address again, without your cookies, and reads the refresh the server's answer asks for, as [The page redirects with a meta refresh or Refresh header](meta-refresh.md) does: of the `Refresh` header and the valid `<meta http-equiv="refresh">` tags in the HTML the server sent, the one Chrome follows, the soonest. It shows this finding when that refresh loads this same page again (the same address, ignoring `#fragments` and tracking parameters):
 
 - Every 1 to 72,000 seconds (20 hours): Low, under Technical. A news page that reloads itself every few minutes is a common case. For a meta tag, the explanation also names WCAG's failure technique F41. A reload after more than 72,000 seconds is shown in the Server answer card but not judged.
 - At once (0 seconds): Low, under Indexing. The server sent Needle a page that only reloads itself, for example to set a cookie, a language or a consent choice first. Visitors and crawlers without that cookie may get the same page again and again.

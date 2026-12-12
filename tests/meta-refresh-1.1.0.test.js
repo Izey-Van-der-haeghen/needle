@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Step 8 of 1.1.0, X5 "Meta refresh" (notes/design-1.1.0/crawler-view.md 3, trimmed by its review's "Scope":
 // no script-redirect finding), with the review's corrections m7 (the first *valid* refresh), m8 (the Refresh
-// header comes first), m9 (F40 for a timed redirect, F41 for a timed reload), m10 (no row for another page's
+// header comes first; since the browser round's p2 F1, the one Chrome runs: the sooner, the meta tag at the
+// same delay), m9 (F40 for a timed redirect, F41 for a timed reload), m10 (no row for another page's
 // refresh) and M1 (a self-refresh at 0 s, PLAN: meta-refresh-reload). Google's redirects page lists the
 // Refresh header next to the meta tag ("meta refresh and its HTTP equivalent"; "HTTP refresh (0 seconds)" is
 // a permanent redirect), so a refresh counts the same from either. The server HTML is read with the popup's
@@ -71,10 +72,11 @@ describe("parseRefresh per the HTML standard's shared declarative refresh steps 
 describe("serverView: the first valid meta refresh, and one only inside <noscript> (the spec's test 29, m7)", () => {
   const read = (head, body = "") => crawler.serverView(html(body, head), URL_);
 
-  it("an invalid refresh, a javascript: one included, doesn't stop a later valid one; a second valid one is ignored", () => {
+  it("an invalid refresh, a javascript: one included, doesn't stop a later valid one; of two valid ones, the one Chrome runs counts", () => {
     expect(read(refresh("soon") + refresh("0; url=/nl/elders/")).refresh).toEqual(r(0));
     expect(read(refresh("0; url=javascript:alert(1)") + refresh("5; url=/nl/elders/")).refresh).toEqual(r(5));
     expect(read(refresh("0; url=/nl/elders/") + refresh("30")).refresh).toEqual(r(0));
+    expect(read(refresh("30") + refresh("0; url=/nl/elders/")).refresh).toEqual(r(0));
   });
 
   it("keeps a refresh that is only inside <noscript> apart: browsers that run JavaScript ignore it", () => {
@@ -85,7 +87,7 @@ describe("serverView: the first valid meta refresh, and one only inside <noscrip
     const both = read(`<noscript>${refresh("0; url=/nl/elders/")}</noscript>${refresh("10")}`);
     expect(both.refresh).toEqual(r(10, URL_));
     expect(both.refreshNoscript).toBeNull();
-    // In the body too, and the first valid one counts there as well.
+    // In the body too, and only a valid one counts there as well.
     expect(read("", `<noscript>${refresh("x")}${refresh("7; url=/nl/elders/")}</noscript>`).refreshNoscript).toEqual(r(7));
     expect(read("").refreshNoscript).toBeNull();
   });
@@ -178,13 +180,16 @@ describe("refreshRows: the Server answer's Meta refresh and Refresh header rows 
     expect(tagWords(rows(techOf({}, { refresh: r(Number.MAX_SAFE_INTEGER) }))["Meta refresh"])).toBe("redirects after more than 1,000,000,000 s");
   });
 
-  it("a Refresh header gets its own row, and the meta row says it is ignored (m8)", () => {
+  it("a Refresh header gets its own row, and the row of the one Chrome doesn't run says it is ignored (m8, browser round p2 F1)", () => {
     const both = rows(techOf({ headers: { refresh: "0; url=/nl/elders/" } }, { refresh: r(5, URL_) }));
     expect(both["Refresh header"]).toMatchObject({ tag: ["redirects at once", "bad"], text: "to", url: OTHER });
-    expect(both["Meta refresh"]).toEqual({ label: "Meta refresh", text: "ignored: the Refresh header comes first", muted: true });
-    // A meta refresh only inside <noscript> is ignored too: the header has set the flag before it.
-    expect(rows(techOf({ headers: { refresh: "30" } }, { refreshNoscript: r(0) }))["Meta refresh"]).toEqual({ label: "Meta refresh", text: "ignored: the Refresh header comes first", muted: true });
-    // The header row comes first, as it comes first in the browser.
+    expect(both["Meta refresh"]).toEqual({ label: "Meta refresh", text: "ignored: Chrome follows the Refresh header, which comes sooner", muted: true });
+    const meta = rows(techOf({ headers: { refresh: "30" } }, { refresh: r(5) }));
+    expect(meta["Refresh header"]).toEqual({ label: "Refresh header", text: "ignored: Chrome follows the meta refresh, which comes sooner", muted: true });
+    expect(meta["Meta refresh"]).toMatchObject({ tag: ["redirects after 5 s", "warn"], url: OTHER });
+    // A meta refresh only inside <noscript> keeps its own row: it runs only without JavaScript.
+    expect(rows(techOf({ headers: { refresh: "30" } }, { refreshNoscript: r(0) }))["Meta refresh"]).toMatchObject({ tag: ["only without JavaScript", "info"], text: "redirects at once to" });
+    // The header row comes first, as Chrome schedules it first.
     expect(technical.refreshRows(techOf({ headers: { refresh: "30" } })).map((row) => row.label)).toEqual(["Refresh header", "Meta refresh"]);
     expect(rows(techOf({ headers: { refresh: "30" } }))["Meta refresh"].text).toBe("none");
   });
@@ -259,7 +264,7 @@ describe("the findings: meta-refresh and meta-refresh-reload (the spec's test 33
     expect(f.fix).toBe("Send the page itself to visitors without cookies. If the reload is there to set a cookie, set it without reloading.");
   });
 
-  it("the Refresh header counts as the meta tag does, and comes first; WCAG's techniques name the meta tag only", () => {
+  it("the Refresh header counts as the meta tag does, when Chrome runs it; WCAG's techniques name the meta tag only", () => {
     const [header] = refreshFindings(techOf({ headers: { refresh: "0; url=/nl/elders/" } }));
     expect(header).toMatchObject({ id: "meta-refresh", severity: "high", title: "This page redirects at once (Refresh header)" });
     const [late] = refreshFindings(techOf({ headers: { refresh: "5; url=/nl/elders/" } }));
@@ -268,8 +273,9 @@ describe("the findings: meta-refresh and meta-refresh-reload (the spec's test 33
     const [reload] = refreshFindings(techOf({ headers: { refresh: "300" } }));
     expect(reload).toMatchObject({ id: "meta-refresh-reload", title: "This page reloads itself every 300 seconds (Refresh header)" });
     expect(reload.why).toBe("A timed reload can interrupt people who read slowly or use a screen reader.");
-    // One finding: the header's, never the meta tag's it overrides.
-    expect(refreshFindings(techOf({ headers: { refresh: "300" } }, { refresh: r(0) })).map((f) => f.title)).toEqual(["This page reloads itself every 300 seconds (Refresh header)"]);
+    // One finding: the one Chrome runs, never the other.
+    expect(refreshFindings(techOf({ headers: { refresh: "300" } }, { refresh: r(0) })).map((f) => f.title)).toEqual(["This page redirects at once (meta refresh)"]);
+    expect(refreshFindings(techOf({ headers: { refresh: "300" } }, { refresh: r(500) })).map((f) => f.title)).toEqual(["This page reloads itself every 300 seconds (Refresh header)"]);
   });
 
   it("an address is shown readable and cut at 200 characters", () => {
@@ -371,7 +377,7 @@ describe("the report: the refresh rows in the server answer, and the Platform se
   it("draws the Meta refresh and Refresh header rows with the popup's words", () => {
     const doc = report(techOf({ headers: { refresh: "0; url=/nl/elders/" } }, { refresh: r(5, URL_) }));
     expect(cell(doc, "Refresh header").textContent).toBe("✗ redirects at once to https://www.example.be/nl/elders/");
-    expect(cell(doc, "Meta refresh").textContent).toBe("ignored: the Refresh header comes first");
+    expect(cell(doc, "Meta refresh").textContent).toBe("ignored: Chrome follows the Refresh header, which comes sooner");
     expect(cell(report(techOf()), "Meta refresh").textContent).toBe("none");
   });
 

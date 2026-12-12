@@ -4,10 +4,12 @@
 // <meta http-equiv="refresh"> whatever it held. So a javascript: target, an invalid value such as
 // "5abc; url=/nl/" and a reload to the page itself with ?utm_ counted as "the home page redirects", and
 // "Home page: no favicon" went missing. Now it reads a refresh as the Server answer card does (steps 8 and
-// 23b): lib/technical.js parseRefresh (the HTML standard's shared declarative refresh steps) through
-// lib/crawler-view.js firstMetaRefresh, a valid Refresh header first, and a reload (the same page without
-// #fragment and tracking parameters: samePage) is no redirect. The home check keeps its own rule that a
-// <base href> after the meta tag doesn't count yet (step 11's tests pin it).
+// 23b): lib/technical.js parseRefresh (the HTML standard's shared declarative refresh steps), with the card's
+// choice of refresh, and a reload (the same page without #fragment and tracking parameters: samePage) is no
+// redirect. Since the browser round's p2 F1 that choice is the refresh Chrome runs (lib/crawler-view.js
+// metaRefreshChromeRuns, lib/technical.js serverRefresh): the soonest, and at the same delay the later one.
+// The home check keeps its own rule that a <base href> after the meta tag doesn't count yet (step 11's tests
+// pin it).
 import { describe, it, expect, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -94,7 +96,7 @@ describe("F4: a javascript: target, an invalid value or a reload to itself is no
   });
 });
 
-describe("F4: the first valid refresh counts, and a valid Refresh header comes first (the HTML standard, as the Server answer card reads it)", () => {
+describe("F4: a valid refresh counts, the one Chrome runs (as the Server answer card reads it)", () => {
   it("an invalid or javascript: meta refresh doesn't hide a later valid one", () => {
     expect(read(refreshTag("soon") + refreshTag("0; url=/nl/")).refresh).toEqual({ to: `${SITE}/nl/`, by: "meta refresh" });
     expect(read(refreshTag("0; url=javascript:void(0)") + refreshTag("5; url=/fr/")).refresh).toEqual({ to: `${SITE}/fr/`, by: "meta refresh" });
@@ -103,16 +105,20 @@ describe("F4: the first valid refresh counts, and a valid Refresh header comes f
     expect(read('<meta http-equiv="refresh"><meta http-equiv="refresh" content="">' + refreshTag("0; url=/nl/")).refresh).toEqual({ to: `${SITE}/nl/`, by: "meta refresh" });
   });
 
-  it("a second valid meta refresh is ignored, even when the first only reloads", () => {
-    expect(read(refreshTag("0; url=/nl/") + refreshTag("0; url=/fr/")).refresh.to).toBe(`${SITE}/nl/`);
-    expect(read(refreshTag("300") + refreshTag("0; url=/fr/")).refresh).toBeNull();
-    expect(read(refreshTag("600; url=/?utm_source=x") + refreshTag("0; url=/fr/")).refresh).toBeNull();
+  it("of two valid meta refreshes, the sooner one counts, and at the same delay the later one, also when the other only reloads", () => {
+    expect(read(refreshTag("0; url=/nl/") + refreshTag("0; url=/fr/")).refresh.to).toBe(`${SITE}/fr/`);
+    expect(read(refreshTag("300") + refreshTag("0; url=/fr/")).refresh.to).toBe(`${SITE}/fr/`);
+    expect(read(refreshTag("0; url=/fr/") + refreshTag("300")).refresh.to).toBe(`${SITE}/fr/`);
+    expect(read(refreshTag("0; url=/fr/") + refreshTag("0")).refresh).toBeNull();
+    expect(read(refreshTag("0; url=/fr/") + refreshTag("600; url=/?utm_source=x")).refresh.to).toBe(`${SITE}/fr/`);
   });
 
-  it("a valid Refresh header comes first: every meta refresh is then ignored, also when the header only reloads", () => {
-    expect(read(refreshTag("0; url=/fr/"), { refresh: "0; url=/nl/" }).refresh).toEqual({ to: `${SITE}/nl/`, by: "Refresh header" });
-    expect(read(refreshTag("0; url=/fr/"), { refresh: "300" }).refresh).toBeNull();
-    expect(read(refreshTag("0; url=/fr/"), { refresh: "0; url=/?utm_medium=x" }).refresh).toBeNull();
+  it("of a valid Refresh header and a meta refresh, the sooner one counts, and at the same delay the meta tag, also when the other only reloads", () => {
+    expect(read(refreshTag("0; url=/fr/"), { refresh: "0; url=/nl/" }).refresh).toEqual({ to: `${SITE}/fr/`, by: "meta refresh" });
+    expect(read(refreshTag("5; url=/fr/"), { refresh: "0; url=/nl/" }).refresh).toEqual({ to: `${SITE}/nl/`, by: "Refresh header" });
+    expect(read(refreshTag("0; url=/fr/"), { refresh: "300" }).refresh).toEqual({ to: `${SITE}/fr/`, by: "meta refresh" });
+    expect(read(refreshTag("300; url=/fr/"), { refresh: "0" }).refresh).toBeNull();
+    expect(read(refreshTag("5; url=/fr/"), { refresh: "0; url=/?utm_medium=x" }).refresh).toBeNull();
     // An invalid header sets nothing: the meta tag counts.
     expect(read(refreshTag("0; url=/fr/"), { refresh: "5abc; url=/nl/" }).refresh).toEqual({ to: `${SITE}/fr/`, by: "meta refresh" });
     expect(read(refreshTag("0; url=/fr/"), { refresh: "0; url=javascript:x" }).refresh).toEqual({ to: `${SITE}/fr/`, by: "meta refresh" });
@@ -253,7 +259,7 @@ describe("F4 docs: the favicon page says which refreshes count as a redirect", (
     // A path, not a URL object: in a jsdom test the global URL is jsdom's, which node:fs refuses.
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
     const when = readFileSync(path.join(root, "docs/findings/favicon.md"), "utf8").split("## When Needle shows it")[1].split("\n## ")[0];
-    for (const said of ["as the Server answer card in the Technical tab does", "the first valid `<meta http-equiv=\"refresh\">`",
+    for (const said of ["as the Server answer card in the Technical tab does", "the valid `<meta http-equiv=\"refresh\">` tags, the one Chrome follows (the soonest, and at the same delay the later one)",
       "only reloads the home page", "an invalid one and one to a `javascript:` address are no redirect"]) expect(when, said).toContain(said);
     // The one difference the page must not hide: the home check doesn't count a <base href> after the meta
     // tag, the card (serverView, the first <base href> anywhere) does (step 8 follow-up).

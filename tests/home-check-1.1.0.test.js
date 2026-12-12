@@ -137,7 +137,7 @@ describe("parseHomeSignals: the home page's favicons, site names and indexing ru
     expect(meta("300; url=/#top")).toBeNull();
     expect(sn.parseHomeSignals(homeHtml(""), HOME, { headers: { refresh: "0; url=/#main" } }).refresh).toBeNull();
     // Resolved against <base href>, as the browser resolves it, but compared with the page's own address;
-    // the Refresh header comes first.
+    // of the Refresh header and a meta refresh, the one Chrome runs counts: at the same delay, the meta tag.
     expect(sn.parseHomeSignals(homeHtml('<base href="/nl/"><meta http-equiv="refresh" content="0; url=start">'), HOME).refresh.to).toBe(`${SITE}/nl/start`);
     expect(sn.parseHomeSignals(homeHtml('<base href="/en/"><meta http-equiv="refresh" content="300; url=/">'), HOME).refresh).toBeNull();
     expect(sn.parseHomeSignals(homeHtml('<base href="/en/"><meta http-equiv="refresh" content="300; url=./">'), HOME).refresh).toEqual({ to: `${SITE}/en/`, by: "meta refresh" });
@@ -146,7 +146,8 @@ describe("parseHomeSignals: the home page's favicons, site names and indexing ru
     expect(sn.parseHomeSignals(homeHtml('<meta http-equiv="refresh" content="0; url=./"><base href="/en/">'), HOME).refresh).toBeNull();
     expect(sn.parseHomeSignals(homeHtml('<meta http-equiv="refresh" content="0; url=start"><base href="/nl/">'), HOME).refresh.to).toBe(`${SITE}/start`);
     expect(sn.parseHomeSignals(homeHtml('<base href="/en/"><meta http-equiv="refresh" content="0; url=./"><base href="/fr/">'), HOME).refresh.to).toBe(`${SITE}/en/`);
-    expect(sn.parseHomeSignals(homeHtml('<meta http-equiv="refresh" content="0; url=/fr/">'), HOME, { headers: { refresh: "0; url=/nl/" } }).refresh).toEqual({ to: `${SITE}/nl/`, by: "Refresh header" });
+    expect(sn.parseHomeSignals(homeHtml('<meta http-equiv="refresh" content="0; url=/fr/">'), HOME, { headers: { refresh: "0; url=/nl/" } }).refresh).toEqual({ to: `${SITE}/fr/`, by: "meta refresh" });
+    expect(sn.parseHomeSignals(homeHtml('<meta http-equiv="refresh" content="5; url=/fr/">'), HOME, { headers: { refresh: "0; url=/nl/" } }).refresh).toEqual({ to: `${SITE}/nl/`, by: "Refresh header" });
     expect(sn.parseHomeSignals(homeHtml(""), HOME).refresh).toBeNull();
     // Capped as an icon's address is.
     expect([...meta(`0; url=/${"n".repeat(900)}`).to]).toHaveLength(500);

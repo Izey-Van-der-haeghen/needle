@@ -123,14 +123,18 @@ describe("serverAnsweredThisUrl and serverSentThePage: an instant refresh is not
     expect(serverSentThePage(techOf({}, meta(5, OTHER)))).toBe(true);
   });
 
-  it("a Refresh header at 0 s sends no page; a valid Refresh header comes before every meta refresh (m8)", async () => {
+  it("a Refresh header at 0 s sends no page; of a valid Refresh header and a meta refresh, the one Chrome runs counts (m8, browser round p2 F1)", async () => {
     const { serverSentThePage, serverRefresh } = await technicalLib();
     const header = techOf({ headers: { refresh: "0; url=/nl/elders/" } });
     expect(serverSentThePage(header)).toBe(false);
     expect(serverRefresh(header)).toEqual({ delay: 0, url: OTHER, self: false, from: "header" });
+    // Chrome runs the sooner one: here the meta refresh at 0 s, so no page was sent.
     const both = techOf({ headers: { refresh: "10" } }, meta(0, OTHER));
-    expect(serverSentThePage(both)).toBe(true);
-    expect(serverRefresh(both)).toEqual({ delay: 10, url: URL_, self: true, from: "header" });
+    expect(serverSentThePage(both)).toBe(false);
+    expect(serverRefresh(both)).toEqual({ delay: 0, url: OTHER, self: false, from: "meta" });
+    const headerSooner = techOf({ headers: { refresh: "10" } }, meta(30, OTHER));
+    expect(serverSentThePage(headerSooner)).toBe(true);
+    expect(serverRefresh(headerSooner)).toEqual({ delay: 10, url: URL_, self: true, from: "header" });
     // An invalid header sets nothing, so the meta refresh counts.
     const invalid = techOf({ headers: { refresh: "soon" } }, meta(0, OTHER));
     expect(serverSentThePage(invalid)).toBe(false);

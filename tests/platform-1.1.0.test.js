@@ -110,12 +110,16 @@ describe("the Server answer card's refresh rows (lib/views/refresh.js)", () => {
     expect(rowsOf(idn)["Meta refresh"].querySelector(".mono").textContent).toBe("https://café.example/menü/");
   });
 
-  it("draws the header row first, and the meta row as ignored, muted", async () => {
+  it("draws the header row first, and the row of the refresh Chrome doesn't run as ignored, muted", async () => {
     const { refreshRowsHtml } = await refreshView();
-    const el = parse(refreshRowsHtml(tech({ refresh: "30" }, { refresh: { delay: 0, url: URL_, self: true } })));
+    const el = parse(refreshRowsHtml(tech({ refresh: "30" }, { refresh: { delay: 60, url: URL_, self: true } })));
     expect([...el.querySelectorAll(".row .k")].map((k) => k.textContent)).toEqual(["Refresh header", "Meta refresh"]);
     expect(rowsOf(el)["Refresh header"].querySelector(".tag.warn").textContent).toBe("!reloads every 30 s");
-    expect(rowsOf(el)["Meta refresh"].querySelector(".muted").textContent).toBe("ignored: the Refresh header comes first");
+    expect(rowsOf(el)["Meta refresh"].querySelector(".muted").textContent).toBe("ignored: Chrome follows the Refresh header, which comes sooner");
+    const meta = parse(refreshRowsHtml(tech({ refresh: "30" }, { refresh: { delay: 0, url: URL_, self: true } })));
+    expect([...meta.querySelectorAll(".row .k")].map((k) => k.textContent)).toEqual(["Refresh header", "Meta refresh"]);
+    expect(rowsOf(meta)["Refresh header"].querySelector(".muted").textContent).toBe("ignored: Chrome follows the meta refresh, which comes sooner");
+    expect(rowsOf(meta)["Meta refresh"].querySelector(".tag.warn").textContent).toBe("!reloads at once");
   });
 
   it("draws a hostile address as text, also a <noscript> one with its hint", async () => {

@@ -2,9 +2,9 @@
 // refresh or Refresh header sends visitors to the staging host, or to a local address, is what the release
 // check exists to catch (notes/design-1.1.0/SCHEDULE.md, 12 December 2026, about 04:45: the follow-up found
 // while merging step 8). The refresh is read as step 8 reads it, with its parser (lib/technical.js
-// parseRefresh and serverRefresh, lib/crawler-view.js firstMetaRefresh): the Refresh header when it is
-// valid, else the first valid meta refresh outside <noscript>. A javascript: address or an invalid value is
-// no refresh. Review m10 (review/release-technical.md): like the canonical, a refresh is nothing a page links
+// parseRefresh and serverRefresh, lib/crawler-view.js metaRefreshChromeRuns): of the valid Refresh header and
+// the valid meta refreshes outside <noscript>, the one Chrome runs, the soonest, and at the same delay the
+// later one (browser round p2 F1). A javascript: address or an invalid value is no refresh. Review m10 (review/release-technical.md): like the canonical, a refresh is nothing a page links
 // on purpose, so it counts for the automatic local-refs, which stays high.
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
@@ -47,9 +47,11 @@ describe("readReleaseSide: the refresh a host's answer asks for, read as the Ser
     ["a meta refresh", { text: page({ head: refreshTag(`5; url=${STAGING}/moved/`) }) }, { url: `${STAGING}/moved/`, from: "meta", delay: 5 }],
     ["a relative address, against the page", { text: page({ head: refreshTag("0;URL='/moved/'") }) }, { url: `${LIVE}/moved/`, from: "meta", delay: 0 }],
     ["a relative address, against <base href>", { text: page({ head: `<base href="${STAGING}/">${refreshTag("0; url=moved/")}` }) }, { url: `${STAGING}/moved/`, from: "meta", delay: 0 }],
-    ["the Refresh header, which comes before every meta refresh", { headers: { refresh: `0; url=${STAGING}/h/` }, text: page({ head: refreshTag(`0; url=${LIVE}/m/`) }) }, { url: `${STAGING}/h/`, from: "header", delay: 0 }],
+    ["the Refresh header, when it comes sooner than the meta refresh", { headers: { refresh: `0; url=${STAGING}/h/` }, text: page({ head: refreshTag(`5; url=${LIVE}/m/`) }) }, { url: `${STAGING}/h/`, from: "header", delay: 0 }],
+    ["the meta refresh, when it comes sooner than the Refresh header", { headers: { refresh: `9; url=${LIVE}/h/` }, text: page({ head: refreshTag(`2; url=${STAGING}/m/`) }) }, { url: `${STAGING}/m/`, from: "meta", delay: 2 }],
+    ["the meta refresh, at the same delay as the Refresh header", { headers: { refresh: `0; url=${LIVE}/h/` }, text: page({ head: refreshTag(`0; url=${STAGING}/m/`) }) }, { url: `${STAGING}/m/`, from: "meta", delay: 0 }],
     ["an invalid Refresh header: the meta refresh counts", { headers: { refresh: `soon; url=${STAGING}/h/` }, text: page({ head: refreshTag(`3; url=${STAGING}/m/`) }) }, { url: `${STAGING}/m/`, from: "meta", delay: 3 }],
-    ["the first valid meta refresh: an invalid one before it sets nothing", { text: page({ head: refreshTag(`x; url=${STAGING}/bad/`) + refreshTag(`3; url=${STAGING}/good/`) }) }, { url: `${STAGING}/good/`, from: "meta", delay: 3 }],
+    ["a valid meta refresh: an invalid one before it sets nothing", { text: page({ head: refreshTag(`x; url=${STAGING}/bad/`) + refreshTag(`3; url=${STAGING}/good/`) }) }, { url: `${STAGING}/good/`, from: "meta", delay: 3 }],
     ["a reload of the page itself", { text: page({ head: refreshTag("30") }) }, { url: `${LIVE}${PATH}`, from: "meta", delay: 30 }]
   ])("%s", async (_name, over, want) => {
     expect((await side(LIVE, over)).refresh).toEqual(want);
@@ -86,7 +88,9 @@ describe("releaseLeaks: a refresh on live that sends visitors to staging or to a
     ["a Refresh header to a private address", { headers: { refresh: "5; url=http://192.168.1.20:8080/x/" } }, "Live's Refresh header redirects to a local address (192.168.1.20:8080)", "http://192.168.1.20:8080/x/"],
     // Every delay counts, also past the 20 hours (72,000 s) up to which the meta-refresh finding cites WCAG.
     ["a meta refresh to staging after more than 72,000 s", { text: page({ head: refreshTag(`100000; url=${STAGING}/x/`) }) }, "Live's meta refresh redirects to staging", `${STAGING}/x/`],
-    ["a Refresh header to localhost after more than 72,000 s", { headers: { refresh: "100000; url=http://localhost/x/" } }, "Live's Refresh header redirects to a local address (localhost)", "http://localhost/x/"]
+    ["a Refresh header to localhost after more than 72,000 s", { headers: { refresh: "100000; url=http://localhost/x/" } }, "Live's Refresh header redirects to a local address (localhost)", "http://localhost/x/"],
+    // Chrome runs the meta refresh at the same delay as the Refresh header (browser round p2 F1).
+    ["a meta refresh to staging, at the same delay as a Refresh header to live", { headers: { refresh: `0; url=${LIVE}/new/` }, text: page({ head: refreshTag(`0; url=${STAGING}/m/`) }) }, "Live's meta refresh redirects to staging", `${STAGING}/m/`]
   ])("%s is a problem on live", async (_name, over, title, value) => {
     expect(await leaksOf(over)).toEqual([{ id: "refresh", title, kind: "bad", values: [value], fix: "Point the refresh at live, or remove it." }]);
   });
@@ -96,7 +100,7 @@ describe("releaseLeaks: a refresh on live that sends visitors to staging or to a
     ["an invalid refresh", { text: page({ head: refreshTag(`0x; url=${STAGING}/bad/`) }) }],
     ["a javascript: target", { text: page({ head: refreshTag(`0; url=javascript:location='${STAGING}/'`) }) }],
     ["an invalid Refresh header with no meta refresh", { headers: { refresh: `soon; url=${STAGING}/h/` } }],
-    ["a Refresh header to live, before a meta refresh to staging", { headers: { refresh: `0; url=${LIVE}/new/` }, text: page({ head: refreshTag(`0; url=${STAGING}/m/`) }) }],
+    ["a Refresh header to live, sooner than a meta refresh to staging", { headers: { refresh: `0; url=${LIVE}/new/` }, text: page({ head: refreshTag(`5; url=${STAGING}/m/`) }) }],
     ["a reload of the page itself", { text: page({ head: refreshTag("300") }) }],
     ["a refresh to a #fragment of the page", { text: page({ head: refreshTag("0; url=#top") }) }],
     ["a refresh to another live page", { text: page({ head: refreshTag(`0; url=${LIVE}/new/`) }) }],
@@ -177,6 +181,7 @@ describe("local-refs: a public page's refresh to a local address, on every audit
     ["a delayed meta refresh", metaTo("http://10.0.0.2/new/", 30), "The page points at a local address (10.0.0.2)", "meta refresh: http://10.0.0.2/new/"],
     ["the Refresh header", { headers: { refresh: "5; url=http://localhost:3000/new/" } }, "The page points at a local address (localhost:3000)", "Refresh header: http://localhost:3000/new/"],
     ["an invalid Refresh header, then a meta refresh", { headers: { refresh: "soon; url=https://www.example.com/" }, ...metaTo("http://intranet/x/") }, "The page points at a local address (intranet)", "meta refresh: http://intranet/x/"],
+    ["a meta refresh sooner than a Refresh header to a public address", { headers: { refresh: "30; url=https://www.example.com/" }, ...metaTo("http://localhost/") }, "The page points at a local address (localhost)", "meta refresh: http://localhost/"],
     // Every delay counts, also past the 20 hours (72,000 s) up to which the meta-refresh finding cites WCAG.
     ["a meta refresh after more than 72,000 s", metaTo("http://localhost/", 100000), "The page points at a local address (localhost)", "meta refresh: http://localhost/"],
     ["a Refresh header after more than 72,000 s", { headers: { refresh: "100000; url=http://localhost/" } }, "The page points at a local address (localhost)", "Refresh header: http://localhost/"]
@@ -188,7 +193,7 @@ describe("local-refs: a public page's refresh to a local address, on every audit
   });
 
   it.each([
-    ["a Refresh header to a public address before a meta refresh to localhost", { headers: { refresh: "0; url=https://www.example.com/new/" }, ...metaTo("http://localhost/") }],
+    ["a Refresh header to a public address, sooner than a meta refresh to localhost", { headers: { refresh: "0; url=https://www.example.com/new/" }, ...metaTo("http://localhost/", 5) }],
     ["an invalid Refresh header alone", { headers: { refresh: "soon; url=http://localhost/" } }],
     ["a javascript: Refresh header", { headers: { refresh: "0; url=javascript:location='http://localhost/'" } }],
     ["a meta refresh only inside <noscript>", { raw: { robots: "", canonical: "", wordCount: 600, challenge: false, view: view({ refreshNoscript: { delay: 0, url: "http://localhost/", self: false } }) } }],

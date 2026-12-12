@@ -115,13 +115,14 @@ function stub(id) {
 export const SECTIONS = Object.freeze(["When Needle shows it", "How to fix it", "Sources"]);
 const FURTHER = "Further reading";
 /**
- * Hosts a source may link to: the official documentation of Google, Chrome and the web platform, Bing
- * and Microsoft, the AI vendors and Cloudflare, and the standards. A study or an SEO blog is never a
- * source; it can go under "Further reading".
+ * Hosts a source may link to: the official documentation of Google, Chrome and the web platform (and
+ * Chromium's own source, where only Chrome's code says what Chrome does), Bing and Microsoft, the AI
+ * vendors and Cloudflare, and the standards. A study or an SEO blog is never a source; it can go under
+ * "Further reading".
  */
 export const SOURCE_HOSTS = Object.freeze([
   "developers.google.com", "support.google.com", "search.google.com", "blog.google",
-  "developer.chrome.com", "web.dev",
+  "developer.chrome.com", "web.dev", "chromium.googlesource.com",
   "blogs.bing.com", "www.bing.com", "learn.microsoft.com", "about.ads.microsoft.com",
   "developers.openai.com", "platform.openai.com", "help.openai.com", "support.claude.com", "docs.perplexity.ai",
   "developers.facebook.com", "developer.amazon.com", "support.apple.com", "duckduckgo.com",

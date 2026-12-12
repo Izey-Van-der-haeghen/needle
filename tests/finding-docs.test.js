@@ -155,7 +155,7 @@ describe("6. every source quotes an official page and gives the day it was check
 
   it("the allowed hosts are official documentation only", () => {
     expect([...docs.SOURCE_HOSTS].sort()).toEqual([
-      "about.ads.microsoft.com", "blog.google", "blogs.bing.com", "datatracker.ietf.org", "developer.amazon.com",
+      "about.ads.microsoft.com", "blog.google", "blogs.bing.com", "chromium.googlesource.com", "datatracker.ietf.org", "developer.amazon.com",
       "developer.chrome.com", "developers.cloudflare.com", "developers.facebook.com", "developers.google.com",
       "developers.openai.com", "docs.perplexity.ai", "duckduckgo.com", "help.openai.com", "html.spec.whatwg.org",
       "learn.microsoft.com", "ogp.me", "platform.openai.com", "schema.org", "search.google.com", "support.apple.com",
