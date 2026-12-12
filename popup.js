@@ -1022,7 +1022,9 @@ function renderFindings() {
   if (f.leftOut?.length && f.leftOut.length !== leftOutBefore) {
     clearTimeout(leftOutAnnounceTimer);
     const n = f.leftOut.length;
-    leftOutAnnounceTimer = setTimeout(() => announce(`${plural(n, 'finding')} left out while the page is noindex`), 1500);
+    // Said for this audit only: after Refresh or another tab it would cut off the next audit's own sentence.
+    const ticket = auditTicket();
+    leftOutAnnounceTimer = setTimeout(() => { if (!ticket.stale) announce(`${plural(n, 'finding')} left out while the page is noindex`); }, 1500);
   }
   const open = $('findings-card') ? $('findings-card').open : true;
   // Re-renders (AI checks, link check, image sizes) keep what the reader opened and focused.
@@ -3417,6 +3419,8 @@ onAuditStart.add(({ ticket, refresh }) => {
 // Title in Google: drawn with the page, again when the server check is in, and once showChanges has read
 // the earlier audits. Each audit starts without the last one's same-title result.
 onAuditStart.add(() => { titleLinkSame = null; });
+// The last audit's noindex sentence, if it is still to come, isn't said for this one.
+onAuditStart.add(() => clearTimeout(leftOutAnnounceTimer));
 afterOnpage.add(() => renderTitleLink());
 afterTechnical.add(() => renderTitleLink());
 
