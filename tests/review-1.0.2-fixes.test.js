@@ -90,7 +90,7 @@ describe("design review of 1.0.2 (Impeccable)", () => {
     const { collectFindings } = await import("../lib/findings.js");
     const f = collectFindings({ onpage: page, tech });
     expect(f.leftOut.map((x) => x.id)).toContain("desc-missing");
-    expect(f.find((x) => x.id === "noindex-meta").why).toMatch(/title, description, thin content, canonical, structured data, hreflang, the main image, snippet limits, trust signals, the title in Google and dates/);
+    expect(f.find((x) => x.id === "noindex-meta").why).toMatch(/title, description, thin content, canonical, structured data, hreflang, the main image, snippet limits, trust signals, the title in Google, dates and starter placeholders/);
     expect(collectFindings({ onpage: { ...page, robots: "" }, tech }).leftOut).toBeUndefined();
   });
 

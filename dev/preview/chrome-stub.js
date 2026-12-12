@@ -30,7 +30,7 @@
     vitals: "vitals=1: Core Web Vitals from this visit with an LCP that needs work and its three hints, three moved elements and the 150-shift note (step 19)",
     a11y: "a11y=1: Accessibility basics with counts and examples (step 20)",
     release: "release=1: Compare's release check against a staging copy of the demo page, with one problem on live; needs access=1 (step 23)",
-    starters: "starters=1: the JSON-LD starters (step 24)",
+    starters: "starters=1: the Structured data card open, with a JSON-LD starter that is ready and one with a value to fill in (step 24)",
     list: "list=1: many pages of one site, 50 rows (step 25)",
     serp: "serp=1: the SERP tab with a made-up Google result for the demo page, as with the reader's own DataForSEO login, and the top 3 other sites picked for Compare (step 15)",
     skip: "skip=1: the Links card open, so the Tab walk reaches the skip button before its 13 links (step 3)",
@@ -131,13 +131,28 @@
   // file and two more without alt text. Quick wins then holds 10 and hides 2 high findings, so "Show all",
   // the list's skip button and "Hidden by this filter" are all drawn. Only this state's page changes: the
   // screenshots keep the demo page.
+  // starters=1: the demo page without its BreadcrumbList block, as an article with a visible trail and byline,
+  // so Worth adding suggests BreadcrumbList (its starter ready) and Article (its date to fill in: the page
+  // shows none). Only this state's page changes: the screenshots keep the demo page. A fixture with its own
+  // trail and byline keeps them, and its dates (the full check's worst case, dev/check/fixtures/worst.json:
+  // long, right-to-left and hostile crumbs); a BreadcrumbList inside another block goes too.
+  const starters = q.has("starters");
   const ONPAGE = q.has("filter") ? (() => {
     const p = clone(FX.onpage);
     const noAlt = p.images.find((i) => i.altMissing);
     const photo = (n, more) => ({ ...noAlt, domIndex: 10 + n, src: `${noAlt.src}?photo=${n}`, ...more });
     p.images.push(photo(1, { altMissing: false, alt: "Wheel", upscaled: true }), photo(2, { altMissing: false, alt: "Chain", brokenLoad: true }), photo(3), photo(4));
     return Object.assign(p, { viewport: "", lang: "", canonical: "", description: "", descriptionOutsideHead: true, og: { ...p.og, image: "" } });
-  })() : q.has("a11y") ? a11yPage() : FX.onpage;
+  })() : q.has("a11y") ? a11yPage() : starters ? (() => {
+    const p = clone(FX.onpage);
+    const own = Array.isArray(p.breadcrumbTrail) && p.breadcrumbTrail.length > 0;
+    return Object.assign(p, {
+      schema: p.schema.filter((s) => !JSON.stringify(s.raw ?? null).includes("BreadcrumbList")),
+      schemaSignals: { ...p.schemaSignals, hasArticleTag: true, hasAuthorByline: true },
+      breadcrumbTrail: own ? p.breadcrumbTrail : [{ text: "Home", href: `${LIVE.origin}/` }, { text: "Repairs", href: "" }],
+      authorByline: own && p.authorByline ? p.authorByline : "By Sam Rivers", bylineHidden: false, visibleDates: own ? p.visibleDates || [] : []
+    });
+  })() : FX.onpage;
 
   // a11y=1: Accessibility basics with something in every row (step 20). The demo page has no form, and every
   // link and button on it has a name (C14), so this state's page adds content.js's a11y reply: 24 form
@@ -500,6 +515,20 @@
       if (!fold) return;
       watch.disconnect();
       fold.open = true;
+    });
+    watch.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  // starters=1: open the Structured data card and each starter once the popup has drawn them, the way a reader
+  // would, so the full check reaches the status tags, the blocks, the lists and Copy.
+  if (starters) {
+    const watch = new MutationObserver(() => {
+      const card = document.getElementById("schema-card");
+      const shown = card ? [...card.querySelectorAll("details.starter")] : [];
+      if (!shown.length) return;
+      watch.disconnect();
+      card.open = true;
+      shown.forEach((d) => { d.open = true; });
     });
     watch.observe(document.documentElement, { childList: true, subtree: true });
   }

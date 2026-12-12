@@ -39,6 +39,8 @@ import { refreshRowsHtml } from './lib/views/refresh.js';
 import { platformCardHtml } from './lib/views/platform.js';
 import { a11yCardHtml, a11yCardInnerHtml } from './lib/views/a11y.js';
 import { datesBlockHtml } from './lib/views/dates.js';
+import { worthAddingHtml } from './lib/views/schema-starter.js';
+import { buildStarters, checkStarter, starterStatus, starterText } from './lib/schema-starter.js';
 import { readUsagePrefs } from './lib/ai-prefs.js';
 import { snapshotOf, recordSnapshot, recordFindings, hasFindingsRecord, runOf, snapText } from './lib/changes.js';
 import { termFrequency, keywordPlacement } from './lib/terms.js';
@@ -50,7 +52,7 @@ import { urlKey, withoutTracking } from './lib/urls.js';
 import { noConnection } from './lib/link-checker.js';
 import { whatsNewFor, CHANGELOG_URL } from './lib/whats-new.js';
 import { MAX_IMAGES as MAX_MEASURED_IMAGES } from './lib/image-sizer.js';
-import { CONTEXT_NAME, BOT_KIND_LABEL, botStatus, signalStatus, llmsStatus, SCHEMA_LEVEL, HREFLANG_LEVEL, h1Status, copilotRow, aiListCheckedLine, vitalStatus } from './lib/labels.js';
+import { CONTEXT_NAME, BOT_KIND_LABEL, botStatus, signalStatus, llmsStatus, schemaIssueLabel, HREFLANG_LEVEL, h1Status, copilotRow, aiListCheckedLine, vitalStatus } from './lib/labels.js';
 import { fetchWithTimeout, readTextCapped, fetchPageText } from './lib/fetch-helper.js';
 import { isLocalUrl, isSafeHttpUrl } from './lib/url-safety.js';
 import { withStoreLock } from './lib/store-lock.js';
@@ -3223,7 +3225,7 @@ function renderOnpage(d, age) {
         ${suggestions.length ? tag(plural(suggestions.length, 'suggestion'), 'info') : ''}</summary>
       <div class="card-body">
         ${allTypes.length ? `<p>${allTypes.map((t) => `<span class="chip">${escapeHtml(t)}${microdataTypes.includes(t) && !jsonLdTypes.includes(t) ? ' <span class="muted">microdata or RDFa</span>' : ''}</span>`).join(' ')}</p>` : '<p class="muted">No JSON-LD, microdata or RDFa on this page.</p>'}
-        ${suggestions.length ? `<h3>Worth adding</h3><ul class="plain-list">${suggestions.map((s) => `<li><strong>${escapeHtml(s.type)}</strong> <span class="muted">${escapeHtml(s.priority)} priority</span><div class="hint">${escapeHtml(s.reason)}</div></li>`).join('')}</ul>` : ''}
+        ${worthAddingHtml(suggestions, d)}
         ${faqDupes.length ? `<div class="notice"><strong>${plural(faqDupes.length, 'repeated FAQ question')}</strong>
           <ul class="plain-list">${faqDupes.map((q) => `<li>"${escapeHtml(q.question)}" appears ${q.count} times</li>`).join('')}</ul>
           <div class="hint">Usually a template or plugin mistake. Keep each question once.</div></div>` : ''}
@@ -3232,7 +3234,7 @@ function renderOnpage(d, age) {
           const warns = s.issues.filter((x) => x.level === 'warn');
           return `<details class="sub"${errors.length ? ' open' : ''}>
             <summary>${escapeHtml(s.types.join(', ') || 'Unknown type')} #${i + 1} ${errors.length ? tag(plural(errors.length, 'error'), 'bad') : warns.length ? tag(plural(warns.length, 'warning'), 'warn') : tag('valid', 'good')}</summary>
-            ${s.issues.length ? `<ul class="plain-list">${s.issues.map((iss) => `<li>${tag(...(SCHEMA_LEVEL[iss.level] || SCHEMA_LEVEL.info))} ${escapeHtml(iss.msg)}</li>`).join('')}</ul>` : ''}
+            ${s.issues.length ? `<ul class="plain-list">${s.issues.map((iss) => `<li>${tag(...schemaIssueLabel(iss))} ${escapeHtml(iss.msg)}</li>`).join('')}</ul>` : ''}
             <pre class="code" tabindex="0" role="region" aria-label="${escapeHtml(`JSON-LD #${i + 1}: ${s.types.join(', ') || 'Unknown type'}`)}">${escapeHtml(JSON.stringify(s.raw, null, 2))}</pre>
           </details>`;
         }).join('')}
@@ -3548,6 +3550,16 @@ registerCopy('imagesTsv', () => tsv(['URL', 'Alt', 'Width', 'Height', 'KB', 'Iss
   i.bytes ? (i.bytes / 1024).toFixed(1) : '', imageIssues(i).map(([t]) => t).join('; ')
 ])), 'Images copied: paste into a spreadsheet');
 registerCopy('schemaAll', () => JSON.stringify((onpageData?.schema || []).map((s) => s.raw), null, 2));
+// X16: Copy builds the starter again at the click from the page as it is loaded (pure functions), so it never
+// writes a stale one. A starter the page no longer suggests, or one that isn't ready, says it couldn't copy.
+const starterCopy = (btn) => {
+  const suggestion = onpageData && suggestMissingSchemas(onpageData).find((s) => s.type === btn.dataset.suggestion);
+  const starter = suggestion && buildStarters(suggestion, onpageData)[Number(btn.dataset.starter) || 0];
+  if (!starter || !starterStatus(starter, checkStarter(starter)).canCopy) { showToast('Could not copy'); return ''; }
+  return starterText(starter);
+};
+registerCopy('schemaStarter', starterCopy, "Starter copied: add it to the page's HTML, then test it");
+registerCopy('schemaStarterFill', starterCopy, 'Starter copied: fill in the REPLACE values, then test it');
 
 // ---------------------------------------------------------------------------
 // Technical rendering

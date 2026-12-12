@@ -1,5 +1,6 @@
 // Step 17 of 1.1.0, X3, as merged after steps 20 (Accessibility basics), 23b (refresh targets), 19 (Core Web
-// Vitals from this visit), 12 (how a missing page answers) and 6 (robots.txt's Try a change): what the tracker
+// Vitals from this visit), 12 (how a missing page answers), 6 (robots.txt's Try a change), 21 (Dates on this page)
+// and 24 (JSON-LD starters): what the tracker
 // compares, for every finding ID Needle has, through each ID's own trigger (tests/fixtures/finding-triggers.js).
 // A finding is compared only when its check runs in every audit (FX_SOURCES); every other check is named in the
 // line that says which aren't, so a new ID or a new check can't slip past either.
@@ -36,7 +37,7 @@ describe("every finding ID, through its own trigger", () => {
   });
 });
 
-describe("the checks steps 12, 20 and 23b added", () => {
+describe("the checks steps 12, 20, 21, 23b and 24 added", () => {
   it("how a missing page answers (step 12) runs on a click: its findings are never recorded, so never fixed or new", () => {
     for (const id of ["soft-404", "soft-404-redirect", "missing-page-error"]) {
       const input = TRIGGERS[id][0].input;
@@ -66,6 +67,17 @@ describe("the checks steps 12, 20 and 23b added", () => {
     expect(ids.every((id) => FINDING_INFO[id].src === "page")).toBe(true);
     const clean = record(TRIGGERS.lang[0].input, T0 + DAY);
     for (const id of ids) {
+      const before = record(TRIGGERS[id][0].input, T0);
+      expect(before.run.ids[id]).toBeGreaterThan(0);
+      const t = compare(before.run, { ...clean.run, ids: Object.fromEntries(Object.entries(before.run.ids).filter(([k]) => k !== id)) });
+      expect(names(t.fixed)).toEqual([FINDING_INFO[id].name]);
+    }
+  });
+
+  it("Dates on this page (step 21) and starter placeholders (step 24) are read with the page in every audit: compared", () => {
+    const clean = record(TRIGGERS.lang[0].input, T0 + DAY);
+    for (const id of ["dates-conflict", "schema-placeholder"]) {
+      expect(FINDING_INFO[id].src).toBe("page");
       const before = record(TRIGGERS[id][0].input, T0);
       expect(before.run.ids[id]).toBeGreaterThan(0);
       const t = compare(before.run, { ...clean.run, ids: Object.fromEntries(Object.entries(before.run.ids).filter(([k]) => k !== id)) });

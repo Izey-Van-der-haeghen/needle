@@ -244,6 +244,12 @@ export const TRIGGERS = {
   "schema-required": [{ note: "", input: input({ onpage: { schema: [ld({ "@context": "https://schema.org", "@type": "BreadcrumbList" })] } }) }],
   "schema-faq-dupes": [{ note: "", input: input({ onpage: { schema: [ld({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: [1, 2].map(() => ({ "@type": "Question", name: "How long does it take?", acceptedAnswer: { "@type": "Answer", text: "A day." } })) })] } }) }],
   "schema-suggest": [{ note: "", input: input({ onpage: { url: "https://www.example.com/", canonical: "https://www.example.com/" }, tech: { finalUrl: "https://www.example.com/" } }) }],
+  "schema-placeholder": [
+    { note: "One placeholder left in", input: input({ onpage: { schema: [ld({ "@context": "https://schema.org", "@type": "Article", headline: "Main topic",
+      author: { "@type": "Person", name: "REPLACE: the author's name, as the byline shows it" } })] } }) },
+    { note: "Several placeholders left in", input: input({ onpage: { schema: [ld({ "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [1, 2].map((position) => ({
+      "@type": "ListItem", position, name: "REPLACE: the crumb's text, as the trail shows it", item: "REPLACE: the address the crumb links to" })) })] } }) }
+  ],
   "dates-conflict": [
     { note: "One problem: the date the page shows is neither date in its structured data", input: input({ onpage: dated({ datePublished: "2026-10-30", dateModified: "2026-11-20" },
       { visibleDates: [{ i: 0, datetime: "2026-11-03", text: "3 November 2026", role: "published", label: "", visible: true }] }) }) },

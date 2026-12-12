@@ -9,7 +9,7 @@ As Needle shows it, for example:
 >
 > Home page of the site. Add WebSite schema (name, url) here so Google can show your site name in results.
 >
-> **Fix:** Add it as JSON-LD and test it with the Rich Results Test.
+> **Fix:** Add it as JSON-LD (Needle's Structured data card has a starter to copy) and test it with the Rich Results Test.
 
 The title names the structured data worth adding, and the explanation gives the reason for the first type, so both differ from page to page.
 
@@ -37,6 +37,8 @@ Add the type as JSON-LD in the page, for example on the home page:
 ```
 
 Then test it with the Rich Results Test. Structured data makes a page eligible for a feature; Google decides whether to show it.
+
+For WebSite, Organization, BreadcrumbList and Article, the Structured data card has a JSON-LD starter to copy under "Worth adding". It holds only what the page shows, such as the H1 as the headline or the visible breadcrumb trail, and says where each value comes from. A value Needle can't read from the page is a `REPLACE:` placeholder to fill in; one left in the published page is [a finding of its own](schema-placeholder.md). Needle's validator checks each starter, and one it finds a problem in can't be copied. Check every value before you publish.
 
 ## Sources
 

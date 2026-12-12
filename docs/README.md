@@ -86,6 +86,7 @@ In Needle, severity orders the list, from critical to low. It is Needle's judgem
 | [Dates that disagree or lie in the future](findings/dates-conflict.md) | `dates-conflict` | Low |
 | [Repeated FAQ questions](findings/schema-faq-dupes.md) | `schema-faq-dupes` | Low |
 | [Structured data that can't be read](findings/schema-invalid.md) | `schema-invalid` | High |
+| [Placeholders left in structured data](findings/schema-placeholder.md) | `schema-placeholder` | Medium |
 | [Required properties missing in structured data](findings/schema-required.md) | `schema-required` | Medium |
 | [Structured data worth adding](findings/schema-suggest.md) | `schema-suggest` | Low |
 | [Home page: the site name differs between WebSite data and og:site\_name](findings/site-name.md) | `site-name` | Low |

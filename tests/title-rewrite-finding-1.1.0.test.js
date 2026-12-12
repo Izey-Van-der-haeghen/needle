@@ -100,7 +100,7 @@ describe("title-rewrite only matters in search results", () => {
     const list = findings({ title: "| Riverside", robots: "noindex" });
     expect(rewrite(list)).toBeUndefined();
     expect(list.leftOut.map((f) => f.id)).toContain("title-rewrite");
-    expect(list.find((f) => f.id === "noindex-meta").why).toMatch(/snippet limits, trust signals, the title in Google and dates\.$/);
+    expect(list.find((f) => f.id === "noindex-meta").why).toMatch(/snippet limits, trust signals, the title in Google, dates and starter placeholders\.$/);
   });
 });
 

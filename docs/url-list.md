@@ -8,7 +8,7 @@ The list doesn't open the pages in a tab. So it runs only the rules that need no
 
 <!-- generated:list-rules (node tools/docs.mjs) -->
 
-Needle checks up to 50 pages of one site. It reads each page as the server sends it, before JavaScript, with the site's robots.txt, and runs these 45 of Needle's rules on it:
+Needle checks up to 50 pages of one site. It reads each page as the server sends it, before JavaScript, with the site's robots.txt, and runs these 46 of Needle's rules on it:
 
 ### Indexing
 
@@ -47,6 +47,7 @@ Needle checks up to 50 pages of one site. It reads each page as the server sends
 
 - [Repeated FAQ questions](findings/schema-faq-dupes.md)
 - [Structured data that can't be read](findings/schema-invalid.md)
+- [Placeholders left in structured data](findings/schema-placeholder.md)
 - [Required properties missing in structured data](findings/schema-required.md)
 
 ### International

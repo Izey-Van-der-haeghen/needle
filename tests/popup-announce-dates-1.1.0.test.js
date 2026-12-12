@@ -56,6 +56,6 @@ describe("a noindex article whose dates disagree", () => {
     expect(titles).toContain("1 problem with the page's dates");
     expect(card.querySelector('details[data-fid="dates-conflict"]')).toBeNull();
     // The noindex finding's why names what the list leaves out, dates among them.
-    expect(card.querySelector('details[data-fid="noindex-meta"]').textContent).toContain(", trust signals, the title in Google and dates.");
+    expect(card.querySelector('details[data-fid="noindex-meta"]').textContent).toContain(", trust signals, the title in Google, dates and starter placeholders.");
   });
 });

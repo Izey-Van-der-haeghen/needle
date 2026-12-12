@@ -326,6 +326,240 @@
     return null;
   }
 
+  // A breadcrumb's selectors, in the order breadcrumbTrail tries them (X16, docs-schema review minor 14): a
+  // nav labelled as one, then the BreadcrumbList microdata, then a class or an id. detectSchemaSignals
+  // looks for any of them (BREADCRUMB_SEL).
+  const BREADCRUMB_TIERS = [
+    'nav[aria-label*="breadcrumb" i], nav[aria-label*="brood" i], nav[aria-label*="kruimel" i], [role="navigation"][aria-label*="breadcrumb" i]',
+    '[itemtype*="BreadcrumbList" i], [itemprop="breadcrumb"]',
+    '#breadcrumb, #breadcrumbs, [id*="breadcrumb" i], .breadcrumb, .breadcrumbs, [class*="breadcrumb" i], [class*="kruimel" i], [class*="brotkrumen" i]'
+  ];
+  const BREADCRUMB_SEL = BREADCRUMB_TIERS.join(", ");
+  // A page wrapper named after the breadcrumb ("has-breadcrumbs") holds these; a trail never does: landmarks,
+  // and the ids and classes themes give their header and footer. An H1 is no sign: many themes put the page
+  // title and the trail in one "breadcrumb-area". A menu (a nav that isn't the breadcrumb) is one too (isWrapper).
+  const PAGE_PARTS = 'main, header, footer, article, [role="main"], [role="banner"], [role="contentinfo"], #header, #footer, #masthead, #colophon, .site-header, .site-footer';
+  // One character that separates crumbs, trimmed from both ends of a crumb's text (trimCrumb): white space,
+  // › » ‹ « > / \ | · • ‣ ⁄ : ~, dashes, and arrows, triangles and ornamental angle brackets (→ ❯ ▸ ⟩ 〉).
+  // What may belong to a name stays: a plus, a trade mark, a bracket, a currency sign.
+  const CRUMB_SEP_CHAR = /[\s›»‹«>/\\|·•‣⁄\u2215:~\-–—\u2190-\u21ff\u2768-\u2775\u2794-\u27bf\u27e8-\u27eb\u27f0-\u27ff\u2900-\u297f\u2b00-\u2bff\u25b2-\u25c5\u2329\u232a\u3008\u3009]/u;
+  // What shows no text of the page: code, hidden parts, controls, drawings, and an icon font's ligature
+  // ("chevron_right"). Parts of a crumb that are no part of its name are these and a sub-menu of sibling pages
+  // (CRUMB_SKIP). CSS-hidden parts are left out too (crumbSkips).
+  const NO_TEXT = 'script, style, noscript, template, title, [data-needle-inserted], [hidden]:not([hidden="until-found" i]), button, input, select, textarea, svg, [class*="material-icons"], [class*="material-symbols"]';
+  const CRUMB_SKIP = `${NO_TEXT}, ul, ol`;
+  // A trail shows little beside its crumbs: a prefix ("You are here:"), separators, the page's H1. More text
+  // than this outside them is the page's own (isWrapper). Nor does it have many parts beside them (separators,
+  // metadata): an element with more nodes than this outside its crumbs is a page part, and the walk stops there.
+  const OUTSIDE_TEXT_MAX = 60;
+  const OUTSIDE_NODES_MAX = 200;
+  // The last crumb marked as the current page ends the trail (crumbsIn): aria-current, or one of these class names on
+  // its list item or that item's child. A list item whose class names an aside ("wy-breadcrumbs-aside", Sphinx's
+  // "View page source") is no crumb either.
+  const CURRENT_CLASS = /^(active|current|last|trail-end)$/i;
+  const ASIDE_CLASS = /(^|[-_])aside([-_]|$)/i;
+  // Text for screen readers only ("(current)"): read only when a crumb shows nothing else, such as a home icon.
+  const SR_ONLY = ".sr-only, .visually-hidden, .visuallyhidden, .screen-reader-text, .element-invisible, .show-for-sr";
+  // The elements a current crumb written after the last link may be in (WooCommerce's bare text, Rank Math's
+  // and Yoast's spans). Anything else, a button or a block, ends the trail.
+  const CRUMB_INLINE = /^(span|a|b|strong|em|i|small|mark|bdi|bdo|abbr|cite|time|br|svg|img)$/;
+  // Elements that show nothing, such as the meta after each crumb in Breadcrumb NavXT and Genesis: skipped there.
+  const CRUMB_UNSHOWN = /^(meta|link|script|style|template|noscript)$/;
+
+  /**
+   * Is el, named after the breadcrumb, a page wrapper rather than a trail? It holds a page part (PAGE_PARTS);
+   * it shows a link beside the list items it takes as crumbs (a logo, a call to action), or more than
+   * OUTSIDE_TEXT_MAX characters of text outside its crumbs (an H1 excepted): the page's own; it holds a menu
+   * (a nav that neither is nor holds an element named after the breadcrumb, with anything shown beside it); or
+   * it holds a breadcrumb of its own that gives no trail (its call to action or social links are no crumbs), or
+   * one that is hidden, unless el is a nav labelled as a breadcrumb (BREADCRUMB_TIERS[0]: a hidden back link
+   * there is no sign). A crumb's own parts don't count: a list item and what is inside one, and inline
+   * elements such as span.breadcrumb-item. parts and crumbs are crumbParts and crumbsIn, kept for the run
+   * (breadcrumbTrail), so an element nested in several roots is read once.
+   */
+  function isWrapper(el, parts, crumbs) {
+    if (el.querySelector(PAGE_PARTS)) return true;
+    const own = parts(el);
+    if (own && showsOutside(el, new Set(own.items || [...own.links, ...own.after]), OUTSIDE_TEXT_MAX, true)) return true;
+    const inCrumb = (n) => n.localName === "li" || el.contains(n.parentElement.closest("li"));
+    const named = (n) => n.matches(BREADCRUMB_SEL) || isBreadcrumbNode(n);
+    if ([...el.querySelectorAll('nav, [role="navigation"]')].slice(0, 50).some((n) => !inCrumb(n) && !named(n) && !n.querySelector(BREADCRUMB_SEL) && showsOutside(el, new Set([n]), 0))) return true;
+    const labelled = el.matches(BREADCRUMB_TIERS[0]);
+    return [...el.querySelectorAll(BREADCRUMB_SEL)].slice(0, 50).some((n) => {
+      if (inCrumb(n) || CRUMB_INLINE.test(n.localName) || !n.querySelector("a[href]")) return false;
+      if (isHidden(n)) return !labelled;
+      const count = crumbs(n).length;
+      return count < 2 || count > 12;
+    });
+  }
+
+  /**
+   * Does root show a link, or more than max characters of text, outside the nodes in skip? White space and
+   * separators don't count, nor what shows no text (NO_TEXT, text for screen readers only, CSS-hidden parts);
+   * with h1, nor the H1 (many themes put the page title and the trail in one "breadcrumb-area"). More than
+   * OUTSIDE_NODES_MAX nodes outside skip is a sign too. It stops at the first sign, so a page wrapper is walked
+   * only up to its first link, line of text or OUTSIDE_NODES_MAX nodes.
+   */
+  function showsOutside(root, skip, max, h1 = false) {
+    let chars = 0;
+    let nodes = 0;
+    const accept = (n) => {
+      if (++nodes > OUTSIDE_NODES_MAX) return NodeFilter.FILTER_ACCEPT; // The loop stops at it.
+      const passed = skip.has(n) || (n.nodeType === 1 && ((h1 && n.localName === "h1") || crumbSkips(n, false, NO_TEXT)));
+      return passed ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+    };
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: accept });
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (nodes > OUTSIDE_NODES_MAX) return true;
+      if (n.nodeType === 1) {
+        if (n.localName === "a" && n.hasAttribute("href")) return true;
+        continue;
+      }
+      for (const c of n.data) if (!CRUMB_SEP_CHAR.test(c) && ++chars > max) return true;
+    }
+    return false;
+  }
+
+  /**
+   * X16 (step 24): the breadcrumb trail a reader sees, for the BreadcrumbList starter. In BREADCRUMB_TIERS'
+   * order, the first element that is shown, holds a link and 2 to 12 crumbs, and holds no other such element
+   * (a page wrapper named after the breadcrumb holds the real one). A list item is never a trail, nor is
+   * an element inside a list item of another (li.breadcrumb-item, a crumb's own wrapper), nor a page wrapper
+   * (isWrapper). More than 12 crumbs is a menu: no trail.
+   * @returns {Array<{text: string, href: string, cut?: true}>}
+   */
+  function breadcrumbTrail() {
+    const kept = (read) => { const seen = new Map(); return (el) => { if (!seen.has(el)) seen.set(el, read(el)); return seen.get(el); }; };
+    const parts = kept(crumbParts);
+    const crumbs = kept((el) => crumbsIn(parts(el)));
+    const wrapper = kept((el) => isWrapper(el, parts, crumbs));
+    for (const sel of BREADCRUMB_TIERS) {
+      const roots = [...document.querySelectorAll(sel)].slice(0, 50)
+        .filter((el) => el !== document.body && el !== document.documentElement && el.localName !== "li" && el.querySelector("a[href]")
+          && !isHidden(el) && !wrapper(el));
+      const own = roots.filter((el) => !roots.some((other) => other !== el && other.contains(el) && other.contains(el.parentElement.closest("li"))));
+      const trails = own.map((el) => [el, crumbs(el)]).filter(([, t]) => t.length >= 2 && t.length <= 12);
+      const inner = trails.find(([el]) => !trails.some(([other]) => other !== el && el.contains(other)));
+      if (inner) return inner[1];
+    }
+    return [];
+  }
+
+  /** A crumb's text without the separators at its ends. It looks at each character at most once. */
+  function trimCrumb(text) {
+    let start = 0;
+    let end = text.length;
+    while (start < end && CRUMB_SEP_CHAR.test(text[start])) start++;
+    while (end > start && CRUMB_SEP_CHAR.test(text[end - 1])) end--;
+    return text.slice(start, end);
+  }
+
+  /** Is el no part of a crumb's name: one of sel (CRUMB_SKIP), text for screen readers only (unless sr), or hidden with CSS? */
+  function crumbSkips(el, sr, sel = CRUMB_SKIP) {
+    if (el.matches(sel) || (!sr && el.matches(SR_ONLY))) return true;
+    const cs = getComputedStyle(el);
+    return cs.display === "none" || cs.visibility === "hidden";
+  }
+
+  /** The text of a crumb's nodes as readers see it, with one space between words; with sr, also text for screen readers. */
+  function crumbText(nodes, sr = false) {
+    let text = "";
+    const accept = (n) => (n.nodeType === 3 || n.localName === "br" ? NodeFilter.FILTER_ACCEPT : crumbSkips(n, sr) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP);
+    for (const node of nodes) {
+      if (node.nodeType === 3) text += node.data;
+      else if (node.nodeType !== 1) continue;
+      else if (node.localName === "br") text += " ";
+      else if (!crumbSkips(node, sr)) {
+        const walker = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: accept });
+        for (let n = walker.nextNode(); n; n = walker.nextNode()) text += n.nodeType === 3 ? n.data : " ";
+      }
+    }
+    return text.replace(/[ \t\n\f\r]+/g, " ").trim();
+  }
+
+  /**
+   * The nodes after the last link that hold the current crumb: up to the first element that is no inline
+   * text. An element that shows nothing (CRUMB_UNSHOWN) is passed over.
+   */
+  function nodesAfter(last, root) {
+    const nodes = [];
+    for (let n = last; n && n !== root; n = n.parentNode) {
+      for (let s = n.nextSibling; s; s = s.nextSibling) {
+        if (s.nodeType === 1 && CRUMB_UNSHOWN.test(s.localName)) continue;
+        if (s.nodeType === 1 && !CRUMB_INLINE.test(s.localName)) return nodes;
+        nodes.push(s);
+      }
+    }
+    return nodes;
+  }
+
+  /**
+   * The parts of a breadcrumb element that hold its crumbs: its list items when it has any (the outermost ones:
+   * a crumb's sub-menu is no crumb); otherwise its links, and the nodes after the last shown one (WooCommerce,
+   * Rank Math and Yoast write the current crumb as bare text or a span without aria-current). Null when there
+   * are more than 40: no breadcrumb.
+   * @returns {{items: Element[]} | {links: Element[], shown: Element[], after: Node[]} | null}
+   */
+  function crumbParts(root) {
+    const items = [...root.querySelectorAll("li")].filter((li) => !root.contains(li.parentElement.closest("li")));
+    if (items.length) return items.length > 40 ? null : { items };
+    const links = [...root.querySelectorAll("a[href]")];
+    if (links.length > 40) return null;
+    const shown = links.filter((a) => !isHidden(a));
+    return { links, shown, after: shown.length ? nodesAfter(shown.at(-1), root) : [] };
+  }
+
+  /** Is li marked as the current page: CURRENT_CLASS on it or its child, or aria-current (not "false") on it or in it, outside a sub-menu? */
+  function isCurrentCrumb(li) {
+    const marked = (n) => [...n.classList].some((c) => CURRENT_CLASS.test(c));
+    const current = (n) => n.hasAttribute("aria-current") && !["", "false"].includes(n.getAttribute("aria-current").trim().toLowerCase());
+    return marked(li) || [...li.children].some(marked)
+      || [li, ...li.querySelectorAll("[aria-current]")].some((n) => current(n) && (n === li || !li.contains(n.parentElement.closest("ul, ol"))));
+  }
+
+  /**
+   * The crumbs in a breadcrumb element, from its parts (crumbParts). In a list, the last crumb marked as
+   * current ends the trail (isCurrentCrumb) and an aside is no crumb (ASIDE_CLASS). Text before the first link ("You
+   * are here:") is no crumb. A crumb's name is the text readers see (crumbText), else its link's aria-label,
+   * image alt or title, else its text for screen readers, without separators at its ends. Hidden and empty
+   * crumbs are skipped, and one that repeats the crumb before it. Text is capped at 100 characters (cut:
+   * true); an address is the link's own, resolved, and only http(s) up to 2,000 characters.
+   */
+  function crumbsIn(own) {
+    if (!own) return [];
+    const label = (nodes, a) => trimCrumb(crumbText(nodes))
+      || [a?.getAttribute("aria-label"), a?.querySelector("img[alt]")?.getAttribute("alt"), a?.getAttribute("title")].map((v) => trimCrumb(v?.trim() || "")).find(Boolean)
+      || trimCrumb(crumbText(nodes, true));
+    const parts = [];
+    if (own.items) {
+      // The last crumb marked as current ends it: a parent crumb can hold a mark too (a dropdown's
+      // aria-current, aria-current="true" on the section, an active toggle, Joomla's empty first li.active).
+      const lastCurrent = own.items.findLastIndex(isCurrentCrumb);
+      for (const li of lastCurrent >= 0 ? own.items.slice(0, lastCurrent + 1) : own.items) {
+        if (!isHidden(li) && ![...li.classList].some((c) => ASIDE_CLASS.test(c))) {
+          // The crumb's own link, not one in its sub-menu.
+          const a = [...li.querySelectorAll("a[href]")].find((x) => !li.contains(x.parentElement.closest("ul, ol")));
+          parts.push([label([li], a), a]);
+        }
+      }
+    } else {
+      for (const a of own.shown) parts.push([label([a], a), a]);
+      if (own.shown.length) parts.push([trimCrumb(crumbText(own.after)), null]);
+    }
+    const out = [];
+    for (const [text, a] of parts) {
+      const chars = Array.from(text);
+      if (!chars.length) continue;
+      const href = a && /^https?:$/i.test(a.protocol) && a.href.length <= 2000 ? a.href : "";
+      const crumb = { text: chars.slice(0, 100).join(""), href };
+      if (chars.length > 100) crumb.cut = true;
+      const before = out.at(-1);
+      if (before && before.text === crumb.text && before.href === crumb.href) continue;
+      out.push(crumb);
+    }
+    return out;
+  }
+
   // Breadcrumb hints in several languages (class/id tokens, aria-label, schema).
   const BREADCRUMB_HINT = /\b(breadcrumb|breadcrumbs|crumbs|kruimel|kruimelpad|fil-?d-?ariane|brotkrumen)\b/;
   const BREADCRUMB_ARIA = /breadcrumb|kruimel|brood|fil[\s-]?d.ariane|brotkrumen/i;
@@ -1606,6 +1840,9 @@
       textRatio,
       authorMeta: document.querySelector('meta[name="author" i]')?.getAttribute("content") || "",
       authorByline: cleanText(bylineEl).slice(0, 100),
+      // X16: a byline hidden with CSS still has text (cleanText removes [hidden] only); the starter skips it.
+      bylineHidden: !!bylineEl && isHidden(bylineEl),
+      breadcrumbTrail: breadcrumbTrail(),
       // Where the byline may lead: rel=author links outside the comments, the byline itself when it
       // is a link (or sits in one that holds only its name, not a whole post card), then the links in
       // it. lib/trust-links.js picks the author page among them. At most 8.
@@ -1708,14 +1945,7 @@
   function detectSchemaSignals() {
     const bodyText = (document.body?.innerText || "").slice(0, 50000);
 
-    const hasBreadcrumb = [...document.querySelectorAll(
-      '#breadcrumb, #breadcrumbs, [id*="breadcrumb" i], ' +
-      '.breadcrumb, .breadcrumbs, [class*="breadcrumb" i], ' +
-      '[class*="kruimel" i], [class*="brotkrumen" i], ' +
-      'nav[aria-label*="breadcrumb" i], nav[aria-label*="brood" i], nav[aria-label*="kruimel" i], ' +
-      '[role="navigation"][aria-label*="breadcrumb" i], ' +
-      '[itemtype*="BreadcrumbList" i], [itemprop="breadcrumb"]'
-    )].some(el => el.querySelector("a[href]"));
+    const hasBreadcrumb = [...document.querySelectorAll(BREADCRUMB_SEL)].some(el => el.querySelector("a[href]"));
 
     // A video someone can watch. A background video (autoplay and muted, or looping, without
     // controls; Vimeo's background mode) is decoration, not a watch page's video.

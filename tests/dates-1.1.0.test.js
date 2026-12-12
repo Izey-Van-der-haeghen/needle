@@ -347,7 +347,7 @@ describe("dates-conflict in Fix this first", () => {
     const list = findingsFor(page({ ...conflict, robots: "noindex" }));
     expect(list.some((f) => f.id === "dates-conflict")).toBe(false);
     expect(list.leftOut.map((f) => f.id)).toContain("dates-conflict");
-    expect(list.find((f) => f.id === "noindex-meta").why).toMatch(/, trust signals, the title in Google and dates\.$/);
+    expect(list.find((f) => f.id === "noindex-meta").why).toMatch(/, trust signals, the title in Google, dates and starter placeholders\.$/);
   });
 
   it("an older saved result without visibleDates or metaDates gives no finding and no error", () => {

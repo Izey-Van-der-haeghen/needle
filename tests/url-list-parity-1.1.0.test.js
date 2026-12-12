@@ -52,6 +52,9 @@ const FIXTURES = [
   ["FAQ with repeated questions", "<title>FAQ with the same question twice</title>", `${ld({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: [
     { "@type": "Question", name: "Do you fix e-bikes?", acceptedAnswer: { "@type": "Answer", text: "Yes." } },
     { "@type": "Question", name: "Do you fix e-bikes?", acceptedAnswer: { "@type": "Answer", text: "Yes, we do." } }] })}<h1>x</h1>${TEXT}`],
+  // X16 (step 24): a starter published with a placeholder left in.
+  ["published starter placeholder", "<title>A starter published with its placeholder</title>", `${ld({ "@context": "https://schema.org", "@type": "Article", headline: "x",
+    author: { "@type": "Person", name: "REPLACE: the author's name, as the byline shows it" } })}<h1>x</h1>${TEXT}`],
   ["Product without required fields", "<title>A product without its required fields</title>", `${ld({ "@context": "https://schema.org", "@graph": [{ "@type": "Product", description: "x" }, { "@type": "BreadcrumbList", itemListElement: [] }] })}<h1>x</h1>${TEXT}`],
   ["mixed content", "<title>An http image on an https page here</title>", `<h1>x</h1><img src="http://www.example.com/a.jpg"><script src="http://cdn.example.com/a.js"></script>${TEXT}`],
   ["noscript img in head, then canonical", `<title>A noscript pixel before the canonical</title><noscript><img src="https://px.example/p.gif"></noscript><link rel="canonical" href="${URL}"><meta name="description" content="After the noscript">`, `<h1>x</h1>${TEXT}`],

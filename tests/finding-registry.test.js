@@ -74,7 +74,9 @@ const PINNED = [
   // Step 12's Check how a missing page answers.
   "soft-404", "soft-404-redirect", "missing-page-error",
   // Step 21's Dates on this page.
-  "dates-conflict"
+  "dates-conflict",
+  // Step 24's JSON-LD starters.
+  "schema-placeholder"
 ];
 
 /** The findings a noindex page left out before they became a flag on each entry (lib/findings.js at 32a9914),
@@ -82,8 +84,8 @@ const PINNED = [
 const PINNED_SEARCH_ONLY = ["title-long", "title-short", "desc-missing", "desc-long", "desc-short", "desc-body", "thin",
   "canonical-missing", "canonical-multiple", "canonical-body", "canonical-js", "schema-invalid", "schema-required",
   "schema-suggest", "schema-faq-dupes", "hreflang", "hreflang-body", "hreflang-alternates", "img-lead", "nosnippet", "eeat",
-  // Added since: step 9's Title in Google, step 21's Dates on this page.
-  "title-rewrite", "dates-conflict"];
+  // Added since: step 9's Title in Google, step 21's Dates on this page, step 24's JSON-LD starters.
+  "title-rewrite", "dates-conflict", "schema-placeholder"];
 
 /**
  * What doesn't add up between a registry's IDs, the triggers and what they give. Empty when all is well.
@@ -411,7 +413,7 @@ describe("SEARCH_ONLY is a flag on each entry", () => {
 
   it("the noindex note names what is left out, word for word, with each 1.1.0 addition last", () => {
     const [{ why }] = findings.collectFindings(TRIGGERS["noindex-meta"][0].input);
-    expect(why).toBe('"noindex" keeps this page out of Google. While it is set, this list leaves out what only matters in search results: title, description, thin content, canonical, structured data, hreflang, the main image, snippet limits, trust signals, the title in Google and dates.');
+    expect(why).toBe('"noindex" keeps this page out of Google. While it is set, this list leaves out what only matters in search results: title, description, thin content, canonical, structured data, hreflang, the main image, snippet limits, trust signals, the title in Google, dates and starter placeholders.');
   });
 });
 
