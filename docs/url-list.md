@@ -1,6 +1,6 @@
 # Many pages of one site
 
-"Many pages of one site" is Compare's third mode. Paste up to 50 addresses on one host, with or without www: full addresses, or paths like /contact, read on the host of the first full address or, without one, of the page in your tab. Needle checks each page's HTML as the server sends it, a few pages at a time. It stops when the site answers HTTP 429 (too many requests) or 503, after repeated refusals, or when you press Stop. Nothing is requested before you press the button. The first time, Needle asks for access to websites to read them.
+"Many pages of one site" is Compare's third mode. Paste up to 50 addresses on one host, with or without www: full addresses, or paths like /contact, read on the host of the first full address or, without one, of the page in your tab. Addresses that differ only in tracking parameters (utm_ and click parameters such as gclid or fbclid) are one page: the address without them is checked when you typed it, otherwise the first one typed, and the others are skipped as duplicates. Needle checks each page's HTML as the server sends it, a few pages at a time. It stops when the site answers HTTP 429 (too many requests) or 503, after repeated refusals, or when you press Stop. Nothing is requested before you press the button. The first time, Needle asks for access to websites to read them.
 
 The list doesn't open the pages in a tab. So it runs only the rules that need nothing more than the server's answer, its HTML and the site's robots.txt, and it can't see what JavaScript adds. Google renders pages later, so the server HTML isn't all Google sees: check a page in On-page for the full audit. On a page set to noindex, the list leaves out the findings that only matter in search results, as On-page does.
 
@@ -17,10 +17,10 @@ Needle checks up to 50 pages of one site. It reads each page as the server sends
 - [No canonical URL](findings/canonical-missing.md): not on a page with little server text
 - [Several different canonical URLs](findings/canonical-multiple.md)
 - [The page answers with an HTTP error](findings/http-error.md): also on a redirect or an error page
-- [The page points at a local address](findings/local-refs.md)
-- [The page redirects with a meta refresh or Refresh header](findings/meta-refresh.md)
-- [The page tells Bing not to index it](findings/noindex-bing.md)
-- [The X-Robots-Tag header keeps the page out of search](findings/noindex-header.md)
+- [The page points at a local address](findings/local-refs.md): also on a page that moves on at once
+- [The page redirects with a meta refresh or Refresh header](findings/meta-refresh.md): also on a page that moves on at once
+- [The page tells Bing not to index it](findings/noindex-bing.md): also on a page that moves on at once
+- [The X-Robots-Tag header keeps the page out of search](findings/noindex-header.md): also on a page that moves on at once
 - [The robots meta tag keeps the page out of search](findings/noindex-meta.md)
 - [This URL redirects](findings/redirect.md): also on a redirect or an error page
 - [robots.txt blocks Google from this page](findings/robots-blocked.md): also on a redirect or an error page
@@ -57,27 +57,29 @@ Needle checks up to 50 pages of one site. It reads each page as the server sends
 
 ### Technical
 
-- [The page reloads itself with a meta refresh or Refresh header](findings/meta-refresh-reload.md)
+- [The page reloads itself with a meta refresh or Refresh header](findings/meta-refresh-reload.md): also on a page that moves on at once
 - [Files loaded over http](findings/mixed-content.md)
 - [The page isn't served over HTTPS](findings/no-https.md): also on a redirect or an error page
 - [No viewport meta tag](findings/viewport.md)
 
 ### AI search
 
-- [robots.txt blocks AI answer bots](findings/ai-blocked.md)
+- [robots.txt blocks AI answer bots](findings/ai-blocked.md): also on a page that moves on at once
 - [Cloudflare may also block AI bots](findings/ai-cloudflare.md): once per site, under Site
-- [Google-Extended is blocked](findings/ai-google-extended.md)
-- [Kept out of Microsoft Copilot answers (ai-grounding)](findings/copilot-grounding.md)
-- [Bing no longer reads noarchive or nocache for Copilot](findings/copilot-legacy.md)
-- [Kept out of Microsoft Copilot answers (noarchive)](findings/copilot-noarchive.md)
-- [Copilot shows only the link (nocache)](findings/copilot-nocache.md)
-- [Snippets are limited](findings/nosnippet.md)
+- [Google-Extended is blocked](findings/ai-google-extended.md): also on a page that moves on at once
+- [Kept out of Microsoft Copilot answers (ai-grounding)](findings/copilot-grounding.md): also on a page that moves on at once
+- [Bing no longer reads noarchive or nocache for Copilot](findings/copilot-legacy.md): also on a page that moves on at once
+- [Kept out of Microsoft Copilot answers (noarchive)](findings/copilot-noarchive.md): also on a page that moves on at once
+- [Copilot shows only the link (nocache)](findings/copilot-nocache.md): also on a page that moves on at once
+- [Snippets are limited](findings/nosnippet.md): also on a page that moves on at once
 
 ### Social
 
 - [No og:image](findings/og-image.md): not on a page with little server text
 
 A page with fewer than 50 words in its server HTML is probably built with JavaScript, so the rules marked "not on a page with little server text" don't judge it. On a page that redirects or answers with an error, only the rules marked "also on a redirect or an error page" run: they are about the server's answer, not the page.
+
+A page that moves on at once, with a meta refresh or Refresh header at 0 seconds (also one that reloads itself), sent a stub, not the page: its row says where it goes, only the server's answer, the refresh and local addresses are checked (the rules marked "also on a redirect or an error page" or "also on a page that moves on at once"), and it never counts among duplicate titles or descriptions. A refresh after a delay leaves the page to judge.
 
 <!-- /generated -->
 
@@ -127,7 +129,7 @@ A page with fewer than 50 words in its server HTML is probably built with JavaSc
 
 ## Across pages
 
-Two results compare the pages with each other. A title or description is shared when two or more pages have the same text, ignoring case and spacing. Only pages that answer 200 with HTML, have enough server text, aren't kept out of search and are their own canonical (or name none) are compared: a page whose canonical points elsewhere leaves the choice of address to Google.
+Two results compare the pages with each other. A title or description is shared when two or more pages have the same text, ignoring case and spacing. Only pages that answer 200 with HTML, have enough server text, aren't kept out of search and are their own canonical (or name none; tracking parameters such as utm_source don't count) are compared: a page whose canonical points elsewhere leaves the choice of address to Google.
 
 <!-- generated:list-across (node tools/docs.mjs) -->
 

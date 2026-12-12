@@ -8,7 +8,7 @@ import { describe, it, expect, beforeAll, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { analyze, html } from "./helpers/content-harness.js";
 import { serverOnpage } from "../lib/parse-competitor.js";
-import { withoutNoscript, readRobots, analyzeTechnical } from "../lib/technical.js";
+import { withoutNoscript, readRobots, analyzeTechnical, serverSentThePage } from "../lib/technical.js";
 import { collectFindings } from "../lib/findings.js";
 import { analyzeAIAccess } from "../lib/geo.js";
 import { URL_LIST_RULES, rowFor } from "../lib/url-list.js";
@@ -260,8 +260,12 @@ describe("meta refresh and the Refresh header: the list reads them as On-page's 
     const { content, tech, onPage, row } = await bothSides(text, over);
     expect(pick(row.findings), name).toEqual(pick(onPage));
     expect(row.findings.filter((f) => f.id.startsWith("meta-refresh")).map((f) => [f.id, f.severity])[0] || null, name).toEqual(expected);
-    if (row.state === "ok") expect(row.indexability, name).toEqual((({ level, verdict }) => ({ level, verdict }))(computeIndexability(content, tech)));
-    else expect(row.state, name).toBe(status >= 400 ? "error" : "redirect");
+    // A refresh at 0 s makes the HTML a stub (serverSentThePage): the row is judged as a redirect's (step 26a, seam
+    // review F1, tests/url-list-seam-1.1.0.test.js), its verdict still On-page's. One that reloads itself hides the
+    // page sent with cookies, which the list never reads: where On-page's answer is Indexable, it says Not checked.
+    expect(row.state, name).toBe(status >= 400 ? "error" : over.redirected ? "redirect" : serverSentThePage(tech) ? "ok" : "refresh");
+    const onPageVerdict = (({ level, verdict }) => ({ level, verdict }))(computeIndexability(content, tech));
+    if (row.state === "ok" || row.state === "refresh") expect(row.indexability, name).toEqual(row.refresh?.self && onPageVerdict.verdict === "Indexable" ? null : onPageVerdict);
   });
 
   it("22. an instant refresh to another page makes the row's verdict Redirected, as On-page's", () => {

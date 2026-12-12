@@ -34,7 +34,7 @@ import { collectFindings, FINDING_INFO, FINDING_IDS, SEARCH_ONLY, SEVERITY_LABEL
 import { computeHealthScore } from "../lib/popup-compute.js";
 import { AI_SCORE_NOTE, aiReadinessScore } from "../lib/geo.js";
 import { tag } from "../lib/popup-helpers.js";
-import { URL_LIST_RULES, URL_LIST_EXCLUDED, TECH_ONLY_RULES, SITE_LEVEL_RULES, NEEDS_RENDERED_TEXT, LIST_MAX, LOW_TEXT_WORDS, listSummary } from "../lib/url-list.js";
+import { URL_LIST_RULES, URL_LIST_EXCLUDED, TECH_ONLY_RULES, STUB_RULES, SITE_LEVEL_RULES, NEEDS_RENDERED_TEXT, LIST_MAX, LOW_TEXT_WORDS, listSummary } from "../lib/url-list.js";
 import { TRIGGERS, VARIES, BASE_INPUT } from "../tests/fixtures/finding-triggers.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -419,6 +419,7 @@ function listRules() {
     const where = [];
     if (SITE_LEVEL_RULES.has(id)) where.push("once per site, under Site");
     else if (TECH_ONLY_RULES.has(id)) where.push("also on a redirect or an error page");
+    else if (STUB_RULES.has(id)) where.push("also on a page that moves on at once");
     if (NEEDS_RENDERED_TEXT.has(id)) where.push("not on a page with little server text");
     if (!byArea.has(area)) byArea.set(area, []);
     byArea.get(area).push(`- [${mdText(FINDING_INFO[id].name)}](findings/${id}.md)${where.length ? `: ${where.join("; ")}` : ""}`);
@@ -427,7 +428,9 @@ function listRules() {
   return generated("list-rules", [
     `Needle checks up to ${LIST_MAX} pages of one site. It reads each page as the server sends it, before JavaScript, with the site's robots.txt, and runs these ${ids.length} of Needle's rules on it:`,
     ...order.flatMap((area) => ["", `### ${area}`, "", ...byArea.get(area)]), "",
-    `A page with fewer than ${LOW_TEXT_WORDS} words in its server HTML is probably built with JavaScript, so the rules marked "not on a page with little server text" don't judge it. On a page that redirects or answers with an error, only the rules marked "also on a redirect or an error page" run: they are about the server's answer, not the page.`
+    `A page with fewer than ${LOW_TEXT_WORDS} words in its server HTML is probably built with JavaScript, so the rules marked "not on a page with little server text" don't judge it. On a page that redirects or answers with an error, only the rules marked "also on a redirect or an error page" run: they are about the server's answer, not the page.`,
+    "",
+    `A page that moves on at once, with a meta refresh or Refresh header at 0 seconds (also one that reloads itself), sent a stub, not the page: its row says where it goes, only the server's answer, the refresh and local addresses are checked (the rules marked "also on a redirect or an error page" or "also on a page that moves on at once"), and it never counts among duplicate titles or descriptions. A refresh after a delay leaves the page to judge.`
   ]);
 }
 
