@@ -8,6 +8,7 @@
 // a text that changes on a date gets one trigger per period. Values are made up (example.com).
 import { normaliseImageRules } from "../../lib/image-rules.js";
 import { analyzeEEAT } from "../../lib/geo.js";
+import { titleRewriteRisk } from "../../lib/title-link.js";
 
 /** The moment every trigger is for, unless it names another: noon local time, 7 December 2026. */
 export const TRIGGER_NOW = new Date(2026, 11, 7, 12);
@@ -39,6 +40,12 @@ const tech = (over = {}) => ({ status: 200, finalUrl: URL_, headers: {}, robotsT
 const input = ({ onpage = {}, tech: t = {}, now = TRIGGER_NOW, ...rest } = {}) => ({
   onpage: page(onpage), tech: t === null ? null : tech(t), imageRules: normaliseImageRules({}), now, ...rest
 });
+
+/** An input with the "Title in Google" model of its own page (lib/title-link.js), as the popup gives it. */
+const titled = (onpage = {}, sameTitle = null) => {
+  const i = input({ onpage });
+  return { ...i, titleLink: titleRewriteRisk({ onpage: i.onpage, sameTitle }) };
+};
 
 /** The clean input: collectFindings gives nothing for it. */
 export const BASE_INPUT = input();
@@ -135,6 +142,10 @@ export const TRIGGERS = {
   "title-short": [
     { note: "Measured in pixels", input: input({ onpage: { title: "Guide" }, titlePx: 60 }) },
     { note: "Counted in characters, when the width can't be measured", input: input({ onpage: { title: "Guide" } }) }
+  ],
+  "title-rewrite": [
+    { note: "Half-empty: the title starts or ends with a separator, or is only the site name", input: titled({ title: "| A clear title for this guide, about forty chars" }) },
+    { note: "The same title on other pages you audited", input: titled({}, { audited: 3, same: ["https://www.example.com/other-guide/", "https://www.example.com/third-guide/"] }) }
   ],
   "desc-missing": [{ note: "", input: input({ onpage: { description: "" } }) }],
   "desc-long": [

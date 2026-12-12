@@ -8,7 +8,7 @@ import { buildCompareCsv, buildCompareMd, compareExportFilename, buildUrlListCsv
 import { classifyIntent } from './lib/intent.js';
 import { readableHost } from './lib/idn.js';
 import { plural, pageText, escapeHtml, tag, row, pixelWidth, pixelTag, charTag, fmtKB, cachedBanner, cwvTag, timeAgo, fmtNum, SNIPPET, sheetCell, tsv, hasUncleanFilename, popupSizeForZoom, isHtmlDocument, notHtmlNotice, localDate, inlineImageLabel, displayUrl, pathSlug, nameBit, pageToggle, skipButton, nextFocusableAfter } from './lib/popup-helpers.js';
-import { computeHealthScore, computeIndexability, detectMarketFromUrl, snippetDirectives, limitsSnippets, robotsBlocksIndexing, copilotUse } from './lib/popup-compute.js';
+import { computeHealthScore, computeIndexability, detectMarketFromUrl, snippetDirectives, limitsSnippets, robotsBlocksIndexing, copilotUse, canonicalFromLinkHeader } from './lib/popup-compute.js';
 import { sendWithRetry, safeSendTabMessage } from './lib/popup-messaging.js';
 import { readableError } from './lib/errors.js';
 import { initTheme, setTheme } from './lib/theme.js';
@@ -62,6 +62,8 @@ import { canPrompt, buildFindingPrompt, promptUsesMainText } from './lib/finding
 import { serverView, crawlerModel, crawlerTargets } from './lib/crawler-view.js';
 import { crawlerViewHtml, crawlerShowLabel } from './lib/views/crawler-view.js';
 import { boxIndexes, topOtherPicks, pickStatus, splitPicks, leftOutNote, sameSearch, searchMarket, fromSearchLine, MAX_PICKS } from './lib/serp-picks.js';
+import { titleRewriteRisk, sameTitlePages } from './lib/title-link.js';
+import { titleLinkHtml } from './lib/views/title-link.js';
 
 const DFS_LOOKUP_COST = DFS_COST.rankedKeywords + DFS_COST.domainOverview;
 /** Dollar amount with at most 3 decimals and no trailing zeros, e.g. $0.025. */
@@ -90,6 +92,8 @@ let hreflangCluster = null;
 // What the release check found on live for Fix this first ({stagingHost, refs}): only when this tab is
 // live, and null until the check has run for this audit.
 let releaseCheck = null;
+// Title in Google's same-title check for this audit: from showChanges' read of the snapshots; null until then.
+let titleLinkSame = null;
 let geoData = null;
 let mainText = null;
 let currentFindings = [];
@@ -963,7 +967,7 @@ function setIssuesButton() {
 function findingInputs(now = new Date()) {
   // Today's date: Bing's Copilot rules change on set days.
   return { onpage: onpageData, tech: technicalData, geo: geoData, rendered: renderedData, imageRules, hreflangCluster, ...snippetPx(), now,
-    release: releaseCheck };
+    release: releaseCheck, titleLink: titleLinkModel() };
 }
 
 /** "Fix this first": every problem from every check, most important first. */
@@ -1025,19 +1029,58 @@ async function showIssuesOnPage(findings, on = true) {
   }
 }
 
+/** The same-title check as it stands: showChanges' answer, or what it waits for. */
+function sameTitleNow() {
+  if (titleLinkSame) return titleLinkSame;
+  if (techPending) return { unchecked: 'waiting' };
+  return technicalData?.status ? { unchecked: 'reading' } : { unchecked: 'failed' };
+}
+
+/** "Title in Google" for the block, Fix this first and the report; null without a page or a title. */
+function titleLinkModel() {
+  return onpageData ? titleRewriteRisk({ onpage: onpageData, sameTitle: sameTitleNow() }) : null;
+}
+
+/** Draw "Title in Google" under the preview. It opens itself when it newly holds a finding, and keeps what the reader opened. */
+function renderTitleLink() {
+  const slot = $('title-link-slot');
+  if (!slot) return;
+  const model = titleLinkModel();
+  const prev = $('title-link');
+  const finding = !!model?.causes.some((c) => c.finding);
+  const open = prev ? prev.open || (finding && prev.dataset.finding !== '1') : finding;
+  rerender(slot, titleLinkHtml(model, { open, sameOpen: !!$('title-link-same')?.open, externalIcon: ICON.external }));
+}
+
 /** Compare with the last audit of this URL on this device and show what changed. */
 async function showChanges(score, gen = auditGen) {
   if (!$('changes-slot') || !onpageData) return;
   const id = pageId(pageUrl);
   const snap = snapshotOf(onpageData, technicalData?.status ? technicalData : null, score);
-  const res = await withStoreLock('snapshots', async () => {
-    const { snapshots = {} } = await chrome.storage.local.get('snapshots');
-    const r = recordSnapshot(snapshots, id, snap, Date.now());
-    await chrome.storage.local.set({ snapshots: r.store });
-    return r;
-  });
+  const now = Date.now();
+  // Title in Google counts the other pages with this title from the same read: the store (up to 4 MB) is
+  // read once per audit.
+  const page = { url: id, title: onpageData.title, canonical: onpageData.canonical || canonicalFromLinkHeader(technicalData?.headers?.link || ''), now };
+  let same = null;
+  let res = null;
+  try {
+    res = await withStoreLock('snapshots', async () => {
+      const { snapshots = {} } = await chrome.storage.local.get('snapshots');
+      same = sameTitlePages(snapshots, page);
+      const r = recordSnapshot(snapshots, id, snap, now);
+      await chrome.storage.local.set({ snapshots: r.store });
+      return r;
+    });
+  } catch (e) {
+    // A full or broken store: no changes to show, and the same-title row says it couldn't read them.
+    console.error('[Needle snapshots]', e);
+  }
+  if (gen !== auditGen) return;
+  titleLinkSame = same || { unchecked: 'unreadable' };
+  renderTitleLink();
+  renderFindings();
   const slot = $('changes-slot');
-  if (gen !== auditGen || !slot || !res.changes.length) return;
+  if (!slot || !res?.changes.length) return;
   const fmt = (v) => (v === '' || v == null ? '(empty)' : String(v));
   rerender(slot, `<details class="card collapsible" open>
     <summary><h2 class="card-title">Changed since your audit ${escapeHtml(timeAgo(res.since))}</h2> ${tag(plural(res.changes.length, 'change'), 'info')}</summary>
@@ -2799,7 +2842,8 @@ function renderOnpage(d, age) {
           <div class="g-title">${escapeHtml(truncateToPx(d.title || '', SNIPPET.titleMaxPx, SNIPPET.titleFont)) || missing('No title')}</div>
           <div class="g-desc">${escapeHtml(truncateToPx(d.description || '', SNIPPET.descMaxPx, SNIPPET.descFont)) || missing('No description')}</div>
         </div>
-        <p class="muted">Google often rewrites titles and descriptions; this shows where yours would be cut.</p>
+        <p class="muted">This shows where Google would cut your title and description. Google may also show other text.</p>
+        <div id="title-link-slot"></div>
         <details class="sub">
           <summary>More meta tags</summary>
           ${metaField('URL', `<span class="mono">${escapeHtml(displayUrl(d.url))}</span>`)}
@@ -3036,6 +3080,12 @@ function attachOnpageHandlers() {
   renderLinkList();
   renderImagesCard();
 }
+
+// Title in Google: drawn with the page, again when the server check is in, and once showChanges has read
+// the earlier audits. Each audit starts without the last one's same-title result.
+onAuditStart.add(() => { titleLinkSame = null; });
+afterOnpage.add(() => renderTitleLink());
+afterTechnical.add(() => renderTitleLink());
 
 // Each audit starts without the last one's alternates check and image-size note.
 onAuditStart.add(() => {
@@ -3494,6 +3544,12 @@ confirmClick($('clear-history'), async () => {
   SITE_CHOICE_KEYS.forEach((k) => setStatePath(k, undefined));
   if (pageUrl) applyMarket();
   flushState();
+  // Title in Google counted other pages from those snapshots: none are left, nor its finding from them.
+  if (titleLinkSame && 'audited' in titleLinkSame) {
+    titleLinkSame = { audited: 0, same: [] };
+    renderTitleLink();
+    renderFindings();
+  }
   $('history-list').innerHTML = '<p class="muted">History and snapshots cleared.</p>';
   announce('History and snapshots cleared');
 });
@@ -3581,6 +3637,7 @@ $('export-audit-header').addEventListener('click', async () => {
     version: chrome.runtime.getManifest().version,
     findings: currentFindings,
     rendered: renderedData,
+    titleLink: titleLinkModel(),
     ...snippetPx(),
     storeLink: await storeUrl(),
     fontCss: await reportFontCss()

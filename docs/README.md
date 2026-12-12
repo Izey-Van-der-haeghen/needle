@@ -51,6 +51,7 @@ In Needle, severity orders the list, from critical to low. It is Needle's judgem
 | [Little main content](findings/thin.md) | `thin` | Low |
 | [Title may be cut off in results](findings/title-long.md) | `title-long` | Medium |
 | [No title](findings/title-missing.md) | `title-missing` | Critical |
+| [Google may show a different title](findings/title-rewrite.md) | `title-rewrite` | Low |
 | [Title is short in results](findings/title-short.md) | `title-short` | Low |
 
 ### Images

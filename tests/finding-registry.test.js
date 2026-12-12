@@ -65,13 +65,16 @@ const PINNED = [
   "ai-blocked", "ai-google-extended", "ai-cloudflare", "eeat",
   "og-image",
   "local-refs", "staging-refs",
-  "meta-refresh", "meta-refresh-reload"
+  "meta-refresh", "meta-refresh-reload",
+  "title-rewrite"
 ];
 
 /** The findings a noindex page left out before they became a flag on each entry (lib/findings.js at 32a9914). */
 const PINNED_SEARCH_ONLY = ["title-long", "title-short", "desc-missing", "desc-long", "desc-short", "desc-body", "thin",
   "canonical-missing", "canonical-multiple", "canonical-body", "canonical-js", "schema-invalid", "schema-required",
-  "schema-suggest", "schema-faq-dupes", "hreflang", "hreflang-body", "hreflang-alternates", "img-lead", "nosnippet", "eeat"];
+  "schema-suggest", "schema-faq-dupes", "hreflang", "hreflang-body", "hreflang-alternates", "img-lead", "nosnippet", "eeat",
+  // Added since: step 9's Title in Google.
+  "title-rewrite"];
 
 /**
  * What doesn't add up between a registry's IDs, the triggers and what they give. Empty when all is well.
@@ -375,7 +378,7 @@ describe("5. the pinned ID list: IDs are permanent", () => {
 });
 
 describe("SEARCH_ONLY is a flag on each entry", () => {
-  it("SEARCH_ONLY holds exactly the flagged IDs: the same 21 as before", () => {
+  it("SEARCH_ONLY holds exactly the flagged IDs: the 21 from 32a9914, plus the ones added since", () => {
     expect(findings.SEARCH_ONLY).toBeInstanceOf(Set);
     expect([...findings.SEARCH_ONLY].sort()).toEqual(findings.FINDING_IDS.filter((id) => findings.FINDING_INFO[id].searchOnly));
     expect([...findings.SEARCH_ONLY].sort()).toEqual([...PINNED_SEARCH_ONLY].sort());
@@ -395,9 +398,9 @@ describe("SEARCH_ONLY is a flag on each entry", () => {
     expect(wrong).toEqual([]);
   });
 
-  it("the noindex note names what is left out, word for word as before", () => {
+  it("the noindex note names what is left out, word for word as before, with step 9's title in Google at the end", () => {
     const [{ why }] = findings.collectFindings(TRIGGERS["noindex-meta"][0].input);
-    expect(why).toBe('"noindex" keeps this page out of Google. While it is set, this list leaves out what only matters in search results: title, description, thin content, canonical, structured data, hreflang, the main image, snippet limits and trust signals.');
+    expect(why).toBe('"noindex" keeps this page out of Google. While it is set, this list leaves out what only matters in search results: title, description, thin content, canonical, structured data, hreflang, the main image, snippet limits, trust signals and the title in Google.');
   });
 });
 

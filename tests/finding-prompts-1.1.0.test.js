@@ -14,7 +14,7 @@ const load = () => import("../lib/finding-prompts.js");
 const PROMPT_IDS = ["desc-long", "desc-missing", "desc-short", "h1-missing", "img-alt", "thin", "title-long", "title-missing", "title-rewrite", "title-short"];
 /** Step 9 (lane E) registers title-rewrite. Until it is merged, it is the one prompt ID without a finding.
  *  A fixed list, so the test below fails once step 9 is in: then set this to [] (a merge step). */
-const NOT_YET_REGISTERED = ["title-rewrite"];
+const NOT_YET_REGISTERED = [];
 
 const open = (nonce) => `<page_data_${nonce}>`;
 const close = (nonce) => `</page_data_${nonce}>`;
