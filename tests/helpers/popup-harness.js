@@ -25,10 +25,12 @@ const read = (f) => readFileSync(path.join(ROOT, f), "utf8");
  * @param {boolean} [opts.allSites] - access to websites is granted (permissions.contains answers true)
  * @param {boolean} [opts.deferChanges] - hold chrome.storage.local.onChanged until deliverChanges(), the way a
  *   change from another view can arrive after this view's own write
- * @param {"load"|"never"|"stuck"|"fail"} [opts.reload] - what chrome.tabs.reload does, as Chrome did in the X3 reload
- *   probe: "load" (default): the navigation is pending (tabs.get says loading, with a pendingUrl), then onUpdated
- *   says loading, then complete; "never": nothing happens (a prompt the user cancelled); "stuck": pending for good;
- *   "fail": it rejects. setReload(mode) changes it and puts the tab back to complete.
+ * @param {"load"|"frame"|"never"|"stuck"|"fail"} [opts.reload] - what chrome.tabs.reload does, as Chrome did in the X3
+ *   reload probe: "load" (default): the navigation is pending (tabs.get says loading, with a pendingUrl), then onUpdated
+ *   says loading, then complete; "frame": as "load", but a frame on the reloaded page keeps loading, so the tab stays
+ *   loading and no complete comes (the 1.1.0 browser round, part 3, F2); "never": nothing happens (a prompt the user
+ *   cancelled); "stuck": pending for good; "fail": it rejects. setReload(mode) changes it and puts the tab back to
+ *   complete.
  * @param {boolean} [opts.locks] - a navigator.locks stand-in: one holder per name, the others wait in order, as
  *   Web Locks do (without it, withStoreLock just runs). heldLocks() names the locks held now.
  * @param {number} [opts.queryDelay] - ms before chrome.tabs.query answers: in Chrome it is a round trip, not a
@@ -107,6 +109,7 @@ export async function loadPopup({ panel = false, activeTab = null, local = {}, s
       setTimeout(() => {
         delete TAB.pendingUrl;
         fireUpdated({ status: "loading" });
+        if (reloadMode === "frame") return;
         setTimeout(() => { TAB.status = "complete"; fireUpdated({ status: "complete" }); }, 20);
       }, 20);
     }, 10);

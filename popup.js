@@ -736,7 +736,9 @@ function probeLoad() {
   };
   const next = () => setTimeout(async () => {
     if (round !== loadProbe) return;
-    const loaded = await ask(currentTab);
+    // A check-again waiting for its reload asks the page itself (waitForTabLoad): the audit once it has loaded is the
+    // check's (side panel; the toolbar popup doesn't wait for its load then).
+    const loaded = fixCheckBusy() ? null : await ask(currentTab);
     if (round !== loadProbe || !readAgainWhenLoaded) return;
     if (loaded) readAgainLoaded(loaded);
     else next();
@@ -1558,7 +1560,8 @@ async function checkAgainAfterFix(btn) {
   announce('Reloading the page to check it again');
   let result;
   try {
-    result = await waitForTabLoad(chrome.tabs, tab.id);
+    // The page is asked too: a frame that keeps loading keeps Chrome from saying the tab has loaded.
+    result = await waitForTabLoad(chrome.tabs, tab.id, () => safeSendTabMessage(tab.id, { type: 'READY_STATE' }));
   } catch {
     result = 'failed';
   }
@@ -1570,8 +1573,9 @@ async function checkAgainAfterFix(btn) {
   if (result === 'complete') {
     // The redraw removes the button: keep keyboard focus in the panel (it is not replaced), as Refresh does.
     if (document.activeElement?.id === 'fix-check-again') $('panel-onpage').focus();
-    // The side panel audits a reloaded tab itself (followTabs): one audit, not two. A reload that ended on
-    // another address is a new page there, as any page the tab moves on to.
+    // The side panel audits a reloaded tab itself (followTabs; while a frame keeps the tab loading, probeLoad once the
+    // page says it has loaded): one audit, not two. A reload that ended on another address is a new page there, as
+    // any page the tab moves on to.
     if (IS_PANEL) {
       setBusy($('fix-check-again'), false);
       awaitFixCheckAudit();
