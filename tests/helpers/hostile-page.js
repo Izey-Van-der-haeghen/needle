@@ -20,6 +20,8 @@ import { buildHtmlReport } from "../../lib/export.js";
 import { analyzeAIAccess, analyzeEEAT, analyzeCitability, aiReadinessScore } from "../../lib/geo.js";
 import { analyzeTechnical } from "../../lib/technical.js";
 import { collectFindings } from "../../lib/findings.js";
+import { aiProductVerdicts } from "../../lib/ai-verdict.js";
+import { readUsagePrefs } from "../../lib/ai-prefs.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -351,9 +353,9 @@ const NOW = new Date(2026, 11, 11, 12);
 
 /**
  * Needle's downloadable HTML report for the hostile page, parsed: its own escaping, outside the popup.
- * Every section is drawn: Fix this first, On-page, AI and Technical from the hostile page and server
- * (the server check runs as the popup runs it, on the server the popup gets), and the fields each
- * report-parts registration merges in.
+ * Every section is drawn: Fix this first, On-page, AI (with the product verdicts and usage preferences)
+ * and Technical from the hostile page and server (the server check runs as the popup runs it, on the
+ * server the popup gets), and the fields each report-parts registration merges in.
  * @param {Array} [regs] - the registrations; a test may pass its own
  * @returns {Promise<Document>}
  */
@@ -361,14 +363,21 @@ export async function hostileReport(regs = REGISTRATIONS) {
   const onpage = hostileOnpage(regs);
   const pages = servedPages(regs);
   const robots = pages[Object.keys(FX.pages).find((u) => u.endsWith("robots.txt"))].text;
-  const aiAccess = analyzeAIAccess({ text: robots });
+  // The page's path and query, as robots.txt reads it (popup.js, robotsPath).
+  const { pathname, search } = new URL(FX.url);
+  const pagePath = pathname + search;
+  const aiAccess = analyzeAIAccess({ text: robots }, pagePath);
   const eeat = analyzeEEAT(onpage);
   const citability = analyzeCitability(onpage);
   const geo = { aiAccess, eeat, citability, llmsTxt: { summary: { ok: false }, full: { ok: false } }, score: aiReadinessScore(aiAccess, eeat, citability) };
   const technical = await analyzeTechnical(FX.url, pageFetchAllFrom(pages, regs));
   const input = { url: onpage.url, onpage, technical, geo, health: null, verdict: null, theme: "light", version: "0.0.0", offpage: null, now: NOW };
   mergeRegistered(input, regs.filter((r) => r.reportInput).map((r) => [r.file, r.reportInput(KIT)]), "report");
+  // The AI tab's usage preferences and product verdicts, as the popup draws them from the same server
+  // (unless a registration gives its own). One day for them and Fix this first: the report's own.
+  input.geo.prefs ??= readUsagePrefs(input.technical?.robotsTxt || null, pagePath);
+  input.geo.verdicts ??= aiProductVerdicts({ onpage: input.onpage, tech: input.technical, aiAccess: input.geo.aiAccess, path: pagePath, prefs: input.geo.prefs, now: input.now });
   // Fix this first, from what the report shows (unless a registration gives its own list).
-  input.findings ??= collectFindings({ onpage: input.onpage, tech: input.technical, geo: input.geo, rendered: hostile(FX.rendered), now: NOW });
+  input.findings ??= collectFindings({ onpage: input.onpage, tech: input.technical, geo: input.geo, rendered: hostile(FX.rendered), now: input.now });
   return new DOMParser().parseFromString(buildHtmlReport(input), "text/html");
 }

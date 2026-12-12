@@ -11,6 +11,9 @@ import { fileURLToPath } from "node:url";
 import { BOX_REGISTRATIONS, REPORT_PART_REGISTRATIONS, RESULT_BOXES, hostileReport, hostileOptions, hostileFetch, MARK } from "./helpers/hostile-page.js";
 import { pageFetchAll } from "../lib/page-fetch.js";
 import { REPORT_PARTS } from "../lib/export.js";
+import { parseRobots } from "../lib/robots.js";
+import { aiProductVerdicts } from "../lib/ai-verdict.js";
+import { readUsagePrefs } from "../lib/ai-prefs.js";
 
 const HELPERS = path.join(path.dirname(fileURLToPath(import.meta.url)), "helpers");
 const filesIn = (dir) => readdirSync(path.join(HELPERS, dir)).filter((f) => f.endsWith(".js")).sort();
@@ -126,7 +129,8 @@ describe("the hostile server: what a registration serves and answers", () => {
   });
 
   it("serve(pages, kit) reaches the report too: its server check and its AI check read the same server", async () => {
-    expect(tagFor(await hostileReport(), "OAI-SearchBot")).toMatch(/allowed/);
+    // Without registrations: boxes/ai-products.js serves an OAI-SearchBot group of its own.
+    expect(tagFor(await hostileReport([]), "OAI-SearchBot")).toMatch(/allowed/);
     const doc = await hostileReport(serving);
     expect(tagFor(doc, "OAI-SearchBot")).toMatch(/blocked/);
     const header = [...doc.querySelectorAll("#technical th")].find((th) => th.textContent === "link");
@@ -171,5 +175,127 @@ describe("the hostile server: what a registration serves and answers", () => {
       .toThrow(`boxes/y.js takes an attempt away from ${SITE}/other/, which boxes/other-page.js serves`);
     expect(() => hostileOptions([{ file: "boxes/z.js", serve: (pages) => { pages[`${SITE}/clean/`] = { status: 200, headers: {}, text: "<p>Fine</p>" }; } }]))
       .toThrow(`boxes/z.js serves ${SITE}/clean/ without an attempt in it`);
+  });
+});
+
+// Step 4h of 1.1.0: C1 (one verdict per AI product) and X9 (usage preferences) in the shared harness.
+// boxes/ai-products.js serves two robots.txt groups whose texts carry the attempt: OAI-SearchBot (also
+// named by the attempt, with a Content-Signal line and a Disallow rule that carry it, and "Disallow: /")
+// and __usage_ai-training (an Allow rule for the page's index.html that carries it, which Google's parser
+// also reads as the page's directory, so it matches). The popup's hostile run draws both: its box
+// "usage-prefs" joins RESULT_BOXES, and its visit waits for the AI products card to show ChatGPT search
+// kept out by that group. hostileReport() draws the report's two sections from the same server.
+describe("C1 and X9 in the hostile harness: the AI products card and the usage preferences", () => {
+  const SITE = "https://www.riverside-bikes.example";
+  const ROBOTS = `${SITE}/robots.txt`;
+  const PAYLOAD = `"'><img src=x onerror=1 ${MARK}>`;
+  const robotsServed = async (regs) => {
+    const options = hostileOptions(regs);
+    return (await options.scripting({ func: pageFetchAll, args: [[{ url: ROBOTS }]] }))[0].result[0].text;
+  };
+  const text = (el) => el.textContent.replace(/\s+/g, " ").trim();
+  /** A tag as a screen reader reads it: its word, without the aria-hidden symbol. */
+  const word = (el) => { const c = el.cloneNode(true); c.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove()); return c.textContent.trim(); };
+
+  afterEach(() => hostileOptions());
+
+  it("loads boxes/ai-products.js: its usage-preferences block joins RESULT_BOXES", () => {
+    expect(filesIn("boxes")).toContain("ai-products.js");
+    const reg = BOX_REGISTRATIONS.find((r) => r.file === "ai-products.js");
+    expect(reg?.boxes).toEqual(["usage-prefs"]);
+    expect(typeof reg?.serve).toBe("function");
+    expect(RESULT_BOXES).toContain("usage-prefs");
+  });
+
+  it("serves an OAI-SearchBot group and a __usage_ai-training group whose texts carry the attempt, after the helper's", async () => {
+    const base = await robotsServed([]);
+    const robots = await robotsServed();
+    expect(robots.startsWith(base)).toBe(true); // every attempt the helper serves stays
+    const groups = parseRobots(robots, { extras: true });
+    const oai = groups.find((g) => g.uas.includes("oai-searchbot"));
+    expect(oai).toMatchObject({ names: ["OAI-SearchBot", PAYLOAD], allow: [], disallow: [`/${PAYLOAD}`, "/"],
+      other: [{ key: "content-signal", val: `search=yes, ai-train=no, note=${PAYLOAD}"` }] });
+    const training = groups.find((g) => g.uas.includes("__usage_ai-training"));
+    expect(training).toMatchObject({ names: ["__usage_ai-training"], allow: [`/repairs/index.html${PAYLOAD}`], disallow: ["/"] });
+  });
+
+  it("draws the report's usage preferences from that robots.txt with the attempt as text, and its AI products section from the same file", async () => {
+    const doc = await hostileReport();
+    expect([...doc.querySelectorAll(`[${MARK}], img[src="x"], [onerror]`)].map((el) => el.outerHTML.slice(0, 120))).toEqual([]);
+
+    // The AI products section: ten rows, ChatGPT search kept out by the rule that matched the page ("/"),
+    // not by the one with the attempt, which matches no path.
+    const rows = [...doc.querySelectorAll("#ai table.ai-products tr")];
+    expect(rows).toHaveLength(10);
+    const chatgpt = rows.find((tr) => tr.querySelector("th").textContent === "ChatGPT search");
+    expect(word(chatgpt.querySelector(".tag"))).toBe("kept out");
+    expect(chatgpt.querySelector("td > div").textContent).toMatch(/^robots\.txt blocks OAI-SearchBot \(Disallow: \/\)\. /);
+    // The card quotes only rules that matched the page's path, and a path never holds < > or ". The day it
+    // shows the attempt, it shows other page text: add "ai-products-slot" to boxes/ai-products.js's boxes.
+    // (Its escaping in the report: the next test, with a registration's own verdicts.)
+    expect(doc.querySelector("#ai table.ai-products").textContent).not.toContain(MARK);
+
+    // The usage preferences: the group's names and its Content-Signal line, and the training group's rule.
+    const prefs = doc.querySelector("#ai #usage-prefs-report");
+    expect(prefs).not.toBeNull();
+    expect(text(prefs)).toContain(`Content-Signal (Cloudflare), in the group for OAI-SearchBot and ${PAYLOAD}: search=yes, ai-train=no, note=${PAYLOAD}"`);
+    expect(text(prefs)).toContain("Applies to 1 of the");
+    expect(text(prefs)).toContain(`Training preference (User-agent: __usage_ai-training): wanted for this page Allow: /repairs/index.html${PAYLOAD}`);
+  });
+
+  // hostileReport() works out geo.verdicts, geo.prefs and Fix this first after the merge, from the merged
+  // input, unless a registration gives its own (tests/helpers/README.md). A registration may: a cached
+  // check, or a later step's rows.
+  const ALL = [...BOX_REGISTRATIONS.map((r) => ({ ...r, file: `boxes/${r.file}` })),
+    ...REPORT_PART_REGISTRATIONS.map((r) => ({ ...r, file: `report-parts/${r.file}` }))];
+  const elements = (doc) => [...doc.querySelectorAll(`[${MARK}], img[src="x"], [onerror]`)].map((el) => el.outerHTML.slice(0, 120));
+  const productRow = (doc, name) => [...doc.querySelectorAll("#ai table.ai-products tr")].find((tr) => tr.querySelector("th").textContent === name);
+  const tagFor = (doc, ua) => [...doc.querySelectorAll("#ai div")].find((d) => d.querySelector("strong")?.textContent === ua)?.querySelector(".tag")?.textContent;
+
+  it("draws a registration's own AI product verdicts, a rule with the attempt in it as text", async () => {
+    // A cached check's model can quote any rule, even one no path matches.
+    const model = aiProductVerdicts({ onpage: {}, tech: null, aiAccess: { bots: [] }, now: new Date(2026, 11, 11, 12) });
+    const verdicts = { ...model, products: model.products.map((p) => (p.id === "chatgpt"
+      ? { ...p, status: "out", reasons: [{ status: "out", text: `robots.txt blocks OAI-SearchBot (Disallow: /${PAYLOAD}).` }] } : p)) };
+    const doc = await hostileReport([...ALL, { file: "report-parts/x.js", reportInput: () => ({ geo: { verdicts } }) }]);
+    expect(elements(doc)).toEqual([]);
+    expect(productRow(doc, "ChatGPT search").querySelector("td > div").textContent).toBe(`robots.txt blocks OAI-SearchBot (Disallow: /${PAYLOAD}).`);
+    expect(word(productRow(doc, "ChatGPT search").querySelector(".tag"))).toBe("kept out");
+    expect(text(productRow(doc, "Gemini apps"))).toContain("The server check failed"); // its model, not the served one
+  });
+
+  it("draws a registration's own usage preferences, and otherwise reads them from the merged robots.txt", async () => {
+    const own = readUsagePrefs({ ok: true, status: 200, text: `User-agent: GPTBot\nContent-Signal: search=no, note=${PAYLOAD}own"\nDisallow: /\n` }, "/repairs/");
+    const given = (await hostileReport([...ALL, { file: "report-parts/x.js", reportInput: () => ({ geo: { prefs: own } }) }])).querySelector("#usage-prefs-report");
+    expect(text(given)).toContain(`Content-Signal (Cloudflare), in the group for GPTBot: search=no, note=${PAYLOAD}own"`);
+    expect(text(given)).not.toContain("in the group for OAI-SearchBot");
+
+    const merged = (await hostileReport([...ALL, { file: "report-parts/x.js",
+      reportInput: () => ({ technical: { robotsTxt: { text: `User-agent: ClaudeBot\nContent-Signal: ai-train=no, note=${PAYLOAD}merged"\nDisallow: /\n` } } }) }]))
+      .querySelector("#usage-prefs-report");
+    expect(text(merged)).toContain(`Content-Signal (Cloudflare), in the group for ClaudeBot: ai-train=no, note=${PAYLOAD}merged"`);
+    expect(text(merged)).not.toContain("in the group for OAI-SearchBot");
+  });
+
+  it("works out the AI product verdicts from the merged server check, even one a registration says failed", async () => {
+    const doc = await hostileReport([...ALL, { file: "report-parts/x.js", reportInput: () => ({ technical: null }) }]);
+    expect(text(productRow(doc, "Gemini apps"))).toContain("The server check failed, so the HTTP status, X-Robots-Tag and robots.txt are unknown.");
+    expect(text(doc.querySelector("#usage-prefs-report"))).toContain("robots.txt couldn't be read, so its usage preferences are unknown.");
+  });
+
+  it("dates the AI product verdicts and Fix this first by one day, the one a registration gives", async () => {
+    // 2 March 2027: Bing no longer reads noarchive for Copilot. (The hostile header's 'noarchive "\'><img …'
+    // isn't read as noarchive, so the registration sends a plain one.)
+    const doc = await hostileReport([...ALL, { file: "report-parts/x.js",
+      reportInput: () => ({ now: new Date(2027, 2, 2, 12), technical: { headers: { "x-robots-tag": "noarchive" } } }) }]);
+    expect(text(productRow(doc, "Microsoft Copilot"))).toContain("Bing stopped reading noarchive and nocache for Copilot after 1 March 2027.");
+    const fixFirst = doc.getElementById("fix-first").textContent;
+    expect(fixFirst).toContain("noarchive no longer keeps this page out of Copilot");
+    expect(fixFirst).not.toContain("Kept out of Microsoft Copilot answers");
+  });
+
+  it("reads robots.txt for the page's path and query, as the popup does: a rule for /repairs/ blocks the page", async () => {
+    const doc = await hostileReport([...ALL, { file: "boxes/x.js", serve: (pages) => { pages[ROBOTS].text += "\nUser-agent: Bytespider\nDisallow: /repairs/\n"; } }]);
+    expect(tagFor(doc, "Bytespider")).toMatch(/blocked/);
   });
 });
