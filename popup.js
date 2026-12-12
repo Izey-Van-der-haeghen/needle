@@ -3555,10 +3555,11 @@ registerCopy('imagesTsv', () => tsv(['URL', 'Alt', 'Width', 'Height', 'KB', 'Iss
 ])), 'Images copied: paste into a spreadsheet');
 registerCopy('schemaAll', () => JSON.stringify((onpageData?.schema || []).map((s) => s.raw), null, 2));
 // X16: Copy builds the starter again at the click from the page as it is loaded (pure functions), so it never
-// writes a stale one. A starter the page no longer suggests, or one that isn't ready, says it couldn't copy.
+// writes a stale one; with the moment it was drawn (data-now), so after midnight it is still the one shown. A
+// starter the page no longer suggests, or one that isn't ready, says it couldn't copy.
 const starterCopy = (btn) => {
   const suggestion = onpageData && suggestMissingSchemas(onpageData).find((s) => s.type === btn.dataset.suggestion);
-  const starter = suggestion && buildStarters(suggestion, onpageData)[Number(btn.dataset.starter) || 0];
+  const starter = suggestion && buildStarters(suggestion, onpageData, { now: Number(btn.dataset.now) || Date.now() })[Number(btn.dataset.starter) || 0];
   if (!starter || !starterStatus(starter, checkStarter(starter)).canCopy) { showToast('Could not copy'); return ''; }
   return starterText(starter);
 };

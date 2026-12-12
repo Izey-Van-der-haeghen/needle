@@ -402,7 +402,7 @@ describe("ANALYZE_ONPAGE details", () => {
   });
 
   it("raises the schema signals a page gives reason for", async () => {
-    const res = await analyze(html(`<nav aria-label="breadcrumb"><a href="/">Home</a></nav><article>
+    const res = await analyze(html(`<nav aria-label="breadcrumb"><a href="/">Home</a> › <a href="/fietsen/">Fietsen</a></nav><article>
       <h2>Wat kost een ketting?</h2><h3>Hoe lang duurt het?</h3>
       <p>Vanaf € 1.250 per fiets. Beoordeeld met 4,5/5.</p>
       <iframe src="https://www.youtube.com/embed/voorbeeld"></iframe>

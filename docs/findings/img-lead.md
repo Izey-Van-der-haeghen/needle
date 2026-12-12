@@ -41,7 +41,7 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-This finding is only for articles: pages with `og:type` "article", or with Article, BlogPosting or NewsArticle (or a subtype) in their JSON-LD. Needle takes the main image: the largest content image in the first screen, or among the first three images when none is in the first screen. It then shows one of two findings:
+This finding is only for articles: pages with `og:type` "article", or with Article, BlogPosting or NewsArticle (or a subtype) in their JSON-LD. A forum or social media post (DiscussionForumPosting, SocialMediaPosting) isn't an article. Needle takes the main image: the largest content image in the first screen, or among the first three images when none is in the first screen. It then shows one of two findings:
 
 - **Main image is only … px wide** when neither the image nor a larger file in its `srcset` is at least 1200 pixels wide, and no `og:image` with a declared width (`og:image:width`) of at least 1200 is there to stand in.
 - **Large image previews aren't turned on** when the image is wide enough, but the robots meta tag or X-Robots-Tag doesn't allow large previews with `max-image-preview:large`. An AMP page without a `max-image-preview` setting counts as allowed.
@@ -63,3 +63,4 @@ Discover is the part of Google Search that shows people content related to their
 - Google Search Central, [Discover and your website](https://developers.google.com/search/docs/appearance/google-discover): “Enabled by the max-image-preview:large setting, or by using AMP” Checked 11 December 2026.
 - Google Search Central, [Robots meta tag, data-nosnippet, and X-Robots-Tag specifications](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag): “large: A larger image preview, up to the width of the viewport, may be shown.” Checked 11 December 2026.
 - Google Search Central, [Discover and your website](https://developers.google.com/search/docs/appearance/google-discover): “Discover is a part of Google Search that shows people content related to their interests, based on their Web and App Activity.” Checked 11 December 2026.
+- Google Search Central, [Discussion forum (DiscussionForumPosting) structured data](https://developers.google.com/search/docs/appearance/structured-data/discussion-forum): “Discussion forum markup is designed for any forum-style site where people collectively share first-hand perspectives.” Checked 12 December 2026.

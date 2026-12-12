@@ -327,8 +327,8 @@
   }
 
   // A breadcrumb's selectors, in the order breadcrumbTrail tries them (X16, docs-schema review minor 14): a
-  // nav labelled as one, then the BreadcrumbList microdata, then a class or an id. detectSchemaSignals
-  // looks for any of them (BREADCRUMB_SEL).
+  // nav labelled as one, then the BreadcrumbList microdata, then a class or an id. isWrapper looks for any
+  // of them (BREADCRUMB_SEL); detectSchemaSignals' hasBreadcrumb is the trail itself (seam review 2, reading-3).
   const BREADCRUMB_TIERS = [
     'nav[aria-label*="breadcrumb" i], nav[aria-label*="brood" i], nav[aria-label*="kruimel" i], [role="navigation"][aria-label*="breadcrumb" i]',
     '[itemtype*="BreadcrumbList" i], [itemprop="breadcrumb"]',
@@ -1781,6 +1781,7 @@
     const wordCount = countWords(bodyText);
     const htmlLen = document.documentElement.outerHTML.length;
     const textRatio = htmlLen ? Math.round((bodyText.length / htmlLen) * 100) : 0;
+    const trail = breadcrumbTrail();
 
     return {
       url: location.href,
@@ -1849,7 +1850,7 @@
       authorByline: cleanText(bylineEl).slice(0, 100),
       // X16: a byline hidden with CSS still has text (cleanText removes [hidden] only); the starter skips it.
       bylineHidden: !!bylineEl && isHidden(bylineEl),
-      breadcrumbTrail: breadcrumbTrail(),
+      breadcrumbTrail: trail,
       // Where the byline may lead: rel=author links outside the comments, the byline itself when it
       // is a link (or sits in one that holds only its name, not a whole post card), then the links in
       // it. lib/trust-links.js picks the author page among them. At most 8.
@@ -1930,7 +1931,7 @@
       dataNosnippetCount: document.querySelectorAll("span[data-nosnippet], div[data-nosnippet], section[data-nosnippet]").length,
       dataNosnippetIgnored: document.querySelectorAll("[data-nosnippet]:not(span, div, section)").length,
       mixedContent: findMixedContent(),
-      schemaSignals: detectSchemaSignals()
+      schemaSignals: detectSchemaSignals(trail)
     };
   }
 
@@ -1949,10 +1950,14 @@
     return out;
   }
 
-  function detectSchemaSignals() {
+  /** @param {Array<Object>} trail - breadcrumbTrail(): the breadcrumb trail readers see, or [] */
+  function detectSchemaSignals(trail) {
     const bodyText = (document.body?.innerText || "").slice(0, 50000);
 
-    const hasBreadcrumb = [...document.querySelectorAll(BREADCRUMB_SEL)].some(el => el.querySelector("a[href]"));
+    // "Breadcrumb navigation visible on page" (suggestMissingSchemas) only when readers see a trail: the one
+    // the BreadcrumbList starter is filled from. Not a page wrapper named after it ("has-breadcrumbs"), a
+    // trail hidden at this width (Google: "Don't mark up content that is not visible") or one back link.
+    const hasBreadcrumb = trail.length >= 2;
 
     // A video someone can watch. A background video (autoplay and muted, or looping, without
     // controls; Vimeo's background mode) is decoration, not a watch page's video.

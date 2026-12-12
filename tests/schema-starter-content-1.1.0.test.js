@@ -116,12 +116,14 @@ describe("breadcrumbTrail takes the trail itself, not a hidden copy or a wrapper
       <ol itemscope itemtype="https://schema.org/BreadcrumbList"><li><a href="/">Home</a></li><li><a href="/fietsen/">Fietsen</a></li><li>Herstellen</li></ol>`)).toEqual([HOME, FIETSEN, HERE]);
   });
 
-  it("detectSchemaSignals keeps its breadcrumb rule: the same selector list, hasBreadcrumb true for each kind with a link", async () => {
+  it("detectSchemaSignals' hasBreadcrumb is this trail (seam review 2, reading-3): each kind of the one selector list with a trail, none with one link", async () => {
     const has = async (body) => (await analyze(html(body), { url: URL })).schemaSignals.hasBreadcrumb;
-    for (const body of ['<div id="breadcrumb"><a href="/">Home</a></div>', '<div class="kruimelpad"><a href="/">Home</a></div>', '<div class="brotkrumen"><a href="/">Home</a></div>',
-      '<nav aria-label="Broodkruimels"><a href="/">Home</a></nav>', '<div role="navigation" aria-label="Breadcrumb"><a href="/">Home</a></div>',
-      '<div itemscope itemtype="https://schema.org/BreadcrumbList"><a href="/">Home</a></div>', '<div itemprop="breadcrumb"><a href="/">Home</a></div>']) {
-      expect(await has(body), body).toBe(true);
+    const CRUMBS = '<a href="/">Home</a> › <a href="/fietsen/">Fietsen</a> › Herstellen';
+    for (const open of ['<div id="breadcrumb">', '<div class="kruimelpad">', '<div class="brotkrumen">', '<nav aria-label="Broodkruimels">', '<div role="navigation" aria-label="Breadcrumb">',
+      '<div itemscope itemtype="https://schema.org/BreadcrumbList">', '<div itemprop="breadcrumb">']) {
+      const close = open.startsWith("<nav") ? "</nav>" : "</div>";
+      expect(await has(`${open}${CRUMBS}${close}`), open).toBe(true);
+      expect(await has(`${open}<a href="/">Home</a>${close}`), `${open} one link`).toBe(false);
     }
     expect(await has('<div class="breadcrumb">No link</div><nav aria-label="Main"><a href="/">Home</a></nav>')).toBe(false);
   });
