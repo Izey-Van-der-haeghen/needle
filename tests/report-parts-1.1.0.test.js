@@ -28,10 +28,11 @@ describe("the report's 1.1.0 anchors (REPORT_PARTS)", () => {
     const i = input();
     // Built: X2's owner and size (step 18, tests/export-owner-1.1.0.test.js), X5's refresh rows and N4's
     // Platform section (step 8, tests/meta-refresh-1.1.0.test.js), N2's Accessibility basics section (step 20,
-    // tests/views-a11y-1.1.0.test.js), N1's This visit (step 19, tests/views-vitals-1.1.0.test.js). A part whose
-    // feature draws from the page alone has rows on every page; its own tests cover it (serpPreviewRows:
-    // tests/site-name-preview-1.1.0.test.js).
-    const BUILT = ["fixInfoLegend", "fixInfo", "a11y", "refreshRows", "platform", "serpPreviewRows", "thisVisit"];
+    // tests/views-a11y-1.1.0.test.js), N1's This visit (step 19, tests/views-vitals-1.1.0.test.js), X19's
+    // missing-page row (step 12, tests/views-missing-page-1.1.0.test.js), which stays empty until the check ran,
+    // as here. A part whose feature draws from the page alone has rows on every page; its own tests cover it
+    // (serpPreviewRows: tests/site-name-preview-1.1.0.test.js).
+    const BUILT = ["fixInfoLegend", "fixInfo", "a11y", "refreshRows", "platform", "serpPreviewRows", "thisVisit", "missingPageRows"];
     for (const k of ORDER.filter((p) => !BUILT.includes(p))) expect(REPORT_PARTS[k](i, {}, i.findings[0]), k).toEqual(/Rows$/.test(k) ? [] : "");
   });
 

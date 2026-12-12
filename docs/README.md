@@ -101,9 +101,12 @@ In Needle, severity orders the list, from critical to low. It is Needle's judgem
 | [Home page: the favicon doesn't follow Google's guidelines](findings/favicon.md) | `favicon` | Low |
 | [Much of the text needs JavaScript](findings/js-content.md) | `js-content` | Medium |
 | [The page reloads itself with a meta refresh or Refresh header](findings/meta-refresh-reload.md) | `meta-refresh-reload` | Low |
+| [Missing pages answer with a server error](findings/missing-page-error.md) | `missing-page-error` | Medium |
 | [Files loaded over http](findings/mixed-content.md) | `mixed-content` | High |
 | [The page isn't served over HTTPS](findings/no-https.md) | `no-https` | High |
 | [No valid sitemap found](findings/sitemap.md) | `sitemap` | Low |
+| [Missing pages answer as if they exist](findings/soft-404.md) | `soft-404` | Medium or Low |
+| [Missing pages redirect to another page](findings/soft-404-redirect.md) | `soft-404-redirect` | Medium |
 | [No viewport meta tag](findings/viewport.md) | `viewport` | High |
 
 ### AI search

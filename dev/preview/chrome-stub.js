@@ -33,7 +33,8 @@
     starters: "starters=1: the JSON-LD starters (step 24)",
     list: "list=1: many pages of one site, 50 rows (step 25)",
     serp: "serp=1: the SERP tab with a made-up Google result for the demo page, as with the reader's own DataForSEO login, and the top 3 other sites picked for Compare (step 15)",
-    skip: "skip=1: the Links card open, so the Tab walk reaches the skip button before its 13 links (step 3)"
+    skip: "skip=1: the Links card open, so the Tab walk reaches the skip button before its 13 links (step 3)",
+    missing: "missing=1: the Technical tab with \"Check how a missing page answers\" pressed; a made-up address redirects to the home page (step 12)"
   };
   const KNOWN = new Set(["theme", "access", "panel", "welcome", "whatsnew", "delay", "tab", ...Object.keys(STATES)]);
   for (const k of q.keys()) {
@@ -96,7 +97,9 @@
     "/workshops/", "/workshops/basic-maintenance/", "/gift-cards/", "/faq/", "/warranty/", "/careers/", "/privacy/", "/terms/",
     "/staff-only/", "/sale/", "/trade-in/", "/corporate/", "/discontinued/"];
   const listState = list ? { activeTab: "compare", compareMode: "list", urlList: { text: LIST_PATHS.map((p) => `${new URL(FX.url).origin}${p}`).join("\n") } } : {};
-  const local = area("local", { popupState: { onboardingDismissed: q.get("welcome") !== "1", ...releaseState, ...serpState, ...listState, ...(q.get("tab") ? { activeTab: q.get("tab") } : {}) },
+  // missing=1 opens the Technical tab, where the missing-page check is.
+  const missingState = q.has("missing") ? { activeTab: "technical" } : {};
+  const local = area("local", { popupState: { onboardingDismissed: q.get("welcome") !== "1", ...releaseState, ...serpState, ...listState, ...missingState, ...(q.get("tab") ? { activeTab: q.get("tab") } : {}) },
     ...(q.get("whatsnew") === "1" ? { whatsNew: { from: "1.0.0", at: Date.now() } } : {}),
     ...(serp ? { dfsLogin: "preview@example.com", dfsPassword: "preview" } : {}) });
   const sync = area("sync", { theme: q.get("theme") || "light" });
@@ -194,8 +197,13 @@
     };
   }
 
+  // missing=1: a made-up address (/needle-404-check-…) ends on the home page with 200, a soft 404.
+  const MADE_UP = new RegExp(`^${LIVE.origin.replace(/[.]/g, "\\.")}/needle-404-check-[0-9a-z]+$`);
+  const HOME_PAGE = "<!doctype html><html lang=\"en\"><head><title>Riverside Bikes Workshop</title></head><body><h1>Riverside Bikes Workshop</h1><p>Repairs, servicing and parts for every kind of bike.</p></body></html>";
+
   function pageFetchAll(requests) {
     return (requests || []).map((r) => {
+      if (q.has("missing") && MADE_UP.test(r.url)) return { ok: true, status: 200, url: `${LIVE.origin}/`, redirected: true, headers: { "content-type": "text/html; charset=utf-8" }, text: HOME_PAGE, truncated: false, ms: 30 };
       const p = PAGES[r.url] || HOME_PAGES[r.url];
       if (!p) return { ok: false, status: 404, url: r.url, redirected: false, headers: { "content-type": "text/html" }, text: "<!doctype html><title>Not found</title>", truncated: false, ms: 20 };
       const max = r.maxBytes || 3 * 1024 * 1024;
@@ -385,6 +393,18 @@
     const watch = new MutationObserver(() => {
       const btn = document.getElementById("run-list");
       if (!btn || !document.getElementById("verdict-slot")) return;
+      watch.disconnect();
+      btn.click();
+    });
+    watch.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  // missing=1: press "Check how a missing page answers" once, when the Technical tab first draws it, the way
+  // a reader would. The tab is drawn again by Refresh only, which the full check doesn't press.
+  if (q.has("missing")) {
+    const watch = new MutationObserver(() => {
+      const btn = document.getElementById("missing-page-check");
+      if (!btn) return;
       watch.disconnect();
       btn.click();
     });

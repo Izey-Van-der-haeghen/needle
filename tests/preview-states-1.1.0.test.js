@@ -31,7 +31,7 @@ afterEach(() => { document.body.innerHTML = ""; });
 
 describe("the preview stub's states for the 1.1.0 views", () => {
   // filter=quick is the last test's: its stub waits for the filter button, and a second stub waiting
-  // in the same document would press it too. release=1 has a test of its own for the same reason.
+  // in the same document would press it too. release=1 and missing=1 have a test of their own for the same reason.
   it("knows each of the seven states and the existing parameters", () => {
     for (const q of ["fx=1", "a11y=1", "vitals=1", "starters=1", "list=1",
       "theme=dark&access=1&panel=1&welcome=1&whatsnew=1&delay=0&tab=ai"]) {
@@ -118,6 +118,33 @@ describe("the preview stub's states for the 1.1.0 views", () => {
     } finally {
       window.fetch = before;
     }
+  });
+
+  it("missing=1 opens the Technical tab, redirects a made-up address to the home page, and presses the check once it is drawn (step 12)", async () => {
+    const chrome = runStub("missing=1&delay=0");
+    const FX = JSON.parse(readFileSync(path.join(ROOT, "dev/preview/fixtures/riverside.json"), "utf8"));
+    const origin = new URL(FX.url).origin;
+    expect((await chrome.storage.local.get("popupState")).popupState).toMatchObject({ activeTab: "technical" });
+    const fetchInTab = async (url) => (await chrome.scripting.executeScript({ func: function pageFetchAll() {}, args: [[{ url }]] }))[0].result[0];
+    // The made-up address ends on the home page with 200: the soft 404 the card warns about.
+    expect(await fetchInTab(`${origin}/needle-404-check-0123456789ab`)).toMatchObject({ ok: true, status: 200, url: `${origin}/`, redirected: true });
+    // Every other unknown address still answers 404, and the demo page is itself.
+    expect((await fetchInTab(`${origin}/other/`)).status).toBe(404);
+    expect(await fetchInTab(FX.url)).toMatchObject({ status: 200, url: FX.url, redirected: false });
+
+    // Pressed once, when the popup draws the button; not again when the Technical tab is drawn again.
+    const btn = document.createElement("button");
+    btn.id = "missing-page-check";
+    let pressed = 0;
+    btn.addEventListener("click", () => pressed++);
+    document.body.append(btn);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pressed).toBe(1);
+    const again = btn.cloneNode(true);
+    again.addEventListener("click", () => pressed++);
+    btn.replaceWith(again);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pressed).toBe(1);
   });
 
   it("filter=quick presses Fix this first's Quick wins filter once the popup draws it", async () => {

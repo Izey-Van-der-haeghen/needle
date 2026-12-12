@@ -69,6 +69,8 @@ import { siteModel, isHomePage, homeFromPage, readHomePage, faviconFacts, homeHe
 import { serpPreviewHtml, serpSiteHtml, siteBlockHtml } from './lib/views/serp-preview.js';
 import { summariseVitals, vitalsAnnouncement } from './lib/vitals.js';
 import { vitalsHtml } from './lib/views/vitals.js';
+import { checkMissingPage } from './lib/missing-page.js';
+import { missingPageHtml } from './lib/views/missing-page.js';
 
 const DFS_LOOKUP_COST = DFS_COST.rankedKeywords + DFS_COST.domainOverview;
 /** Dollar amount with at most 3 decimals and no trailing zeros, e.g. $0.025. */
@@ -979,7 +981,7 @@ function setIssuesButton() {
 function findingInputs(now = new Date()) {
   // Today's date: Bing's Copilot rules change on set days.
   return { onpage: onpageData, tech: technicalData, geo: geoData, rendered: renderedData, imageRules, hreflangCluster, ...snippetPx(), now,
-    release: releaseCheck, titleLink: titleLinkModel(), homeSignals: homeSignalsNow() };
+    release: releaseCheck, titleLink: titleLinkModel(), homeSignals: homeSignalsNow(), missingPage };
 }
 
 /** "Fix this first": every problem from every check, most important first. */
@@ -3393,6 +3395,8 @@ function renderTechnical(d, age) {
       ${row('HSTS', d.headers['strict-transport-security'] ? tag('on', 'good') : '<span class="muted">not set</span>')}
       <div class="actions"><button type="button" class="secondary-btn" id="variants-check">Check http, https and www versions</button></div>
       <div id="variants-result"></div>
+      <div class="actions"><button type="button" class="secondary-btn" id="missing-page-check">Check how a missing page answers</button></div>
+      <div id="missing-page-result"></div>
       ${onpageData ? row('Mixed content', onpageData.mixedContent?.length
         ? `${tag(plural(onpageData.mixedContent.length, 'http: file'), 'bad')}<ul class="plain-list mono">${onpageData.mixedContent.slice(0, 5).map((m) => `<li>${escapeHtml(m.url)}</li>`).join('')}</ul>`
         : /^https:/.test(d.finalUrl) ? tag('none', 'good') : '<span class="muted">not an https page</span>') : ''}
@@ -3597,6 +3601,38 @@ async function variantsCheck(box) {
 
 onAction('sitemap-check', () => runSitemapCheck());
 onAction('variants-check', () => runVariantsCheck());
+
+// How a missing page answers (X19). The last result, for Fix this first and the report: null until the
+// check ran in this audit. Nothing is requested before the click.
+let missingPage = null;
+onAuditStart.add(() => { missingPage = null; });
+
+/**
+ * Ask this site for a made-up address, once per click (a new address each time): through the tab (same
+ * origin, no cookies), and through the extension page only when the tab got no answer and access to websites
+ * was granted (lib/missing-page.js).
+ */
+async function runMissingPageCheck() {
+  const box = $('missing-page-result');
+  const btn = $('missing-page-check');
+  if (!box || btn?.getAttribute('aria-disabled') === 'true') return;
+  setBusy(btn, true);
+  const ticket = auditTicket();
+  try {
+    rerender(box, loading('Requesting a made-up address on this site…'));
+    const extension = await crossSiteFetcher();
+    if (ticket.stale) return;
+    const result = await checkMissingPage(pageUrl, { inPage: pageFetcher(currentTab.id), extension, pageRaw: technicalData?.raw || null });
+    if (ticket.stale) return;
+    missingPage = result;
+    rerender(box, missingPageHtml(result));
+    announce(result.headline);
+    renderFindings();
+  } finally {
+    setBusy(btn, false);
+  }
+}
+onAction('missing-page-check', () => runMissingPageCheck());
 
 // ---------------------------------------------------------------------------
 // History
@@ -3805,6 +3841,7 @@ $('export-audit-header').addEventListener('click', async () => {
     titleLink: titleLinkModel(),
     homeSignals: homeSignalsNow(),
     vitals: vitalsData && { ...vitalsData, maxKB: imageRules.maxKB },
+    missingPage,
     ...snippetPx(),
     storeLink: await storeUrl(),
     fontCss: await reportFontCss()

@@ -9,6 +9,7 @@
 import { normaliseImageRules } from "../../lib/image-rules.js";
 import { analyzeEEAT } from "../../lib/geo.js";
 import { titleRewriteRisk } from "../../lib/title-link.js";
+import { classifyMissingPage } from "../../lib/missing-page.js";
 
 /** The moment every trigger is for, unless it names another: noon local time, 7 December 2026. */
 export const TRIGGER_NOW = new Date(2026, 11, 7, 12);
@@ -31,6 +32,18 @@ const page = (over = {}) => ({
 const robotsFile = (over = {}) => ({ ok: true, status: 200, text: "User-agent: *\nDisallow: /checkout/\n", sitemaps: [], pathAllowed: ALLOWED, bingAllowed: ALLOWED, ...over });
 /** The server check of that page: 200, HTTPS, a valid sitemap. */
 const tech = (over = {}) => ({ status: 200, finalUrl: URL_, headers: {}, robotsTxt: robotsFile(), sitemap: { ok: true }, ...over });
+
+/** The address "Check how a missing page answers" made up (its random part fixed here). */
+const MADE_UP = "https://www.example.com/needle-404-check-k3x9q2m7a1bz";
+/**
+ * That check's result for an answer to the made-up address, as lib/missing-page.js reads it.
+ * @param {{status: number, url?: string, text?: string}} answer - url: where a redirect ended
+ * @param {{wordCount: number}} [pageRaw] - this page's server HTML (few words: a page JavaScript builds)
+ */
+const missing = ({ status, url = MADE_UP, text = "<h1>Page not found</h1>" }, pageRaw = { wordCount: 600 }) => ({
+  ...classifyMissingPage({ ok: status < 300, status, url, redirected: url !== MADE_UP, headers: {}, text }, { probeUrl: MADE_UP, pageRaw, now: TRIGGER_NOW.getTime() }),
+  probeUrl: MADE_UP, at: TRIGGER_NOW.getTime()
+});
 
 /**
  * A collectFindings input: the clean page and server check with some fields changed.
@@ -266,6 +279,19 @@ export const TRIGGERS = {
     { note: "Smaller than 8×8 px", input: home({ measured: { href: FAVICON, w: 4, h: 4 } }) }
   ],
   "site-name": [{ note: "", input: home({ names: { websiteName: "Example Guides", alternateNames: [], ogSiteName: "Example Media" } }) }],
+  // "Check how a missing page answers" (step 12): the answer to a made-up address on the site.
+  "soft-404": [
+    { note: "A 200 without noindex", input: input({ missingPage: missing({ status: 200 }) }) },
+    { note: "On a site JavaScript builds", input: input({ missingPage: missing({ status: 200, text: '<div id="app"></div><script src="/app.js"></script>' }, { wordCount: 2 }) }) }
+  ],
+  "soft-404-redirect": [
+    { note: "To the home page", input: input({ missingPage: missing({ status: 200, url: "https://www.example.com/" }) }) },
+    { note: "To another page that answers 200", input: input({ missingPage: missing({ status: 200, url: "https://www.example.com/search/" }) }) }
+  ],
+  "missing-page-error": [
+    { note: "A server error", input: input({ missingPage: missing({ status: 500 }) }) },
+    { note: "A server error after a redirect", input: input({ missingPage: missing({ status: 502, url: "https://www.example.com/error/" }) }) }
+  ],
 
   // ----- AI search -----
   "nosnippet": [{ note: "", input: input({ onpage: { robots: "nosnippet" } }) }],
