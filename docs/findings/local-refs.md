@@ -31,7 +31,7 @@ The refresh is the one [The page redirects with a meta refresh or Refresh header
 
 These addresses only work on the developer's own computer or network, so no visitor, search engine or social network can follow them. They are usually left over from development: a site built on `localhost:3000` or on a server in the office, with the site address in the CMS or the build settings never changed for live.
 
-Needle shows nothing on a page that is itself on a local address. Links and images to a local address don't count here: developer documentation often links to `http://localhost:3000` on purpose. The release check in Compare lists them. When the canonical is the local address, this finding takes the place of "The canonical points to another URL": one cause, one finding.
+Needle shows nothing on a page that is itself on a local address. Links and images to a local address don't count here: developer documentation often links to `http://localhost:3000` on purpose. The release check in Compare lists them. When the canonical is the local address, this finding takes the place of "The canonical points to another URL": one cause, one finding. In the same way, when the local address is a `Sitemap:` line in robots.txt and no sitemap on the web failed, this finding takes the place of [No valid sitemap found](sitemap.md).
 
 ## How to fix it
 

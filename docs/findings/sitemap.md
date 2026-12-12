@@ -21,11 +21,29 @@ As Needle shows it, case by case:
 >
 > **Fix:** Make the sitemap address serve the sitemap itself (XML, RSS, Atom or a text list of URLs), not a web page.
 
+*The sitemap robots.txt lists is on a local network, and no other finding names that line*
+
+> **No valid sitemap found**
+>
+> A sitemap helps search engines find every page.
+>
+> **Fix:** Replace the local Sitemap address in robots.txt with the live sitemap's address.
+
+*The sitemap address redirects to a local network*
+
+> **No valid sitemap found**
+>
+> A sitemap helps search engines find every page.
+>
+> **Fix:** Make the sitemap address serve the sitemap on the live site, not redirect to a local address.
+
 <!-- /generated -->
 
 ## When Needle shows it
 
-Needle looks for the site's sitemap: first the `Sitemap:` lines in robots.txt, otherwise `/sitemap.xml`. It accepts an XML sitemap or sitemap index, RSS, Atom or a text list of URLs. It shows this finding when none works: the sitemap answers with an HTTP error or isn't found, the address serves a web page or nothing, the request fails on the site's own domain, or the sitemap is on a local network address that search engines can't reach.
+Needle looks for the site's sitemap: first the `Sitemap:` lines in robots.txt, otherwise `/sitemap.xml`. It accepts an XML sitemap or sitemap index, RSS, Atom or a text list of URLs. It shows this finding when none works: the sitemap answers with an HTTP error or isn't found, the address serves a web page or nothing, the request fails on the site's own domain, or the sitemap is on a local network address that search engines can't reach, or redirects to one. A sitemap on the web that fails is named before one on a local network address.
+
+When the only problem is a `Sitemap:` line in robots.txt with a local address, such as `localhost` or `192.168.1.20`, the finding [The page points at a local address](local-refs.md) names that line instead: one cause, one finding. When robots.txt also lists a sitemap on the web that fails, Needle shows both findings, each with its own address.
 
 When Needle can't check a sitemap from the browser, it shows nothing rather than guess: for example a sitemap on another site it has no access to, or one listed in robots.txt that refuses the check (401, 403 or 429).
 
@@ -38,6 +56,8 @@ Sitemap: https://www.example.com/sitemap.xml
 ```
 
 - If the sitemap address shows a web page, make it serve the sitemap itself, not an HTML page or a redirect to the home page.
+- If the `Sitemap:` line names a local address, list the live sitemap's address instead.
+- If the sitemap's address redirects to a local address, remove that redirect, so the address serves the sitemap on the live site.
 - Submit it in Google Search Console and Bing Webmaster Tools too.
 
 ## Sources

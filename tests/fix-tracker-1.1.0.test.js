@@ -226,7 +226,9 @@ describe("robots.txt and the sitemap: compared only when both audits read them",
 
   it("every finding that comes and goes with robots.txt is one FX_NEEDS names, so no other can read as fixed", async () => {
     // The demo page with every robots.txt rule Needle reads a finding from, then with robots.txt unreadable.
-    const rules = [BLOCK_ALL, "User-agent: Bingbot\nDisallow: /\n", "User-agent: Google-Extended\nDisallow: /\nUser-agent: OAI-SearchBot\nDisallow: /\n# BEGIN Cloudflare Managed content\n"];
+    // The last: a Sitemap line on a local address, which only "The page points at a local address" names (step 26c).
+    const rules = [BLOCK_ALL, "User-agent: Bingbot\nDisallow: /\n", "User-agent: Google-Extended\nDisallow: /\nUser-agent: OAI-SearchBot\nDisallow: /\n# BEGIN Cloudflare Managed content\n",
+      "User-agent: *\nDisallow:\nSitemap: http://192.168.1.20/sitemap.xml\n"];
     const down = await demoAudit(DOWN, T0);
     for (const robots of rules) {
       const read = await demoAudit(robots, T0);

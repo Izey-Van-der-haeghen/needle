@@ -518,9 +518,10 @@ describe("11. Sitemap guard: no request to a local-network address from a public
     expect(asked).not.toContain(LOCAL);
     // Search engines can't reach it either: no valid sitemap, not a neutral "not checked".
     expect(t.sitemap).toEqual({ ok: false, status: 0, url: LOCAL, reason: "on a local network, which search engines can't reach" });
-    expect(byId(collect({ onpage: page({ url: PAGE, canonical: PAGE }), tech: t }), "sitemap")).toMatchObject({
-      severity: "low", title: "No valid sitemap found", examples: [`${LOCAL}: on a local network, which search engines can't reach`]
-    });
+    // Fix this first names it once: local-refs names the robots.txt Sitemap line (step 26c, seam review 1's F6).
+    const list = collect({ onpage: page({ url: PAGE, canonical: PAGE }), tech: t });
+    expect(byId(list, "sitemap")).toBeUndefined();
+    expect(byId(list, "local-refs")).toMatchObject({ severity: "high", examples: [`robots.txt Sitemap line: ${LOCAL}`] });
   });
 
   it("analyzeTechnical: a local page may read a local sitemap; public sitemaps are still read", async () => {

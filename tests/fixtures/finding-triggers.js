@@ -273,7 +273,10 @@ export const TRIGGERS = {
   "mixed-content": [{ note: "", input: input({ onpage: { mixedContent: [{ url: "http://www.example.com/script.js" }] } }) }],
   "sitemap": [
     { note: "No sitemap found", input: input({ tech: { sitemap: { ok: false, reason: "No sitemap found" } } }) },
-    { note: "The sitemap address serves a web page", input: input({ tech: { sitemap: { ok: false, url: "https://www.example.com/sitemap.xml", reason: "Not a sitemap: the address serves a web page" } } }) }
+    { note: "The sitemap address serves a web page", input: input({ tech: { sitemap: { ok: false, url: "https://www.example.com/sitemap.xml", reason: "Not a sitemap: the address serves a web page" } } }) },
+    // Usually "The page points at a local address" names such a line and takes this one's place (step 26c).
+    { note: "The sitemap robots.txt lists is on a local network, and no other finding names that line", input: input({ tech: { sitemap: { ok: false, status: 0, url: "http://192.168.1.20/sitemap.xml", reason: "on a local network, which search engines can't reach" } } }) },
+    { note: "The sitemap address redirects to a local network", input: input({ tech: { sitemap: { ok: false, status: 0, url: "https://www.example.com/sitemap.xml", reason: "redirects to a local network, which search engines can't reach" } } }) }
   ],
   "js-content": [
     { note: "When no heading, link or JSON-LD type appears only after JavaScript, or Needle couldn't compare them", input: input({ tech: { raw: { robots: "", wordCount: 100 } }, rendered: { wordCount: 600 } }) },
