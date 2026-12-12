@@ -1962,7 +1962,9 @@ async function loadVitals(ticket, { say = false } = {}) {
   const btn = $('vitals-measure');
   const box = $('vitals-result');
   setBusy(btn, true);
-  // The page answers at once: the automatic read draws nothing until then, so no status line comes and goes.
+  // The page answers at once, or within a second of its load (content.js VITALS_SETTLE_MS: Chrome reports the largest
+  // element only after the frame that painted it): the automatic read draws nothing until then, so no status line comes
+  // and goes.
   rerender(box, say ? loading('Reading the speed measurements…') : '');
   try {
     const reply = await safeSendTabMessage(currentTab.id, { type: 'GET_VITALS' });

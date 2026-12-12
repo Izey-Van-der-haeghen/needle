@@ -140,7 +140,7 @@ describe("one read, as Chrome was measured to answer it", () => {
   it("a text's words leave out what is inside <script> and <style>", async () => {
     const m = measured("n1-lcp-text");
     const recorded = perfOf(m);
-    const page = await loadContentScript(m.html, { url: m.url, perf: { supported: recorded.supported, entries: (doc) => {
+    const page = await loadContentScript(m.html, { url: m.url, perf: { supported: recorded.supported, now: recorded.now, entries: (doc) => {
       const e = recorded.entries(doc);
       // The recorded node is found first, by what the page held when Chrome measured it; then the page changes it.
       const p = e["largest-contentful-paint"][0].element;
@@ -164,7 +164,7 @@ describe("one read, as Chrome was measured to answer it", () => {
 
   it("the first page's path is cut at 300 code points too", async () => {
     const m = measured("n1-lcp-image");
-    const page = await loadContentScript(m.html, { url: m.url, perf: { supported: perfOf(m).supported, entries: (doc) => {
+    const page = await loadContentScript(m.html, { url: m.url, perf: { supported: perfOf(m).supported, now: perfOf(m).now, entries: (doc) => {
       const e = perfOf(m).entries(doc);
       return { ...e, navigation: [{ ...e.navigation[0], name: `${ORIGIN}/${"b".repeat(2000)}` }] };
     } } });
@@ -231,7 +231,7 @@ describe("HIGHLIGHT kind vital points at the elements of the last reading", () =
 function crowded(n) {
   const m = measured("n1-prerender");
   const p = perfOf(m);
-  return { m, perf: { supported: p.supported, entries: (doc) => {
+  return { m, perf: { supported: p.supported, now: p.now, entries: (doc) => {
     const e = p.entries(doc);
     const shift = e["layout-shift"][0];
     const lcp = e["largest-contentful-paint"][0];
@@ -249,7 +249,7 @@ async function manyElements(n, make) {
   const m = measured("n1-prerender");
   const p = perfOf(m);
   const html = m.html.replace("</body>", `${Array.from({ length: n }, (_, i) => `<p id="m${i}">Paragraph ${i}</p>`).join("")}</body>`);
-  const page = await loadContentScript(html, { url: m.url, perf: { supported: p.supported, entries: (doc) => {
+  const page = await loadContentScript(html, { url: m.url, perf: { supported: p.supported, now: p.now, entries: (doc) => {
     const e = p.entries(doc);
     return { ...e, ...make(e, (i) => doc.getElementById(`m${i}`)) };
   } } });
@@ -374,7 +374,7 @@ describe("every list and every page text is capped", () => {
   it("an element's tag name is cut at 40 code points (a custom element's name has no limit)", async () => {
     const name = `x-${"a".repeat(5000)}`;
     const m = measured("n1-shift-text-body");
-    const page = await loadContentScript(m.html.replace("</body>", `<${name} id="long">Moved</${name}></body>`), { url: m.url, perf: { supported: perfOf(m).supported, entries: (doc) => {
+    const page = await loadContentScript(m.html.replace("</body>", `<${name} id="long">Moved</${name}></body>`), { url: m.url, perf: { supported: perfOf(m).supported, now: perfOf(m).now, entries: (doc) => {
       const e = perfOf(m).entries(doc);
       return { ...e, "layout-shift": [{ ...e["layout-shift"][0], sources: [{ node: doc.getElementById("long") }] }] };
     } } });
@@ -388,7 +388,7 @@ describe("every list and every page text is capped", () => {
 
   it("visibility changes come back as at most 50", async () => {
     const m = measured("n1-lcp-image");
-    const page = await loadContentScript(m.html, { url: m.url, perf: { supported: perfOf(m).supported, entries: (doc) => {
+    const page = await loadContentScript(m.html, { url: m.url, perf: { supported: perfOf(m).supported, now: perfOf(m).now, entries: (doc) => {
       const e = perfOf(m).entries(doc);
       const one = e["visibility-state"][0];
       return { ...e, "visibility-state": Array.from({ length: 80 }, (_, k) => ({ ...one, name: k % 2 ? "hidden" : "visible", startTime: k * 10 })) };
@@ -401,7 +401,7 @@ describe("every list and every page text is capped", () => {
     const m = measured("n1-lcp-text");
     const long = `${PAYLOAD}${"x".repeat(10_000)}`;
     const recorded = perfOf(m);
-    const page = await loadContentScript(m.html, { url: m.url, perf: { supported: recorded.supported, entries: (doc) => {
+    const page = await loadContentScript(m.html, { url: m.url, perf: { supported: recorded.supported, now: recorded.now, entries: (doc) => {
       // The recorded nodes are found first, by what the page held when Chrome measured it; then the page changes them.
       const e = recorded.entries(doc);
       const p = e["largest-contentful-paint"][0].element;
@@ -424,7 +424,7 @@ describe("every list and every page text is capped", () => {
 
   it("a moved form field is described by tag, id, type and name; what was typed in it is never in the answer", async () => {
     const m = measured("n1-shift-text-body");
-    const page = await loadContentScript(m.html.replace('<p id="para"', '<input id="email" type="email" name="email"><p id="para"'), { url: m.url, perf: { supported: perfOf(m).supported, entries: (doc) => {
+    const page = await loadContentScript(m.html.replace('<p id="para"', '<input id="email" type="email" name="email"><p id="para"'), { url: m.url, perf: { supported: perfOf(m).supported, now: perfOf(m).now, entries: (doc) => {
       const e = perfOf(m).entries(doc);
       const field = doc.getElementById("email");
       return { ...e, "layout-shift": [{ ...e["layout-shift"][0], sources: [{ node: field }] }] };

@@ -2,6 +2,7 @@
 // so tests can talk to it with the same messages the popup sends.
 // Usage, polyfills and their limits: tests/helpers/README.md.
 import vm from "node:vm";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 // ?raw keeps content.js in Vitest's module graph, so watch mode re-runs on edits.
@@ -11,7 +12,8 @@ import source from "../../content.js?raw";
 // const/let land in the window's global scope, so a second run throws like a
 // second injection into the same world in Chrome. Stack traces name content.js.
 const contentScript = new vm.Script(source, {
-  filename: fileURLToPath(new URL("../../content.js", import.meta.url))
+  // A path, not a URL object: in a jsdom test (a view that talks to this page) the global URL is jsdom's.
+  filename: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../content.js")
 });
 
 const EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop"; // 32 letters a-p, like a real id
@@ -32,9 +34,10 @@ const NO_RESPONSE_MS = 2000;
  * @param {object[]} [options.resourceEntries] PerformanceResourceTiming-like objects for performance.getEntriesByType("resource")
  * @param {Record<string, boolean>} [options.media] media queries that match, e.g. { "(prefers-reduced-motion: reduce)": true }
  * @param {(window: Window) => void} [options.setup] runs before the page parses, e.g. to stub image properties
- * @param {{supported: string[], entries: (document: Document) => Record<string, object[]>}} [options.perf] a PerformanceObserver
- *   that behaves as Chrome 158 was measured to (tests/fixtures/vitals/): `supported` is its supportedEntryTypes, `entries`
- *   gives the buffered entries by type, with their nodes taken from the page
+ * @param {{supported: string[], entries: (document: Document) => Record<string, object[]>, now?: number}} [options.perf] a
+ *   PerformanceObserver that behaves as Chrome 158 was measured to (tests/fixtures/vitals/): `supported` is its
+ *   supportedEntryTypes, `entries` gives the buffered entries by type, with their nodes taken from the page; `now`, the
+ *   page's clock (performance.now()) when the window is made, which then runs on
  * @returns {Promise<{window: Window, document: Document, send: (msg: object) => Promise<any>, reinject: () => void}>}
  */
 export async function loadContentScript(html, options = {}) {
@@ -350,6 +353,12 @@ function installPolyfills(window, { width, height, resourceEntries, media, perf 
   const BY_TYPE = new Set(["navigation", "visibility-state"]);
   window.performance.getEntriesByType = (type) => (type === "resource" ? [...resourceEntries]
     : perf && BY_TYPE.has(type) ? [...(perf.entries(window.document)[type] || [])] : []);
+  // The page's clock, as the entries count it: with perf.now it reads that time when the window is made, and runs on.
+  if (typeof perf?.now === "number") {
+    const native = window.performance.now.bind(window.performance);
+    const at = native();
+    window.performance.now = () => perf.now + (native() - at);
+  }
   // jsdom lacks PerformanceObserver; with options.perf it gets one that behaves as Chrome 158 was measured
   // to (tests/fixtures/vitals/, bufferedReadCounts): observe({type, buffered: true}) puts every buffered
   // entry of that type in the observer's buffer at once, takeRecords() returns and empties it, and the

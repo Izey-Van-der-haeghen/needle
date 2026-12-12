@@ -27,7 +27,7 @@ page.window.close(); // in afterEach, so jsdom timers stop
 | `resourceEntries` | `[]` | what `performance.getEntriesByType("resource")` returns (image bytes) |
 | `media` | `{}` | media queries that match, e.g. `{ "(prefers-reduced-motion: reduce)": true }` |
 | `setup` | `null` | `(window) => …`, runs before the page parses: set what jsdom can't, such as `devicePixelRatio` or a loaded image's `naturalWidth`, `width` and `currentSrc` on `HTMLImageElement.prototype` |
-| `perf` | `null` | `{ supported, entries(document) }`: a `PerformanceObserver` with `supported` as its `supportedEntryTypes`, serving `entries(document)[type]` as the buffered entries, with their nodes taken from the page. `tests/helpers/vitals-fixtures.js` builds it from a page measured in Chrome (`tests/fixtures/vitals/`) |
+| `perf` | `null` | `{ supported, entries(document), now }`: a `PerformanceObserver` with `supported` as its `supportedEntryTypes`, serving `entries(document)[type]` as the buffered entries, with their nodes taken from the page; `now` (optional) is the page's clock, `performance.now()`, when the window is made, which then runs on. `tests/helpers/vitals-fixtures.js` builds it from a page measured in Chrome (`tests/fixtures/vitals/`), with the time Chrome was read |
 
 `send(msg)` behaves like the popup's `await chrome.tabs.sendMessage(tabId, msg)`:
 

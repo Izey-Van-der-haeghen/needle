@@ -61,8 +61,9 @@ function nodeFor(d, document) {
 const held = (node) => () => (node?.isConnected ? node : null);
 
 /**
- * The content harness's perf option for a measured case: Chrome's supported entry types, and the entries
- * it recorded by type, each node found in the page loaded in the harness (once per page).
+ * The content harness's perf option for a measured case: Chrome's supported entry types, the entries it
+ * recorded by type, each node found in the page loaded in the harness (once per page), and the page's clock
+ * when it was read (2.5 s or more after its load, as each case's steps say).
  * @param {ReturnType<typeof measured>} m
  */
 export function perfOf(m) {
@@ -76,6 +77,7 @@ export function perfOf(m) {
   });
   return {
     supported: r.supportedEntryTypes,
+    now: r.now,
     entries: (document) => {
       if (!built.has(document)) built.set(document, build(document));
       return built.get(document);

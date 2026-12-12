@@ -21,7 +21,15 @@
         case "GET_MAIN_TEXT": sendResponse(getMainText()); break;
         case "HIGHLIGHT_ISSUES": sendResponse(highlightIssues(msg.items || [])); break;
         case "UNHIGHLIGHT_ISSUES": sendResponse(unhighlightIssues()); break;
-        case "GET_VITALS": sendResponse(readVitals()); break;
+        case "GET_VITALS": {
+          // Right after the load, the read waits until the frames after it are in (vitalsSettleMs).
+          const wait = vitalsSettleMs();
+          if (!wait) { sendResponse(readVitals()); break; }
+          setTimeout(() => {
+            try { sendResponse(readVitals()); } catch (e) { sendResponse({ __error: String(e?.message || e) }); }
+          }, wait);
+          return true;
+        }
         // Whether the page itself has loaded, for a view that waits for it (frames don't count).
         case "READY_STATE": sendResponse({ readyState: document.readyState, doc: DOC }); break;
         default: return false;
@@ -1290,6 +1298,25 @@
   // Every list and every text is capped; elements are described by tag, id, classes and, for a form
   // field, its type and name: never its value or its HTML.
   const VITALS_MAX = { lcps: 150, shifts: 150, src: 5, els: 60, vis: 50, desc: 80, text: 80, url: 500, path: 300, tag: 40 };
+  // Chrome records a largest-contentful-paint entry only once the frame that painted the element is on screen. An
+  // image that ends the load is painted in a frame after the load event: in the 1.1.0 browser round (part 3, F1) its
+  // entry came 8–12 ms after the load, and a read at the load event had only the text before it. A read asked for
+  // within this long after the load waits until then; a page that loaded earlier is read at once. A prerendered page
+  // paints for its visitor only once it is shown (activationStart), so that counts as its load here.
+  const VITALS_SETTLE_MS = 1000;
+
+  /** How long GET_VITALS waits before it reads: 0, unless the page's load event ended (or a prerendered page was
+   *  shown) less than VITALS_SETTLE_MS ago. A page still loading is read at once: the card says it was loading. */
+  function vitalsSettleMs() {
+    if (document.readyState !== "complete") return 0;
+    let nav;
+    try { nav = performance.getEntriesByType("navigation")[0]; } catch { nav = null; }
+    const at = (n) => (typeof n === "number" && Number.isFinite(n) && n > 0 ? n : 0);
+    const end = at(nav?.loadEventEnd);
+    if (!end) return 0;
+    const left = Math.max(end, at(nav?.activationStart)) + VITALS_SETTLE_MS - performance.now();
+    return left > 0 ? Math.ceil(Math.min(left, VITALS_SETTLE_MS)) : 0;
+  }
 
   /** At most n code points; text cuts end in "…". */
   function capText(s, n, more = "") {
