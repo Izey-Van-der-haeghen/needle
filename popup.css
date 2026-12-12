@@ -96,7 +96,7 @@ details.sub > summary { color: var(--ink-2); font-size: 13px; overflow-wrap: any
 .verdict-title, .verdict-head > h2 { font-size: 17px; font-weight: 700; line-height: inherit; margin: 0; flex: 1; }
 .health { font-weight: 700; font-size: 13px; }
 .verdict-reasons { margin: 6px 0 0; padding-left: 18px; }
-.verdict-reasons li { margin: 4px 0; }
+.verdict-reasons li { margin: 4px 0; overflow-wrap: anywhere; }
 .score-details { margin-top: 6px; font-size: 13px; }
 .score-details summary { color: var(--ink-2); }
 

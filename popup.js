@@ -32,6 +32,8 @@ import { collectFindings } from './lib/findings.js';
 import { buildAiPrompt } from './lib/ai-prompt.js';
 import { aiProductVerdicts } from './lib/ai-verdict.js';
 import { aiProductsHtml, aiProductsSummary, AI_PRODUCTS_ANNOUNCE_MS, usagePrefsHtml } from './lib/views/ai-products.js';
+import { refreshRowsHtml } from './lib/views/refresh.js';
+import { platformCardHtml } from './lib/views/platform.js';
 import { readUsagePrefs } from './lib/ai-prefs.js';
 import { snapshotOf, recordSnapshot } from './lib/changes.js';
 import { termFrequency, keywordPlacement } from './lib/terms.js';
@@ -2923,6 +2925,7 @@ function renderTechnical(d, age) {
       ${row('HTTP status', statusTag)}
       ${row('Final URL', `<span class="mono">${escapeHtml(displayUrl(d.finalUrl))}</span>`)}
       ${row('Redirects', d.redirected ? tag('this URL redirects', 'warn') : 'none')}
+      ${refreshRowsHtml(d)}
       ${row('X-Robots-Tag', xrt ? tag(xrt, robotsBlocksIndexing(xrt) ? 'bad' : 'info') : '<span class="muted">not set</span>')}
       ${row('HTTPS', /^https:/.test(d.finalUrl) ? tag('yes', 'good') : tag('no', 'bad'))}
       ${row('HSTS', d.headers['strict-transport-security'] ? tag('on', 'good') : '<span class="muted">not set</span>')}
@@ -2966,6 +2969,7 @@ function renderTechnical(d, age) {
     </div>
 
     <div id="rendering-slot"></div>
+    ${onpageData ? platformCardHtml(onpageData) : ''}
   `;
 }
 

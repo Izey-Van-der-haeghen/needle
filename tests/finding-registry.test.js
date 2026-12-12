@@ -64,7 +64,8 @@ const PINNED = [
   "nosnippet", "copilot-grounding", "copilot-legacy", "copilot-noarchive", "copilot-nocache",
   "ai-blocked", "ai-google-extended", "ai-cloudflare", "eeat",
   "og-image",
-  "local-refs", "staging-refs"
+  "local-refs", "staging-refs",
+  "meta-refresh", "meta-refresh-reload"
 ];
 
 /** The findings a noindex page left out before they became a flag on each entry (lib/findings.js at 32a9914). */
@@ -385,7 +386,8 @@ describe("SEARCH_ONLY is a flag on each entry", () => {
     expect(cases.length).toBeGreaterThan(60);
     const wrong = [];
     for (const [id, note, input] of cases) {
-      const list = findings.collectFindings({ ...input, tech: { ...input.tech, headers: { "x-robots-tag": "noindex" } } });
+      // The case's own headers stay (a Refresh header is the case): noindex is added to them.
+      const list = findings.collectFindings({ ...input, tech: { ...input.tech, headers: { ...input.tech.headers, "x-robots-tag": "noindex" } } });
       const shown = list.some((f) => f.id === id);
       const leftOut = (list.leftOut || []).some((f) => f.id === id);
       if (findings.SEARCH_ONLY.has(id) ? shown || !leftOut : !shown || leftOut) wrong.push(`${id} (${note})`);

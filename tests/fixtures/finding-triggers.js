@@ -55,8 +55,12 @@ const article = (width, robots = "") => ({ og: { type: "article", image: "https:
 const link = (n, over = {}) => ({ index: n, href: `https://www.example.com/page-${n}/`, text: `Page ${n}`, ...over });
 const ld = (raw) => ({ type: [].concat(raw["@type"]).join(", "), raw });
 /** The server HTML as the popup reads it (lib/crawler-view.js serverView): no links, no JSON-LD. */
-const serverHtmlView = ({ headings = [] } = {}) => ({ text: "", textCut: false, headings, headingCount: headings.length,
-  linkKeys: [], linkCount: 0, linksCut: false, types: [], invalidJsonLd: 0, refresh: null, truncated: false, garbled: false });
+const serverHtmlView = ({ headings = [], refresh = null } = {}) => ({ text: "", textCut: false, headings, headingCount: headings.length,
+  linkKeys: [], linkCount: 0, linksCut: false, types: [], invalidJsonLd: 0, refresh, refreshNoscript: null, truncated: false, garbled: false });
+const MOVED = "https://www.example.com/new-guide/";
+/** The server check of a page whose server HTML refreshes (a meta refresh read into its view), or whose answer has a Refresh header. */
+const refreshed = (delay, url = MOVED) => ({ raw: { robots: "", wordCount: 600, view: serverHtmlView({ refresh: { delay, url, self: url === URL_ } }) } });
+const refreshHeader = (value) => ({ headers: { refresh: value }, raw: { robots: "", wordCount: 600, view: serverHtmlView() } });
 const bot = (ua, over = {}) => ({ ua, kind: "search", allowed: true, ...over });
 /** An article with no byline, no dates, no sources and no About, contact or privacy links. */
 const bareArticle = page({ og: { type: "article", title: "A clear title", image: "https://www.example.com/share.jpg" } });
@@ -95,6 +99,19 @@ export const TRIGGERS = {
   ],
   "not-verified": [{ note: "", input: input({ tech: { status: 0 } }) }],
   "redirect": [{ note: "", input: input({ tech: { redirected: true, finalUrl: "https://www.example.com/new-guide/" } }) }],
+  "meta-refresh": [
+    { note: "At once, in the server HTML", input: input({ tech: refreshed(0) }) },
+    { note: "After 1 to 72,000 seconds, in the server HTML", input: input({ tech: refreshed(5) }) },
+    { note: "After more than 72,000 seconds, in the server HTML", input: input({ tech: refreshed(80000) }) },
+    { note: "At once, in the Refresh header", input: input({ tech: refreshHeader(`0; url=${MOVED}`) }) },
+    { note: "After a delay, in the Refresh header", input: input({ tech: refreshHeader(`5; url=${MOVED}`) }) }
+  ],
+  "meta-refresh-reload": [
+    { note: "Every 1 to 72,000 seconds, in the server HTML", input: input({ tech: refreshed(300, URL_) }) },
+    { note: "At once, in the server HTML", input: input({ tech: refreshed(0, URL_) }) },
+    { note: "Every 1 to 72,000 seconds, in the Refresh header", input: input({ tech: refreshHeader("300") }) },
+    { note: "At once, in the Refresh header", input: input({ tech: refreshHeader("0") }) }
+  ],
   "canonical-elsewhere": [{ note: "", input: input({ onpage: { canonical: "https://www.example.com/other-guide/" } }) }],
   "canonical-missing": [{ note: "", input: input({ onpage: { canonical: "" } }) }],
   "canonical-multiple": [{ note: "", input: input({ onpage: { canonicalDistinct: 2 } }) }],

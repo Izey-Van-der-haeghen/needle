@@ -21,6 +21,7 @@ In Needle, severity orders the list, from critical to low. It is Needle's judgem
 | [Several different canonical URLs](findings/canonical-multiple.md) | `canonical-multiple` | High |
 | [The page answers with an HTTP error](findings/http-error.md) | `http-error` | Critical |
 | [The page points at a local address](findings/local-refs.md) | `local-refs` | High |
+| [The page redirects with a meta refresh or Refresh header](findings/meta-refresh.md) | `meta-refresh` | High or Medium |
 | [The page tells Bing not to index it](findings/noindex-bing.md) | `noindex-bing` | Medium |
 | [The X-Robots-Tag header keeps the page out of search](findings/noindex-header.md) | `noindex-header` | Critical |
 | [Server HTML says noindex; JavaScript removes it](findings/noindex-js.md) | `noindex-js` | Critical |
@@ -95,6 +96,7 @@ In Needle, severity orders the list, from critical to low. It is Needle's judgem
 | Finding | ID | Severity |
 |---|---|---|
 | [Much of the text needs JavaScript](findings/js-content.md) | `js-content` | Medium |
+| [The page reloads itself with a meta refresh or Refresh header](findings/meta-refresh-reload.md) | `meta-refresh-reload` | Low |
 | [Files loaded over http](findings/mixed-content.md) | `mixed-content` | High |
 | [The page isn't served over HTTPS](findings/no-https.md) | `no-https` | High |
 | [No valid sitemap found](findings/sitemap.md) | `sitemap` | Low |

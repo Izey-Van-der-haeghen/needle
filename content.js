@@ -975,7 +975,11 @@
       // text/plain, XML or an image opened in a tab: the popup shows "not an HTML page" instead of an audit.
       contentType: document.contentType || "",
       title: document.title || "",
-      generator: document.querySelector('meta[name="generator" i]')?.getAttribute("content") || "",
+      // Every generator tag the page names itself with (N4's Platform card), in order: at most 10, each
+      // with its spaces collapsed and cut at 100 characters (code points), so a huge one is never copied whole.
+      generators: $$('meta[name="generator" i]')
+        .map(m => Array.from((m.getAttribute("content") || "").slice(0, 400).replace(/[\t\n\f\r ]+/g, " ").trim()).slice(0, 100).join(""))
+        .filter(Boolean).slice(0, 10),
       description: getMeta("description"),
       // An element not allowed in <head> (img, div, iframe) ends it early; search engines ignore metadata after it.
       descriptionOutsideHead: !!document.querySelector('meta[name="description" i]') && !document.querySelector('head meta[name="description" i]'),
