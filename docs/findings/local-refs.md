@@ -25,7 +25,9 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-On a page with a public address, Needle shows this finding when one of these names an address on a local network: the canonical (the first `<link rel="canonical">` in `<head>`, or the `Link` header when there is none), an hreflang link, `og:url`, a web address in the page's structured data (JSON-LD: a value that is only an address, not a sentence that starts with one), or a `Sitemap:` line in robots.txt. A local address is `localhost`, a private IP address such as `192.168.1.20` or `10.0.0.2`, a host ending in `.local`, `.internal`, `.lan` or `.home.arpa`, or a one-word host such as `http://intranet/`. The finding names the first local host it found, and gives one example for each place.
+On a page with a public address, Needle shows this finding when one of these names an address on a local network: the canonical (the first `<link rel="canonical">` in `<head>`, or the `Link` header when there is none), the address the page's refresh sends visitors to, an hreflang link, `og:url`, a web address in the page's structured data (JSON-LD: a value that is only an address, not a sentence that starts with one), or a `Sitemap:` line in robots.txt. A local address is `localhost`, a private IP address such as `192.168.1.20` or `10.0.0.2`, a host ending in `.local`, `.internal`, `.lan` or `.home.arpa`, or a one-word host such as `http://intranet/`. The finding names the first local host it found, and gives one example for each place.
+
+The refresh is the one [The page redirects with a meta refresh or Refresh header](meta-refresh.md) reads: the `Refresh` header, or else the first valid `<meta http-equiv="refresh">` in the HTML the server sends, only when the server answered 2xx for this address, without a redirect and without a bot check page. A refresh that is only inside `<noscript>`, an invalid one and one to a `javascript:` address don't count. A refresh to a local address is also a redirect, so that finding is shown next to this one.
 
 These addresses only work on the developer's own computer or network, so no visitor, search engine or social network can follow them. They are usually left over from development: a site built on `localhost:3000` or on a server in the office, with the site address in the CMS or the build settings never changed for live.
 
@@ -34,7 +36,7 @@ Needle shows nothing on a page that is itself on a local address. Links and imag
 ## How to fix it
 
 - Set the live address as the site address in the CMS or in the build settings (for example the base URL of a static site generator), then rebuild the site or clear its cache.
-- Check each place the finding names: the canonical, the hreflang links, `og:url`, the structured data and the `Sitemap:` lines in robots.txt should all hold full live addresses, such as `https://www.example.com/page/`.
+- Check each place the finding names: the canonical, the refresh, the hreflang links, `og:url`, the structured data and the `Sitemap:` lines in robots.txt should all hold full live addresses, such as `https://www.example.com/page/`. A refresh left over from development usually has no place on live: remove it, or use a server-side redirect.
 - Refresh the audit in Needle to confirm.
 
 ## Sources
@@ -45,4 +47,5 @@ Needle shows nothing on a page that is itself on a local address. Links and imag
 - The Open Graph protocol, [The Open Graph protocol](https://ogp.me/), on `og:url`: “The canonical URL of your object that will be used as its permanent ID in the graph” Checked 11 December 2026.
 - RFC 1918, [Address Allocation for Private Internets](https://www.rfc-editor.org/rfc/rfc1918): “Because private addresses have no global meaning,” Checked 11 December 2026.
 - RFC 6761, [Special-Use Domain Names](https://www.rfc-editor.org/rfc/rfc6761), on localhost: “will always resolve to the respective IP loopback address.” Checked 11 December 2026.
+- Google Search Central, [Redirects and Google Search](https://developers.google.com/search/docs/crawling-indexing/301-redirects): “Place the meta refresh redirect either in the `<head>` element in the HTML or in the HTTP header with server-side code.” Checked 12 December 2026.
 - Needle's own rule: which hosts count as local (one-word hosts, the `.local`, `.internal`, `.lan` and `.home.arpa` endings, and the shared range 100.64.0.0/10 next to the private ranges), leaving links and images out, and the severity High are Needle's own choices.

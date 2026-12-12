@@ -235,10 +235,8 @@ describe("meta refresh and the Refresh header: the list reads them as On-page's 
     ["an error page's Refresh header", "", "", { status: 404, headers: { refresh: "0; url=https://www.example.com/" } }, null]
   ];
   const pick = (list) => list.filter((f) => f.id.startsWith("meta-refresh")).map((f) => `${f.id} ${f.severity}: ${f.title}`);
-
-  it.each(CASES)("22. %s", async (name, head, body, over, expected) => {
-    const text = html(`${body}<h1>Bike repairs</h1>${TEXT}`, `${PAGE_HEAD}${head}`).replace("<html>", '<html lang="en">');
-    const { status = 200, headers = {}, redirected = false, url: finalUrl = URL } = over;
+  /** One answer read both ways: On-page's findings (the server check, its server view, content.js) and the list's row. */
+  async function bothSides(text, { status = 200, headers = {}, redirected = false, url: finalUrl = URL } = {}) {
     const answer = { ok: status < 400, status, url: finalUrl, redirected, text, truncated: false, ms: 5, headers: { "content-type": "text/html; charset=utf-8", ...headers } };
     // On-page: the server check, then the popup's server view of the HTML it kept.
     const fetcher = async (requests) => requests.map((r) => (r.url === URL ? answer : r.url.endsWith("/robots.txt") ? ROBOTS : { ok: false, status: 404, url: r.url, headers: {}, text: "" }));
@@ -247,10 +245,17 @@ describe("meta refresh and the Refresh header: the list reads them as On-page's 
     delete tech.html;
     if (tech.raw) tech.raw.view = serverView(served, tech.finalUrl, { truncated: !!tech.raw.truncated, DOMParserImpl: Parser });
     const content = await analyze(text, { url: URL });
-    const onPage = pick(collectFindings({ onpage: content, tech, geo: GEO, now: AT }));
+    const onPage = collectFindings({ onpage: content, tech, geo: GEO, now: AT });
     // The list: the same answer through rowFor.
     const row = rowFor(URL, answer, { origin: { robotsTxt: readRobots(ROBOTS), skipRobots: false, spent: 0 }, parse: (h, u) => serverOnpage(h, u, Parser), measure: { titlePx: () => 0, descPx: () => 0 }, at: AT });
-    expect(pick(row.findings), name).toEqual(onPage);
+    return { content, tech, onPage, row };
+  }
+
+  it.each(CASES)("22. %s", async (name, head, body, over, expected) => {
+    const text = html(`${body}<h1>Bike repairs</h1>${TEXT}`, `${PAGE_HEAD}${head}`).replace("<html>", '<html lang="en">');
+    const { status = 200 } = over;
+    const { content, tech, onPage, row } = await bothSides(text, over);
+    expect(pick(row.findings), name).toEqual(pick(onPage));
     expect(row.findings.filter((f) => f.id.startsWith("meta-refresh")).map((f) => [f.id, f.severity])[0] || null, name).toEqual(expected);
     if (row.state === "ok") expect(row.indexability, name).toEqual((({ level, verdict }) => ({ level, verdict }))(computeIndexability(content, tech)));
     else expect(row.state, name).toBe(status >= 400 ? "error" : "redirect");
@@ -262,6 +267,23 @@ describe("meta refresh and the Refresh header: the list reads them as On-page's 
       { origin: { robotsTxt: readRobots(ROBOTS), skipRobots: false, spent: 0 }, parse: (h, u) => serverOnpage(h, u, Parser), measure: { titlePx: () => 0, descPx: () => 0 }, at: AT });
     expect(row.indexability).toEqual({ level: "warn", verdict: "Redirected" });
     expect(row.findings.find((f) => f.id === "meta-refresh")?.title).toBe("This page redirects at once (meta refresh)");
+  });
+
+  // Step 23b (the merge onto main): local-refs also reads the refresh, through the same pageRefresh, and the
+  // list runs local-refs. A refresh to a local address is named in the row as in On-page's Fix this first
+  // (a row keeps a finding's ID, severity, title and fix; On-page's examples name the place).
+  it.each([
+    ["a meta refresh", refresh("5; url=http://localhost:3000/new/"), {}, "localhost:3000", "meta refresh: http://localhost:3000/new/"],
+    ["the Refresh header", "", { headers: { refresh: "5; url=http://10.0.0.2/new/" } }, "10.0.0.2", "Refresh header: http://10.0.0.2/new/"],
+    ["a meta refresh only inside <noscript>", `<noscript>${refresh("0; url=http://localhost/")}</noscript>`, {}, null, null]
+  ])("22. a refresh to a local address, %s: local-refs as On-page's", async (name, head, over, host, example) => {
+    const text = html(`<h1>Bike repairs</h1>${TEXT}`, `${PAGE_HEAD}${head}`).replace("<html>", '<html lang="en">');
+    const { onPage, row } = await bothSides(text, over);
+    const local = (list) => list.find((f) => f.id === "local-refs") || null;
+    const shown = (f) => f && { severity: f.severity, title: f.title, fix: f.fix };
+    expect(shown(local(row.findings)), name).toEqual(shown(local(onPage)));
+    expect(local(row.findings)?.title ?? null, name).toBe(host && `The page points at a local address (${host})`);
+    expect(local(onPage)?.examples ?? null, name).toEqual(example && [example]);
   });
 });
 
