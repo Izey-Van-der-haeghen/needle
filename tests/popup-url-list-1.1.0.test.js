@@ -214,7 +214,7 @@ describe("the matrix (tests 34 and 35)", () => {
       expect(a.href).toMatch(/^https:\/\//);
     }
     const status = rows.map((tr) => word(tr.querySelector("td .tag")));
-    expect(status).toEqual(["OK (200)", "Redirects to /repairs/ (200)", "Redirects to another site (shop.example.net)", "Error (404)", "OK (200)", "OK (200)"]);
+    expect(status).toEqual(["OK (200)", "Redirects to /repairs/, which answers 200", "Redirects to another site (shop.example.net)", "Error (404)", "OK (200)", "OK (200)"]);
     const h1 = rows.map((tr) => word(tr.querySelectorAll("td")[4].querySelector(".tag")));
     expect(h1[4]).toBe("2 H1s");
     expect(h1[0]).toBe("One");
@@ -267,9 +267,10 @@ describe("export (test 38)", () => {
     $("list-card").querySelector('[data-copy-fn="listCsv"]').click();
     $("list-card").querySelector('[data-copy-fn="listMd"]').click();
     await vi.waitFor(() => expect(copied).toHaveLength(2));
-    expect(copied[0].split("\r\n")[0]).toBe("Page URL,Final URL,Status code,Status,Indexable,Title,Title characters,Title problem,Same title on (pages),Description,Description characters,Description problem,Same description on (pages),H1 count,First H1,Canonical,Meta robots,X-Robots-Tag,hreflang links,Structured data types,Words in server HTML,AI answer bots allowed,AI answer bots blocked,Problems,Worst severity,Problem list");
+    expect(copied[0].split("\r\n")[0]).toBe("Page URL,Final URL,Status code,Final status code,Status,Indexable,Title,Title characters,Title problem,Same title on (pages),Description,Description characters,Description problem,Same description on (pages),H1 count,First H1,Canonical,Meta robots,X-Robots-Tag,hreflang links,Structured data types,Words in server HTML,AI answer bots allowed,AI answer bots blocked,Problems,Worst severity,Problem list");
     expect(copied[0].split("\r\n")).toHaveLength(7);
-    expect(copied[1]).toMatch(new RegExp(`^# Pages on ${HOST.replace(/\./g, "\\.")}\\n`));
+    // The host as Markdown text: "www." gets a backslash, so it isn't a link (mdText).
+    expect(copied[1].split("\n")[0]).toBe(`# Pages on ${HOST.replace(/^www\./, "www\\.")}`);
     const names = [];
     URL.createObjectURL = () => "blob:list";
     URL.revokeObjectURL = () => {};

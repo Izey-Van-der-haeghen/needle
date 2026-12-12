@@ -162,7 +162,7 @@ describe("F6: a local Sitemap line next to a sitemap that fails for another reas
   it("the other sitemap serves a web page: its own fix, and its own example", async () => {
     const tech = await analyzeTechnical(PAGE, site([LOCAL, OWN], { [OWN]: { ok: true, status: 200, headers: { "content-type": "text/html" }, text: "<!doctype html><title>Home</title>" } }).fetcher);
     const sitemap = byId(findingsOf(tech), "sitemap");
-    expect(sitemap).toMatchObject({ fix: "Make the sitemap address serve the sitemap itself (XML, RSS, Atom or a text list of URLs), not a web page.", examples: [`${OWN}: not a sitemap (HTML or empty)`] });
+    expect(sitemap).toMatchObject({ fix: "Make the sitemap address serve the sitemap itself (XML, RSS, Atom or a text list of URLs), not a web page.", examples: [`${OWN}: not a sitemap (HTML, empty or another kind of file)`] });
     expect(ids(findingsOf(tech))).toEqual(["local-refs", "sitemap"]);
   });
 

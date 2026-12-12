@@ -371,14 +371,23 @@ describe("the server check reads compressed sitemaps", () => {
   it("an empty answer at a .gz address is no sitemap, not a file Needle couldn't unpack (review M2)", async () => {
     const s = site("Sitemap: https://www.example.com/sitemap.xml.gz\n", { "https://www.example.com/sitemap.xml.gz": { bytes: new Uint8Array(0), headers: { "content-type": "application/x-gzip" } } });
     const tech = await technical.analyzeTechnical(PAGE, s.fetcher);
-    expect(tech.sitemap).toMatchObject({ ok: false, reason: "not a sitemap (HTML or empty)" });
+    expect(tech.sitemap).toMatchObject({ ok: false, reason: "not a sitemap (HTML, empty or another kind of file)" });
     expect(tech.sitemap.unchecked).toBeUndefined();
+  });
+
+  // The browser round of 1.1.0, part 2 (F5): a file that unpacks to zeros is neither HTML nor empty.
+  it("a gzip file that unpacks to zeros is no sitemap, and its reason covers a file of another kind", async () => {
+    const s = site("Sitemap: https://www.example.com/sitemap.xml.gz\n", { "https://www.example.com/sitemap.xml.gz": { bytes: gz(new Uint8Array(4096)), headers: { "content-type": "application/x-gzip" } } });
+    const tech = await technical.analyzeTechnical(PAGE, s.fetcher);
+    expect(tech.sitemap).toEqual({ ok: false, status: 200, url: "https://www.example.com/sitemap.xml.gz", reason: "not a sitemap (HTML, empty or another kind of file)" });
+    expect(sitemapFinding(tech)).toMatchObject({ severity: "low", examples: ["https://www.example.com/sitemap.xml.gz: not a sitemap (HTML, empty or another kind of file)"],
+      fix: "Make the sitemap address serve the sitemap itself (XML, RSS, Atom or a text list of URLs), not a web page." });
   });
 
   it("an unpacked HTML page sent as gzip is no sitemap, with the finding, not a file Needle couldn't unpack (T11)", async () => {
     const s = site("Sitemap: https://www.example.com/sitemap.xml.gz\n", { "https://www.example.com/sitemap.xml.gz": { bytes: gz("<!doctype html><html><head><title>Not found</title></head><body>Not found</body></html>"), headers: { "content-type": "application/x-gzip" } } });
     const tech = await technical.analyzeTechnical(PAGE, s.fetcher);
-    expect(tech.sitemap).toEqual({ ok: false, status: 200, url: "https://www.example.com/sitemap.xml.gz", reason: "not a sitemap (HTML or empty)" });
+    expect(tech.sitemap).toEqual({ ok: false, status: 200, url: "https://www.example.com/sitemap.xml.gz", reason: "not a sitemap (HTML, empty or another kind of file)" });
     expect(sitemapFinding(tech)).toMatchObject({ severity: "low" });
   });
 

@@ -548,7 +548,7 @@ describe("buildReleaseMd: Copy as Markdown", () => {
     expect(lines).toContain("Needle sends no passwords or cookies in this check.");
     expect(md).toContain("## Problems on live");
     const problem = lines.find((l) => l.startsWith("1. "));
-    expect(problem).toBe("1. Live's canonical points at staging: https://staging.example.com/a\\|b/&lt;img%20src%3Dx>/\\[y\\](z)\\_\\*/. Fix: Make the canonical name the live address.");
+    expect(problem).toBe("1. Live's canonical points at staging: https\\://staging.example.com/a\\|b/&lt;img%20src%3Dx>/\\[y\\](z)\\_\\*/. Fix: Make the canonical name the live address.");
     expect(md).not.toMatch(/<img/);
     // The card shows no fields for a side in trouble, and neither does the copy.
     expect(md).not.toContain("## SEO fields");

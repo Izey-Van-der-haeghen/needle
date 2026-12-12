@@ -141,7 +141,7 @@ describe("sitemaps Google accepts are not reported missing (B2)", () => {
 
   it("an HTML page or a broken listed sitemap is still reported, naming the file", async () => {
     let tech = await audit("", { "https://www.example.com/sitemap.xml": { headers: { "content-type": "text/html" }, text: "<!doctype html><html><title>404</title></html>" } });
-    expect(sitemapFinding(tech)).toMatchObject({ title: "No valid sitemap found", examples: ["https://www.example.com/sitemap.xml: not a sitemap (HTML or empty)"] });
+    expect(sitemapFinding(tech)).toMatchObject({ title: "No valid sitemap found", examples: ["https://www.example.com/sitemap.xml: not a sitemap (HTML, empty or another kind of file)"] });
     // A listed sitemap that answers 404 counts for more than one Needle can't read.
     tech = await audit("Sitemap: https://www.example.com/gone.xml\nSitemap: https://cdn.example.net/s.xml", { "https://cdn.example.net/s.xml": "cors" });
     expect(tech.sitemap).toMatchObject({ ok: false, url: "https://www.example.com/gone.xml", reason: "HTTP 404" });

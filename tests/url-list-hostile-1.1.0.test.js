@@ -97,7 +97,7 @@ describe("hostile pages in a list", () => {
     expect(box.querySelector("tbody").textContent).toContain("Redirects to a local address");
   });
 
-  it("28. CSV cells starting with =, +, -, @ or a tab are neutralised; Markdown escapes |, [, ], < and newlines", async () => {
+  it("28. CSV cells starting with =, +, -, @ or a tab are neutralised; Markdown escapes |, [, ], <, newlines and bare addresses", async () => {
     const res = await hostileResult();
     res.rows[0].description = "=HYPERLINK(\"https://evil.example\",\"x\")";
     res.rows[2].description = "+1 -2 @3";
@@ -111,7 +111,7 @@ describe("hostile pages in a list", () => {
     expect(csv).toContain("'+1 -2 @3");
     expect(csv).toContain("'\tTab first");
     const md = buildUrlListMd(res);
-    expect(md).toContain("\\[click\\](https://evil.example) \\| &lt;img src=x> next line");
+    expect(md).toContain("\\[click\\](https\\://evil.example) \\| &lt;img src=x> next line");
     expect(md).not.toMatch(/(^|[^\\])\[click\]/);
     // Every table row keeps its seven cells: no page text adds a column.
     const table = md.split("\n").filter((l) => l.startsWith("| ") && !l.startsWith("| ---"));

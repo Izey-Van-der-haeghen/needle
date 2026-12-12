@@ -45,7 +45,7 @@ import { readUsagePrefs } from './lib/ai-prefs.js';
 import { snapshotOf, recordSnapshot, recordFindings, hasFindingsRecord, runOf, snapText, snapshotKey, adoptOldKey, withoutClickChecks, samePage } from './lib/changes.js';
 import { termFrequency, keywordPlacement } from './lib/terms.js';
 import { readability } from './lib/readability.js';
-import { findInSitemaps, sitemapCheckHint } from './lib/sitemap-check.js';
+import { findInSitemaps, sitemapCheckHint, sitemapCheckLine } from './lib/sitemap-check.js';
 import { checkHostVariants, variantsLoadingText } from './lib/variants.js';
 import { checkHreflangCluster, alternatesOf, CLUSTER_MAX } from './lib/hreflang-cluster.js';
 import { urlKey, withoutTracking } from './lib/urls.js';
@@ -3983,20 +3983,15 @@ async function sitemapCheck(box) {
   try {
     const r = await findInSitemaps(withoutTracking(pageUrl), starts, pageFetcher(currentTab.id), { crossFetcher: await crossSiteFetcher() });
     if (gen !== auditGen) return;
-    announce(r.unreadable ? 'Could not read the sitemap' : r.found ? 'This page is listed in the sitemap' : 'This page is not listed in the sitemap');
+    // At Needle's limit of files, never "not listed": the page may be in one it didn't read (sitemapCheckLine).
+    const line = sitemapCheckLine(r);
+    announce(line.said);
     // Why files couldn't be read, and the button that lets Needle read those on another site.
     const hint = sitemapCheckHint(r);
     const why = `<div class="hint">${escapeHtml(hint.text)}</div>${hint.offerAccess ? allowSitesButton('sitemap-check') : ''}`;
-    rerender(box, r.unreadable
-      ? `<p>${tag('could not read the sitemap', 'neutral')}</p>${why}`
-      : r.found
-      ? `<p>${tag('listed', 'good')} in <span class="mono wrap-anywhere">${escapeHtml(displayUrl(r.sitemap))}</span></p>`
-      : `<p>${tag('not listed', 'warn')} <span class="muted">${r.complete ? `checked ${plural(r.filesRead, 'sitemap file')}`
-          : r.unread ? `${fmtNum(r.unread)} of ${plural(r.filesRead, 'sitemap file')} could not be read`
-          // Cut off at 10 MB: read in part (the hint below says so).
-          : r.partial ? `checked ${plural(r.filesRead, 'sitemap file')}${r.partial === r.filesRead ? ' in part' : `, ${fmtNum(r.partial)} in part`}`
-          : `checked the first ${r.filesRead} files only`}</span></p>
-         ${why}`);
+    rerender(box, r.found
+      ? `<p>${tag(line.tag, line.kind)} in <span class="mono wrap-anywhere">${escapeHtml(displayUrl(r.sitemap))}</span></p>`
+      : `<p>${tag(line.tag, line.kind)}${line.note ? ` <span class="muted">${escapeHtml(line.note)}</span>` : ''}</p>${why}`);
   } catch (e) {
     rerender(box, errorBox('The sitemap check failed', e.message));
   }

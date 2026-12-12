@@ -37,7 +37,7 @@ describe("analyzeTechnical", () => {
       [PAGE]: { text: "<p>x</p>" },
       "https://www.example.com/sitemap.xml": { headers: { "content-type": "text/html" }, text: "<!doctype html><title>Page not found</title>" }
     }));
-    expect(r.sitemap).toMatchObject({ ok: false, reason: "not a sitemap (HTML or empty)" });
+    expect(r.sitemap).toMatchObject({ ok: false, reason: "not a sitemap (HTML, empty or another kind of file)" });
   });
 
   it("gives no robots verdict when robots.txt answers 503 (Google pauses crawling)", async () => {

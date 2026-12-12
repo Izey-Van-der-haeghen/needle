@@ -116,7 +116,8 @@ describe("buildCompareMd", () => {
 
   it("starts with an h1 with the user URL when no keyword", () => {
     const md = buildCompareMd(sources, null, "");
-    expect(md.split("\n")[0]).toMatch(/^# Compare: https:\/\/www\.example\.be\/page/);
+    // Escaped as page text is (mdText): the address stays plain text, not a link.
+    expect(md.split("\n")[0]).toMatch(/^# Compare: https\\:\/\/www\\\.example\.be\/page/);
   });
 
   it("renders a proper MD table with header separator", () => {

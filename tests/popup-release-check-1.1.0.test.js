@@ -235,7 +235,8 @@ describe("the check against a staging host, with the tab on live", () => {
     const lines = copied[0].split("\n");
     expect(lines[0]).toBe(`# Release check: ${PATH}`);
     expect(lines).toContain("## Problems on live");
-    expect(lines).toContain(`1. Links on live point at staging: ${STAGING_LINK}. Fix: Link to live addresses.`);
+    // The address as Markdown text (mdText): a backslash after "https", so it isn't a link.
+    expect(lines).toContain(`1. Links on live point at staging: ${STAGING_LINK.replace("https://", "https\\://")}. Fix: Link to live addresses.`);
     expect(lines).toContain("| Robots meta | not set | noindex | expected on staging |");
   });
 

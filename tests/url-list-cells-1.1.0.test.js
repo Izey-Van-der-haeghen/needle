@@ -50,7 +50,8 @@ describe("rowCells: the matrix's words, each with its kind", () => {
   it("the Status cell for every state, and Problems 'Not checked' for each row the rules didn't run on", () => {
     const cases = [
       [{ state: "ok" }, ["OK (200)", "good"]],
-      [{ state: "redirect", finalUrl: `${SITE}/new/` }, ["Redirects to /new/ (200)", "warn"]],
+      [{ state: "redirect", finalUrl: `${SITE}/new/`, redirected: true }, ["Redirects to /new/, which answers 200", "warn"]],
+      [{ state: "error", status: 404, finalUrl: `${SITE}/gone/`, redirected: true }, ["Redirects to /gone/, which answers 404", "bad"]],
       [{ state: "other-site", finalUrl: "https://shop.example.net/x" }, ["Redirects to another site (shop.example.net)", "warn"]],
       [{ state: "error", status: 404 }, ["Error (404)", "bad"]],
       [{ state: "error", status: 500 }, ["Server error (500)", "bad"]],
@@ -288,7 +289,7 @@ describe("the exports, column by column", () => {
     const md = buildUrlListMd({ ...res, stopped: { reason: "user" },
       siteFindings: [{ origin: SITE, id: "robots-unreachable", severity: "high", title: "robots.txt can't be reached", fix: "Make it answer [200](x)." }] }, { host: "www.example.com" });
     expect(md).toContain("**Stopped. 3 of 3 pages were checked.**");
-    expect(md).toContain("### Site\n\n- **robots.txt can't be reached** (high, https://www.example.com): Make it answer \\[200\\](x).");
+    expect(md).toContain("### Site\n\n- **robots.txt can't be reached** (high, https\\://www\\.example.com): Make it answer \\[200\\](x).");
     const byPage = md.slice(md.indexOf("## Problems by page"));
     expect(byPage).toContain("- /a\n  - **Title is 70 characters and may be cut off** (medium): Shorten it, with the most important words first.");
   });

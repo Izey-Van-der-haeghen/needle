@@ -4,6 +4,8 @@
 
 The list doesn't open the pages in a tab. So it runs only the rules that need nothing more than the server's answer, its HTML and the site's robots.txt, and it can't see what JavaScript adds. Google renders pages later, so the server HTML isn't all Google sees: check a page in On-page for the full audit. On a page set to noindex, the list leaves out the findings that only matter in search results, as On-page does.
 
+Redirects are followed, so Needle sees the answer of the page a redirect ends on, but not the redirect's own code (301, 302 and so on). A page that redirects says where it ends and what that page answers, such as "Redirects to /new/, which answers 200". In the CSV, its Status code is 3xx and its Final status code is the answer of the page it ends on. A redirect into your local network keeps only where it went, not what the device there answered.
+
 ## What the list checks
 
 <!-- generated:list-rules (node tools/docs.mjs) -->
