@@ -155,6 +155,38 @@
     try { return new URL(raw, document.baseURI).href; } catch { return raw || ""; }
   }
 
+  /** Page text cut to n code points, never inside a character (n code points fit in 2n UTF-16 units). */
+  const cutText = (s, n) => Array.from(String(s).slice(0, 2 * n)).slice(0, n).join("");
+  const ICON_RELS = new Set(["icon", "apple-touch-icon", "apple-touch-icon-precomposed"]);
+
+  /**
+   * The favicons the page declares: rel icon (also "shortcut icon", which Google still reads),
+   * apple-touch-icon and apple-touch-icon-precomposed, not mask-icon or manifest. In page order, at most
+   * 10. Page text, so cut: the address at 500 code points (hrefCut says so, and the popup never loads a
+   * cut address), rel, sizes and type at 60. An empty href is the page itself, not an icon.
+   */
+  function declaredIcons() {
+    const out = [];
+    for (const link of document.querySelectorAll("link[rel][href]")) {
+      if (out.length >= 10) break;
+      const rel = link.getAttribute("rel").toLowerCase().split(/[\t\n\f\r ]+/).filter(Boolean);
+      if (!rel.some((t) => ICON_RELS.has(t))) continue;
+      const raw = link.getAttribute("href");
+      if (!raw.trim()) continue;
+      const full = resolveUrl(raw);
+      const href = cutText(full, 500);
+      out.push({
+        rel: cutText(rel.join(" "), 60),
+        href,
+        sizes: cutText(link.getAttribute("sizes") || "", 60),
+        type: cutText(link.getAttribute("type") || "", 60),
+        inHead: !!link.closest("head"),
+        hrefCut: href.length < full.length
+      });
+    }
+    return out;
+  }
+
   // ---------------------------------------------------------------------------
   // Heading overlay
   // ---------------------------------------------------------------------------
@@ -1008,6 +1040,7 @@
         url: getMeta("og:url"),
         siteName: getMeta("og:site_name")
       },
+      icons: declaredIcons(),
       twitter: {
         card: getMeta("twitter:card"),
         title: getMeta("twitter:title"),

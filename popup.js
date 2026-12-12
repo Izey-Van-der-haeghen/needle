@@ -64,6 +64,8 @@ import { crawlerViewHtml, crawlerShowLabel } from './lib/views/crawler-view.js';
 import { boxIndexes, topOtherPicks, pickStatus, splitPicks, leftOutNote, sameSearch, searchMarket, fromSearchLine, MAX_PICKS } from './lib/serp-picks.js';
 import { titleRewriteRisk, sameTitlePages } from './lib/title-link.js';
 import { titleLinkHtml } from './lib/views/title-link.js';
+import { siteModel } from './lib/site-name.js';
+import { serpPreviewHtml, serpSiteHtml, siteBlockHtml } from './lib/views/serp-preview.js';
 
 const DFS_LOOKUP_COST = DFS_COST.rankedKeywords + DFS_COST.domainOverview;
 /** Dollar amount with at most 3 decimals and no trailing zeros, e.g. $0.025. */
@@ -94,6 +96,8 @@ let hreflangCluster = null;
 let releaseCheck = null;
 // Title in Google's same-title check for this audit: from showChanges' read of the snapshots; null until then.
 let titleLinkSame = null;
+// The favicon in the Google preview didn't show in this audit (a muted note, never a finding).
+let faviconFailed = false;
 let geoData = null;
 let mainText = null;
 let currentFindings = [];
@@ -1050,6 +1054,18 @@ function renderTitleLink() {
   const finding = !!model?.causes.some((c) => c.finding);
   const open = prev ? prev.open || (finding && prev.dataset.finding !== '1') : finding;
   rerender(slot, titleLinkHtml(model, { open, sameOpen: !!$('title-link-same')?.open, externalIcon: ICON.external }));
+}
+
+/** This page's site name and favicon, for the Google preview and the fold under "Title in Google". */
+function siteNow(d = onpageData) {
+  return siteModel({ onpage: d, mayLoad: canPreview, failed: faviconFailed });
+}
+
+/** Draw "Site name and favicon" under "Title in Google", keeping the reader's open fold. */
+function renderSiteBlock() {
+  const slot = $('site-block-slot');
+  if (!slot) return;
+  rerender(slot, siteBlockHtml(siteNow(), { open: !!$('site-block')?.open, localNote: LOCAL_NOT_LOADED, externalIcon: ICON.external }));
 }
 
 /** Compare with the last audit of this URL on this device and show what changed. */
@@ -2813,13 +2829,6 @@ function renderOnpage(d, age) {
   }
   const ogSize = ogImage ? ogSizeVerdict(ogW, ogH) : null;
   const twitterImage = isSafeHttpUrl(d.twitter?.image) ? d.twitter.image : ogImage;
-  // The host as Google shows it: a readable internationalised domain, punycode where it could mislead.
-  let crumbs = readableHost(host);
-  try {
-    const parts = new URL(d.url).pathname.split('/').filter(Boolean).slice(0, 2).map(displayUrl);
-    if (parts.length) crumbs += ' › ' + parts.join(' › ');
-  } catch {}
-
   const metaField = (label, value, extra = '') => `<div class="meta-field"><div class="meta-label">${escapeHtml(label)} ${extra}</div><div class="meta-value">${value}</div></div>`;
   const missing = (text) => `<em class="missing">${escapeHtml(text)}</em>`;
   const ctxOrder = ['header', 'nav', 'breadcrumb', 'main', 'sidebar', 'footer', 'other'];
@@ -2837,13 +2846,10 @@ function renderOnpage(d, age) {
           `${charTag(titleLen, 30, 60, 70, titlePx > 0)} ${d.title ? pixelTag(titlePx, SNIPPET.titleIdealPx, SNIPPET.titleMaxPx) : ''} ${d.title ? `<button type="button" class="icon-only copy-btn" data-copy-fn="title" aria-label="Copy title" title="Copy title">${ICON.copy}</button>` : ''}`)}
         ${metaField('Meta description', d.description ? escapeHtml(d.description) : missing('No meta description'),
           `${charTag(descLen, 70, 160, 170, descPx > 0)} ${d.description ? pixelTag(descPx, SNIPPET.descIdealPx, SNIPPET.descMaxPx) : ''} ${d.description ? `<button type="button" class="icon-only copy-btn" data-copy-fn="description" aria-label="Copy description" title="Copy description">${ICON.copy}</button>` : ''}`)}
-        <div class="serp-preview" role="group" aria-label="Preview of the Google result">
-          <div class="g-crumbs">${escapeHtml(crumbs)}</div>
-          <div class="g-title">${escapeHtml(truncateToPx(d.title || '', SNIPPET.titleMaxPx, SNIPPET.titleFont)) || missing('No title')}</div>
-          <div class="g-desc">${escapeHtml(truncateToPx(d.description || '', SNIPPET.descMaxPx, SNIPPET.descFont)) || missing('No description')}</div>
-        </div>
+        ${serpPreviewHtml({ title: truncateToPx(d.title || '', SNIPPET.titleMaxPx, SNIPPET.titleFont), description: truncateToPx(d.description || '', SNIPPET.descMaxPx, SNIPPET.descFont), site: siteNow(d) })}
         <p class="muted">This shows where Google would cut your title and description. Google may also show other text.</p>
         <div id="title-link-slot"></div>
+        <div id="site-block-slot"></div>
         <details class="sub">
           <summary>More meta tags</summary>
           ${metaField('URL', `<span class="mono">${escapeHtml(displayUrl(d.url))}</span>`)}
@@ -3086,6 +3092,19 @@ function attachOnpageHandlers() {
 onAuditStart.add(() => { titleLinkSame = null; });
 afterOnpage.add(() => renderTitleLink());
 afterTechnical.add(() => renderTitleLink());
+
+// Site name and favicon: drawn with the page. Each audit tries the favicon again.
+onAuditStart.add(() => { faviconFailed = false; });
+afterOnpage.add(() => renderSiteBlock());
+// A favicon that doesn't show in the preview: the empty circle and a muted note, never a finding. The popup
+// isn't Googlebot-Image: a hotlink rule, a Cross-Origin-Resource-Policy or a slow network can stop it alone.
+// Error events don't bubble, so this listens while they go down to the image.
+document.addEventListener('error', (e) => {
+  if (e.target?.id !== 'g-favicon') return;
+  faviconFailed = true;
+  rerender($('g-site'), serpSiteHtml(siteNow()));
+  renderSiteBlock();
+}, true);
 
 // Each audit starts without the last one's alternates check and image-size note.
 onAuditStart.add(() => {
