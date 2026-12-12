@@ -12,6 +12,7 @@
 <p align="center">
   <a href="#get-it">Get it</a> ·
   <a href="#what-it-checks">What it checks</a> ·
+  <a href="docs/README.md">How Needle decides</a> ·
   <a href="#privacy">Privacy</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
@@ -31,39 +32,50 @@
 
 ## What it checks
 
-**Fix this first.** The list on top of the On-page tab: mark every problem on the page in one click, or copy the list for a developer or as a ready-made prompt for your AI assistant.
+**Fix this first.** The list on top of the On-page tab: mark every problem on the page in one click, see who usually fixes each one and how big the fix is, or copy the list for a developer, a writer or as a ready-made prompt for your AI assistant. It shows what you fixed since your last audit of the page, and "I've fixed it, check again" reloads the page and checks it again.
 
 **On-page**
-- Indexability verdict: HTTP status, redirects, robots meta and googlebot tags, X-Robots-Tag, robots.txt and canonical, each with a plain-language fix
-- Title and meta description with character count, pixel width and a Google result preview
+- Indexability verdict: HTTP status, redirects (also meta refresh), robots meta and googlebot tags, X-Robots-Tag, robots.txt and canonical, each with a plain-language fix
+- Title and meta description with character count, pixel width and a Google result preview with favicon and site name, plus whether Google may rewrite the title, for the reasons Google names
 - Headings outline with skipped levels, shown on the page if you want
 - Links by page region (header, menu, breadcrumb, main content, sidebar, footer), nofollow, sponsored and ugc, and an optional check of every link
 - Content images: missing alt text, large files, lazy loading above the fold, missing width and height, unclear file names
-- Structured data: JSON-LD checked against Google's required and recommended properties, microdata and RDFa types listed, with suggestions
+- Structured data: JSON-LD checked against Google's required and recommended properties, microdata and RDFa types listed, with suggestions and starters to paste, filled from what the page shows
 - Hreflang validation, Open Graph and X card previews, word counts, readability and keyword placement
+- Accessibility basics: form fields without a label, links and buttons without a name, a positive tabindex, ARIA references to missing IDs and alt text that is a file name or a placeholder, with links to full accessibility tools
 
 **Technical**
 - Server answer, response headers, HTTPS, HSTS and mixed content
-- robots.txt matched the way Google does (RFC 9309) and the XML sitemap
-- The server's HTML compared with the page after JavaScript
+- robots.txt matched as Google's open-source parser does, for Google, Bing and AI crawlers, with a tester for changes before you publish them, and the XML sitemap, also compressed or on another website
+- What crawlers without JavaScript get: the server's HTML compared with the page after JavaScript, by words, headings, links and JSON-LD types
+- How the site answers an address that doesn't exist, such as a soft 404 or a redirect to the home page
 - Snippet controls (nosnippet, max-snippet, data-nosnippet) that limit quotes in search and AI Overviews
 - http, https, www and non-www versions: do they all end on one URL?
 
 **AI search** (its own tab)
-- Which AI search bots, training bots and user-fetch bots robots.txt allows for this page, what each bot does, and the rule that blocks it
-- Trust signals (author and author details, dates, sources, About and contact pages, privacy policy, organisation) and how easy the page is to quote
+- One verdict per AI product (Google AI Overviews, ChatGPT search, Microsoft Copilot, Perplexity and more), with the rule behind it and what Needle can't see
+- Which AI search bots, training bots and user-fetch bots robots.txt allows for this page, what each bot does, and the rule that blocks it; Content-Signal and AI training rules explained, for information
+- Microsoft Copilot controls with their dates: noarchive and nocache until 1 March 2027, and Bing's new ai-grounding rule from 1 February 2027
+- Trust signals (author and author details, dates and whether they agree, sources, About and contact pages, privacy policy, organisation) and how easy the page is to quote
 - llms.txt, for information
 
 ![The AI tab: AI crawlers in robots.txt with their purpose and status](store/screenshots/4-ai-1280x800.png)
 
+**Speed**
+- Core Web Vitals from this visit (largest paint and layout shifts), measured by Chrome on your device, without a key
+
 **With your own keys** (optional)
 - Google PageSpeed Insights for mobile and desktop, and the 25-week Core Web Vitals trend from the Chrome UX Report (free Google API key)
 - Clicks, impressions, queries and last crawl from Bing Webmaster Tools (free Bing API key)
-- Keywords a page ranks for, a site's organic traffic and Google's top 20 for a keyword with AI Overview sources, through your own [DataForSEO](https://dataforseo.com) account (pay per use; the cost is shown before every lookup). Side-by-side comparison with competitor pages works without it; DataForSEO only adds their Google positions.
+- Keywords a page ranks for, a site's organic traffic and Google's top 20 for a keyword with AI Overview sources, through your own [DataForSEO](https://dataforseo.com) account (pay per use; the cost is shown before every lookup). Tick up to 3 of those results to compare with your page. Side-by-side comparison with competitor pages works without it; DataForSEO only adds their Google positions.
 
 Settings shows where to find each key.
 
+**Compare** also checks a release (this page on a staging host against live) and up to 50 pages of one site at once.
+
 **Work the way you like.** Popup or side panel that follows your tabs, a right-click menu, keyboard shortcuts, light and dark theme, an HTML audit report, CSV and Markdown exports, and "what changed since your last audit".
+
+**How Needle decides.** Every problem links to its page in [How Needle decides](docs/README.md): when Needle shows it and how to fix it. Where a rule rests on official documentation, its page quotes it with the date it was checked; where it is Needle's own rule or limit, the page says so.
 
 ## Get it
 
@@ -74,7 +86,8 @@ Settings shows where to find each key.
 
 ## Privacy
 
-- Needle reads the page in the tab you open it on, when you open it. In the side panel, with access to websites allowed, it also audits each tab you switch to and each page you open in it while the panel is open. It never reads tabs in the background, form fields or passwords.
+- Needle reads the page in the tab you open it on, when you open it. In the side panel, with access to websites allowed, it also audits each tab you switch to and each page you open in it while the panel is open. It never reads tabs in the background, what is typed in form fields, or passwords.
+- It loads other pages only when you start a check that says so, such as Compare or the link check, and without your cookies.
 - Results, history and your API keys stay in Chrome on your device. Keys are never synced.
 - A page address leaves your browser only when you start a check that sends it: to Google (PageSpeed, Chrome UX Report), Microsoft (Bing Webmaster Tools) or DataForSEO, each with your own key or login. Links to other tools open them with the page address, only when you click.
 - The full policy: [izey.dev/needle/privacy](https://izey.dev/needle/privacy/).
@@ -84,9 +97,9 @@ Settings shows where to find each key.
 | Permission | Why |
 |---|---|
 | `activeTab`, `scripting` | Read the tab you open Needle on, and mark headings, links or problems on that page when you ask. |
-| `storage` | Keep results, history, change snapshots, settings and your API keys on this device. |
+| `storage` | Keep results, history, change snapshots (what changed and what you fixed), settings and your API keys on this device. |
 | `sidePanel`, `contextMenus` | Optional side panel mode, and "Audit this page" / "Compare this link's page" in the right-click menu. |
-| Access to websites (optional) | Off until a feature asks for it: link checks, competitor pages, hreflang alternates, image file sizes, the http/https/www check, a side panel that follows your tabs, and the DataForSEO and Bing APIs. |
+| Access to websites (optional) | Off until a feature asks for it: link checks, competitor pages, the release check, a list of pages of one site, sitemaps on another website, hreflang alternates, image file sizes, the http/https/www check, a side panel that follows your tabs, and the DataForSEO and Bing APIs. |
 
 None of these shows a warning at install. There is no content script on every page.
 

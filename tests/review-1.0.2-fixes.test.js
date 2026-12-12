@@ -261,10 +261,21 @@ describe("full check of 1.0.2: public texts and privacy", () => {
     // The buttons themselves: tests/popup-history-clear.test.js and tests/options-page.test.js.
   });
 
-  it("the store's What's new lines are the extension's, for the manifest version", async () => {
+  it("the store's What's new lines are the extension's, for the manifest version (or, before the version is set, the next one)", async () => {
     const { WHATS_NEW } = await import("../lib/whats-new.js");
-    const version = JSON.parse(await read("manifest.json")).version;
+    const manifest = JSON.parse(await read("manifest.json")).version;
+    const byVersion = (a, b) => {
+      const [pa, pb] = [a, b].map((v) => v.split(".").map(Number));
+      return pa.map((n, i) => n - pb[i]).find((d) => d !== 0) || 0;
+    };
+    const newest = Object.keys(WHATS_NEW).sort(byVersion).at(-1);
+    expect(byVersion(newest, manifest)).toBeGreaterThanOrEqual(0);
+    // While a release is being prepared (CHANGELOG.md still says "## Unreleased"), the listing already holds the next
+    // version's lines. Once the version heading and the manifest are set, it must be the manifest's, as before.
+    const version = /^## Unreleased$/m.test(await read("CHANGELOG.md")) ? newest : manifest;
     const listing = await read("store/LISTING.md");
+    expect(listing.match(/^WHAT'S NEW IN /gm), "one What's new section").toHaveLength(1);
+    expect(listing).toContain(`\nWHAT'S NEW IN ${version}\n`);
     const block = listing.slice(listing.indexOf(`WHAT'S NEW IN ${version}`)).split("\n").slice(1);
     const bullets = block.slice(0, block.findIndex((l) => !l.startsWith("• "))).map((l) => l.slice(2));
     expect(bullets).toEqual(WHATS_NEW[version].map((l) => l.replace(/\.$/, "")));
