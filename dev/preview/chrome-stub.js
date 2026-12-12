@@ -123,9 +123,21 @@
     return Object.assign(p, { viewport: "", lang: "", canonical: "", description: "", descriptionOutsideHead: true, og: { ...p.og, image: "" } });
   })() : FX.onpage;
 
+  // The demo site's home page and favicon, for "Check the home page" (step 11): one site name in WebSite
+  // data and og:site_name, and a 32×32 PNG favicon. The favicon is asked for its headers only, so it has
+  // no bytes; the popup can't draw it here (the demo host doesn't exist), so it isn't measured.
+  const SITE = new URL(FX.url).origin;
+  const HOME_PAGES = {
+    [`${SITE}/`]: { status: 200, headers: { "content-type": "text/html; charset=utf-8" }, text: `<!doctype html><html lang="en-GB"><head><meta charset="utf-8"><title>Riverside Bikes</title>
+<meta property="og:site_name" content="Riverside Bikes">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Riverside Bikes","url":"${SITE}/"}</script>
+<link rel="icon" href="/favicon.png" type="image/png" sizes="32x32"></head><body><h1>Riverside Bikes</h1></body></html>` },
+    [`${SITE}/favicon.png`]: { status: 200, headers: { "content-type": "image/png" }, text: "" }
+  };
+
   function pageFetchAll(requests) {
     return (requests || []).map((r) => {
-      const p = PAGES[r.url];
+      const p = PAGES[r.url] || HOME_PAGES[r.url];
       if (!p) return { ok: false, status: 404, url: r.url, redirected: false, headers: { "content-type": "text/html" }, text: "<!doctype html><title>Not found</title>", truncated: false, ms: 20 };
       const max = r.maxBytes || 3 * 1024 * 1024;
       return { ok: p.status < 400, status: p.status, url: r.url, redirected: false, headers: p.headers, text: (p.text || "").slice(0, max), truncated: (p.text || "").length > max, ms: 40 };

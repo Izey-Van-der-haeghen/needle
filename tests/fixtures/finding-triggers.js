@@ -71,6 +71,19 @@ const refreshHeader = (value) => ({ headers: { refresh: value }, raw: { robots: 
 const bot = (ua, over = {}) => ({ ua, kind: "search", allowed: true, ...over });
 /** An article with no byline, no dates, no sources and no About, contact or privacy links. */
 const bareArticle = page({ og: { type: "article", title: "A clear title", image: "https://www.example.com/share.jpg" } });
+/**
+ * The home page as "Check the home page" read it (lib/site-name.js): one PNG favicon that answers and
+ * measures 32×32, and one site name in WebSite data and og:site_name. A trigger changes one part.
+ */
+const FAVICON = "https://www.example.com/favicon.png";
+const homeChecked = (over = {}) => ({
+  source: "check", url: "https://www.example.com/", robots: "", xRobotsTag: "", truncated: false, checked: true,
+  icons: [{ rel: "icon", href: FAVICON, sizes: "32x32", type: "image/png", inHead: true, hrefCut: false }],
+  names: { websiteName: "Example Guides", alternateNames: [], ogSiteName: "Example Guides" },
+  favicon: { href: FAVICON, status: 200, contentType: "image/png", error: "" }, measured: { href: FAVICON, w: 32, h: 32 }, ...over
+});
+/** An input whose home page check found this; robots.txt as given (else the clean one). */
+const home = (over = {}, robotsText = null) => input({ homeSignals: homeChecked(over), ...(robotsText ? { tech: { robotsTxt: robotsFile({ text: robotsText }) } } : {}) });
 
 /**
  * Per finding ID, one or more triggers: `note` says which case it shows (empty when there is one).
@@ -232,6 +245,18 @@ export const TRIGGERS = {
         schema: [ld({ "@context": "https://schema.org", "@type": "WebPage", name: "Guide" })] },
       rendered: { wordCount: 600 } }) }
   ],
+  "favicon": [
+    { note: "The home page declares no favicon", input: home({ icons: [], favicon: null, measured: null }) },
+    { note: "robots.txt blocks Googlebot from the home page (on a deeper page)", input: home({}, "User-agent: *\nDisallow: /$\n") },
+    { note: "robots.txt blocks Googlebot-Image from the favicon", input: home({}, "User-agent: Googlebot\nDisallow: /favicon.png\n\nUser-agent: *\nDisallow: /checkout/\n") },
+    { note: "The favicon answers an HTTP error", input: home({ favicon: { href: FAVICON, status: 404, contentType: "text/html", error: "" }, measured: null }) },
+    { note: "The favicon's address answers with a web page", input: home({ favicon: { href: FAVICON, status: 200, contentType: "text/html; charset=utf-8", error: "" }, measured: null }) },
+    { note: "Its Content-Type is a format Google doesn't list", input: home({ favicon: { href: FAVICON, status: 200, contentType: "image/svg+xml", error: "" } }) },
+    { note: "Not square, as measured", input: home({ measured: { href: FAVICON, w: 64, h: 32 } }) },
+    { note: "Not square, as declared in sizes (when it couldn't be measured)", input: home({ icons: [{ rel: "icon", href: FAVICON, sizes: "64x32", type: "image/png", inHead: true, hrefCut: false }], measured: null }) },
+    { note: "Smaller than 8×8 px", input: home({ measured: { href: FAVICON, w: 4, h: 4 } }) }
+  ],
+  "site-name": [{ note: "", input: home({ names: { websiteName: "Example Guides", alternateNames: [], ogSiteName: "Example Media" } }) }],
 
   // ----- AI search -----
   "nosnippet": [{ note: "", input: input({ onpage: { robots: "nosnippet" } }) }],

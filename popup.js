@@ -64,7 +64,7 @@ import { crawlerViewHtml, crawlerShowLabel } from './lib/views/crawler-view.js';
 import { boxIndexes, topOtherPicks, pickStatus, splitPicks, leftOutNote, sameSearch, searchMarket, fromSearchLine, MAX_PICKS } from './lib/serp-picks.js';
 import { titleRewriteRisk, sameTitlePages } from './lib/title-link.js';
 import { titleLinkHtml } from './lib/views/title-link.js';
-import { siteModel } from './lib/site-name.js';
+import { siteModel, isHomePage, homeFromPage, readHomePage, faviconFacts, homeHeadline, homeProblems } from './lib/site-name.js';
 import { serpPreviewHtml, serpSiteHtml, siteBlockHtml } from './lib/views/serp-preview.js';
 
 const DFS_LOOKUP_COST = DFS_COST.rankedKeywords + DFS_COST.domainOverview;
@@ -96,8 +96,10 @@ let hreflangCluster = null;
 let releaseCheck = null;
 // Title in Google's same-title check for this audit: from showChanges' read of the snapshots; null until then.
 let titleLinkSame = null;
-// The favicon in the Google preview didn't show in this audit (a muted note, never a finding).
-let faviconFailed = false;
+// The favicon address that didn't show in the Google preview in this audit (a muted note, never a finding).
+let faviconFailed = '';
+// "Check the home page" in this audit: {state: 'loading'|'error'|'done', signals?, title?, detail?}; null until pressed.
+let homeCheck = null;
 let geoData = null;
 let mainText = null;
 let currentFindings = [];
@@ -971,7 +973,7 @@ function setIssuesButton() {
 function findingInputs(now = new Date()) {
   // Today's date: Bing's Copilot rules change on set days.
   return { onpage: onpageData, tech: technicalData, geo: geoData, rendered: renderedData, imageRules, hreflangCluster, ...snippetPx(), now,
-    release: releaseCheck, titleLink: titleLinkModel() };
+    release: releaseCheck, titleLink: titleLinkModel(), homeSignals: homeSignalsNow() };
 }
 
 /** "Fix this first": every problem from every check, most important first. */
@@ -1056,16 +1058,77 @@ function renderTitleLink() {
   rerender(slot, titleLinkHtml(model, { open, sameOpen: !!$('title-link-same')?.open, externalIcon: ICON.external }));
 }
 
-/** This page's site name and favicon, for the Google preview and the fold under "Title in Google". */
-function siteNow(d = onpageData) {
-  return siteModel({ onpage: d, mayLoad: canPreview, failed: faviconFailed });
+/** The home page's signals: what "Check the home page" read, or this page's own when it is the home page; else null. */
+function homeSignalsNow(d = onpageData) {
+  if (homeCheck?.state === 'done') return homeCheck.signals;
+  return d && isHomePage(d.url) ? homeFromPage(d, technicalData) : null;
 }
 
-/** Draw "Site name and favicon" under "Title in Google", keeping the reader's open fold. */
+/** The site name and favicon (the home page's once known), for the Google preview and the fold under "Title in Google". */
+function siteNow(d = onpageData) {
+  return siteModel({ onpage: d, home: homeSignalsNow(d), robotsTxt: technicalData?.robotsTxt || null, mayLoad: canPreview, failed: faviconFailed, now: new Date() });
+}
+
+/** Draw "Site name and favicon" under "Title in Google". It opens itself when it newly holds a finding, and keeps what the reader opened. */
 function renderSiteBlock() {
   const slot = $('site-block-slot');
   if (!slot) return;
-  rerender(slot, siteBlockHtml(siteNow(), { open: !!$('site-block')?.open, localNote: LOCAL_NOT_LOADED, externalIcon: ICON.external }));
+  const m = siteNow();
+  const prev = $('site-block');
+  const finding = homeProblems(m?.issues) > 0;
+  const open = prev ? prev.open || (finding && prev.dataset.finding !== '1') : finding;
+  // Until the server check answers, the button waits: the result needs its robots.txt and X-Robots-Tag.
+  rerender(slot, siteBlockHtml(m, { open, localNote: LOCAL_NOT_LOADED, externalIcon: ICON.external, check: homeCheck || { state: techPending ? 'waiting' : 'idle' } }));
+}
+
+/** The favicon's size as Chrome draws it: an image the popup loads without a referrer; null when it doesn't load within 10 s. */
+function measureFavicon(href) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    let timer = 0;
+    const done = (size) => { clearTimeout(timer); img.onload = img.onerror = null; resolve(size); };
+    timer = setTimeout(() => done(null), 10000);
+    img.referrerPolicy = 'no-referrer';
+    img.onload = () => done({ w: img.naturalWidth, h: img.naturalHeight });
+    img.onerror = () => done(null);
+    img.src = href;
+  });
+}
+
+/**
+ * "Check the home page": read the home page from the tab (one request, without cookies), then its favicon's
+ * headers, then draw the favicon once to measure it. On the home page itself only the favicon is left to
+ * check. Only on the reader's click, once the server check has answered (its robots.txt and X-Robots-Tag
+ * decide the result, so the headline it says is the one that stays); an answer for an audit that is over
+ * is dropped.
+ */
+async function checkHomePage() {
+  const btn = $('home-check');
+  if (!onpageData || !currentTab || techPending || btn?.getAttribute('aria-disabled') === 'true') return;
+  const ticket = auditTicket();
+  const page = onpageData;
+  homeCheck = { state: 'loading' };
+  renderSiteBlock();
+  const fetcher = pageFetcher(currentTab.id);
+  let signals;
+  try {
+    const home = isHomePage(page.url) ? homeFromPage(page, technicalData) : await readHomePage(fetcher, page.url);
+    if (ticket.stale) return;
+    signals = await faviconFacts(home, { fetcher, pageUrl: page.url, mayLoad: canPreview, measure: measureFavicon, stale: () => ticket.stale });
+  } catch (e) {
+    if (ticket.stale) return;
+    homeCheck = { state: 'error', title: 'Needle could not read the home page', detail: e?.message || '' };
+    renderSiteBlock();
+    announce(homeCheck.title);
+    return;
+  }
+  if (ticket.stale) return;
+  homeCheck = { state: 'done', signals };
+  const m = siteNow();
+  rerender($('g-site'), serpSiteHtml(m));
+  renderSiteBlock();
+  renderFindings();
+  announce(homeHeadline(m.issues).text);
 }
 
 /** Compare with the last audit of this URL on this device and show what changed. */
@@ -3093,15 +3156,18 @@ onAuditStart.add(() => { titleLinkSame = null; });
 afterOnpage.add(() => renderTitleLink());
 afterTechnical.add(() => renderTitleLink());
 
-// Site name and favicon: drawn with the page. Each audit tries the favicon again.
-onAuditStart.add(() => { faviconFailed = false; });
+// Site name and favicon: drawn with the page, and again once the server check's robots.txt is in. Each
+// audit tries the favicon again and starts without the last one's home page check.
+onAuditStart.add(() => { faviconFailed = ''; homeCheck = null; });
 afterOnpage.add(() => renderSiteBlock());
+afterTechnical.add(() => renderSiteBlock());
+onAction('home-check', () => checkHomePage());
 // A favicon that doesn't show in the preview: the empty circle and a muted note, never a finding. The popup
 // isn't Googlebot-Image: a hotlink rule, a Cross-Origin-Resource-Policy or a slow network can stop it alone.
 // Error events don't bubble, so this listens while they go down to the image.
 document.addEventListener('error', (e) => {
   if (e.target?.id !== 'g-favicon') return;
-  faviconFailed = true;
+  faviconFailed = e.target.getAttribute('src') || '';
   rerender($('g-site'), serpSiteHtml(siteNow()));
   renderSiteBlock();
 }, true);
@@ -3657,6 +3723,7 @@ $('export-audit-header').addEventListener('click', async () => {
     findings: currentFindings,
     rendered: renderedData,
     titleLink: titleLinkModel(),
+    homeSignals: homeSignalsNow(),
     ...snippetPx(),
     storeLink: await storeUrl(),
     fontCss: await reportFontCss()

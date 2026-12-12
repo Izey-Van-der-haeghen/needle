@@ -83,6 +83,7 @@ In Needle, severity orders the list, from critical to low. It is Needle's judgem
 | [Structured data that can't be read](findings/schema-invalid.md) | `schema-invalid` | High |
 | [Required properties missing in structured data](findings/schema-required.md) | `schema-required` | Medium |
 | [Structured data worth adding](findings/schema-suggest.md) | `schema-suggest` | Low |
+| [Home page: the site name differs between WebSite data and og:site\_name](findings/site-name.md) | `site-name` | Low |
 
 ### International
 
@@ -96,6 +97,7 @@ In Needle, severity orders the list, from critical to low. It is Needle's judgem
 
 | Finding | ID | Severity |
 |---|---|---|
+| [Home page: the favicon doesn't follow Google's guidelines](findings/favicon.md) | `favicon` | Low |
 | [Much of the text needs JavaScript](findings/js-content.md) | `js-content` | Medium |
 | [The page reloads itself with a meta refresh or Refresh header](findings/meta-refresh-reload.md) | `meta-refresh-reload` | Low |
 | [Files loaded over http](findings/mixed-content.md) | `mixed-content` | High |
