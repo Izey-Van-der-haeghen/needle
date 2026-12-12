@@ -90,7 +90,7 @@ describe("js-content, noindex-js and canonical-js count only when the server sen
 
 describe("js-content names what is only after JavaScript", () => {
   const FIX = "Render the main content on the server (server-side rendering or pre-rendering).";
-  const WHY = "Crawlers that don't run JavaScript miss it, and tests by others suggest many AI crawlers don't run it.";
+  const WHY = "Crawlers that don't run JavaScript miss it. Google says not all bots can run JavaScript, and several AI vendors don't say whether their crawlers do.";
 
   it("without a server view: today's why, and the new fix", () => {
     expect(jsContent({ onpage: onpageOf(), tech: techOf(), rendered: RENDERED })).toMatchObject({ severity: "medium", area: "Technical", title: "Much of the text needs JavaScript", why: WHY, fix: FIX });

@@ -2,8 +2,10 @@
 // files the extension needs. Run: npm run package
 //
 // It refuses to build when a file outside the allow-list is referenced, when
-// the manifest version and package.json disagree, or when the shipped files
-// mention things that must not be published.
+// the manifest version and package.json disagree, when the shipped files
+// mention things that must not be published, or when docs/ ("How Needle
+// decides", linked from every finding's Learn more) isn't ready: a generated
+// part out of date, or a page that isn't complete (tools/docs.mjs).
 import { readFileSync, statSync, mkdirSync, mkdtempSync, existsSync, rmSync, utimesSync } from "node:fs";
 import { join, relative } from "node:path";
 import { tmpdir } from "node:os";
@@ -28,6 +30,20 @@ const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
 const lock = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8"));
 if (manifest.version !== pkg.version || lock.version !== pkg.version || lock.packages?.[""]?.version !== pkg.version) {
   console.error(`manifest.json (${manifest.version}), package.json (${pkg.version}) and package-lock.json (${lock.version} / ${lock.packages?.[""]?.version}) disagree on the version.`);
+  process.exit(1);
+}
+
+// The release gate for docs/: the page of every finding ID registered now, scores.md and url-list.md must
+// match the code and be complete. docs/ isn't in the zip, but every finding's Learn more opens its page.
+// CI runs this on every push, in UTC, so a "Checked" date may be tomorrow (incompleteDocs' default).
+// Loaded here, after the version check: tools/docs.mjs reads lib/ and the findings' triggers.
+const { staleDocs, incompleteDocs } = await import("./docs.mjs");
+const stale = staleDocs(ROOT);
+const incomplete = incompleteDocs(ROOT);
+if (stale.length || incomplete.length) {
+  console.error("Refusing to package: docs/ isn't ready.");
+  if (stale.length) console.error(`docs/ is out of date (run node tools/docs.mjs):\n${stale.map((p) => `  ${p}`).join("\n")}`);
+  if (incomplete.length) console.error(`Not complete (node tools/docs.mjs --complete lists the same):\n${incomplete.map((p) => `  ${p.path}: ${p.gaps.join("; ")}`).join("\n")}`);
   process.exit(1);
 }
 

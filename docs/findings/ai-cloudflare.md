@@ -7,7 +7,7 @@ As Needle shows it:
 
 > **Cloudflare may also block AI bots**
 >
-> This robots.txt is managed by Cloudflare. Its AI Crawl Control can turn AI bots away at the network level (HTTP 403), even ones robots.txt allows; Needle can't see that from your browser.
+> This robots.txt is managed by Cloudflare. Its AI Crawl Control can turn AI bots away at the network level (HTTP 403 or 402), even ones robots.txt allows; Needle can't see that from your browser.
 >
 > **Fix:** Check AI Crawl Control in the Cloudflare dashboard and allow the AI answer bots you want.
 

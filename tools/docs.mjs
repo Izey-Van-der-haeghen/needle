@@ -6,26 +6,41 @@
 //    whether a noindex page leaves it out, and the text Needle shows for each trigger in
 //    tests/fixtures/finding-triggers.js, as collectFindings writes it (marked as an example, with what
 //    differs, when part of it comes from the page: VARIES there);
-//  - the index in docs/README.md, between <!-- generated:index … --> and <!-- /generated -->.
-// An ID without a page gets a stub with the hand-written sections marked "Not written yet".
+//  - the index in docs/README.md, between <!-- generated:index … --> and <!-- /generated -->;
+//  - docs/scores.md: the checklist score's checks and weights (computeHealthScore) and the AI readiness
+//    score's note and levels (lib/geo.js), in its generated:weights and generated:ai-score blocks;
+//  - docs/url-list.md: the rules "Many pages of one site" runs and leaves out (lib/url-list.js), and its
+//    results across pages, in its generated:list-rules, generated:list-excluded and generated:list-across
+//    blocks.
+// An ID without a page gets a stub with the hand-written sections marked "Not written yet"; so do
+// scores.md and url-list.md when they are missing.
 // Files are read with CRLF taken as LF (a Git for Windows checkout) and written with LF.
 //
 // The hand-written sections are checked too (pageGaps, incompleteDocs): each page has "When Needle
 // shows it", "How to fix it" and "Sources", in that order and written; each source quotes an official
 // page and gives the day it was checked, or says the rule is Needle's own.
 //
-// Run: node tools/docs.mjs          writes what is out of date
-//      node tools/docs.mjs --check  lists what is out of date and exits 1 (writes nothing)
-// tests/finding-registry.test.js fails while anything is out of date; tests/finding-docs.test.js
-// while a written page is incomplete.
+// Run: node tools/docs.mjs             writes what is out of date
+//      node tools/docs.mjs --check     lists what is out of date and exits 1 (writes nothing)
+//      node tools/docs.mjs --complete  lists every page that isn't complete, with what it lacks, and exits 1
+// tests/finding-registry.test.js fails while anything is out of date; tests/finding-docs.test.js and
+// tests/docs-gate-1.1.0.test.js while any page is incomplete. npm run package (tools/package.mjs), which CI
+// runs on every push, refuses to build while anything is out of date or incomplete: a new ID's page is
+// written in the same change, and its stub is only where the writing starts.
 import { readFileSync, writeFileSync, existsSync, mkdirSync, realpathSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { collectFindings, FINDING_INFO, FINDING_IDS, SEARCH_ONLY, SEVERITY_LABEL } from "../lib/findings.js";
-import { TRIGGERS, VARIES } from "../tests/fixtures/finding-triggers.js";
+import { computeHealthScore } from "../lib/popup-compute.js";
+import { AI_SCORE_NOTE, aiReadinessScore } from "../lib/geo.js";
+import { tag } from "../lib/popup-helpers.js";
+import { URL_LIST_RULES, URL_LIST_EXCLUDED, TECH_ONLY_RULES, SITE_LEVEL_RULES, NEEDS_RENDERED_TEXT, LIST_MAX, LOW_TEXT_WORDS, listSummary } from "../lib/url-list.js";
+import { TRIGGERS, VARIES, BASE_INPUT } from "../tests/fixtures/finding-triggers.js";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const INDEX = "docs/README.md";
+const SCORES = "docs/scores.md";
+const URL_LIST = "docs/url-list.md";
 const pagePath = (id) => `docs/findings/${id}.md`;
 const SEVERITIES = Object.keys(SEVERITY_LABEL);
 /** The areas in the order Fix this first and the report use; an area not listed here comes after them. */
@@ -220,30 +235,76 @@ export function pageGaps(text, today = new Date()) {
   for (const name of ["When Needle shows it", "How to fix it"]) {
     if (PROMISE.test(withoutQuotes(bodies.get(name) || ""))) gaps.push(`"${name}" promises a ranking or a result: Needle can't`);
   }
-  if (bodies.has("Sources")) {
-    const bullets = [];
-    for (const line of bodies.get("Sources").split("\n")) {
-      if (/^- /.test(line)) bullets.push(line.slice(2));
-      else if (/^\s+\S/.test(line) && bullets.length) bullets[bullets.length - 1] += ` ${line.trim()}`;
-      else if (line.trim()) gaps.push(`a line in Sources that isn't part of a bullet: "${line.trim().slice(0, 70)}"`);
-    }
-    if (!bullets.length) gaps.push("Sources lists no source");
-    for (const b of bullets) gaps.push(...sourceGaps(b, today));
-  }
+  if (bodies.has("Sources")) gaps.push(...sourcesGaps(bodies.get("Sources"), today));
   return gaps;
 }
 
 /**
- * Every finding page that isn't complete, with its gaps: what the release gate in `npm run package`
- * (a later step) is to refuse.
+ * What a Sources section lacks: one bullet per source (a bullet may go on over indented lines), each
+ * sound (sourceGaps), and at least one.
+ * @param {string} body - the section's text, without its heading
+ * @param {Date} today
+ * @returns {string[]}
+ */
+function sourcesGaps(body, today) {
+  const gaps = [];
+  const bullets = [];
+  for (const line of body.split("\n")) {
+    if (/^- /.test(line)) bullets.push(line.slice(2));
+    else if (/^\s+\S/.test(line) && bullets.length) bullets[bullets.length - 1] += ` ${line.trim()}`;
+    else if (line.trim()) gaps.push(`a line in Sources that isn't part of a bullet: "${line.trim().slice(0, 70)}"`);
+  }
+  if (!bullets.length) gaps.push("Sources lists no source");
+  for (const b of bullets) gaps.push(...sourceGaps(b, today));
+  return gaps;
+}
+
+/**
+ * What keeps docs/scores.md or docs/url-list.md from being complete: its title, each of its generated
+ * parts, no TODO, "Not written yet" or comment in the hand-written text, and, when it has a Sources
+ * section, sound sources (as on a finding's page).
+ * @param {string} text
+ * @param {string[]} blocks - the names of its generated parts
+ * @param {Date} today
+ * @returns {string[]}
+ */
+function guideGaps(text, blocks, today) {
+  const page = String(text ?? "").replace(/\r\n/g, "\n");
+  const gaps = [];
+  if (!/^# \S/.test(page)) gaps.push("the page doesn't start with its title (# …)");
+  for (const name of blocks) if (!BLOCK(name).test(page)) gaps.push(`its generated part "${name}" is missing: run node tools/docs.mjs`);
+  const own = blocks.reduce((t, name) => t.replace(BLOCK(name), " "), page);
+  if (/\bTODO\b|Not written yet/.test(own)) gaps.push("a TODO or \"Not written yet\" is left");
+  if (own.includes("<!--")) gaps.push("a comment is left in the hand-written text");
+  const sources = own.split(/^## Sources$/m)[1];
+  if (sources !== undefined) gaps.push(...sourcesGaps(sources.split(/^## /m)[0], today));
+  return gaps;
+}
+
+/**
+ * The latest day a "Checked" date may have when no day is given: tomorrow. CI runs in UTC, where a source
+ * checked just after midnight in Brussels has a date that hasn't begun yet.
+ * @param {Date} [now]
+ */
+function latestChecked(now = new Date()) {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+}
+
+/**
+ * Every docs page that isn't complete, with its gaps: the page of each ID registered now (FINDING_IDS),
+ * then docs/scores.md and docs/url-list.md. The release gate in `npm run package` refuses to build while
+ * there is any.
  * @param {string} [root]
- * @param {Date} [today]
+ * @param {Date} [today] - a "Checked" day may not be after it; by default tomorrow (latestChecked)
  * @returns {Array<{path: string, gaps: string[]}>}
  */
-export function incompleteDocs(root = ROOT, today = new Date()) {
-  return FINDING_IDS.map((id) => ({ path: pagePath(id), text: readText(join(root, pagePath(id))) }))
-    .map(({ path, text }) => ({ path, gaps: text === null ? ["the page is missing: run node tools/docs.mjs"] : pageGaps(text, today) }))
-    .filter((p) => p.gaps.length);
+export function incompleteDocs(root = ROOT, today = latestChecked()) {
+  const missing = ["the page is missing: run node tools/docs.mjs"];
+  const pages = FINDING_IDS.map((id) => ({ path: pagePath(id), text: readText(join(root, pagePath(id))) }))
+    .map(({ path, text }) => ({ path, gaps: text === null ? missing : pageGaps(text, today) }));
+  const guides = Object.entries(GUIDES).map(([path, blocks]) => ({ path, text: readText(join(root, path)), blocks }))
+    .map(({ path, text, blocks }) => ({ path, gaps: text === null ? missing : guideGaps(text, blocks, today) }));
+  return [...pages, ...guides].filter((p) => p.gaps.length);
 }
 
 /** The index: every ID once, by area, linked to its page. */
@@ -269,13 +330,147 @@ export const README_INTRO = [
   "In Needle, severity orders the list, from critical to low. It is Needle's judgement of how much a problem can cost, not a measured effect. On a page set to noindex, Needle leaves out the findings that only matter in search results, and says so."
 ].join("\n");
 
+/** The links to the two pages that aren't about one finding, under the intro of docs/README.md. */
+export const README_LINKS = [
+  "- [How the scores are computed](scores.md): the indexing verdict, the checklist score and the AI readiness score.",
+  "- [Many pages of one site](url-list.md): which rules Compare runs on a list of pages, and which it leaves out."
+].join("\n");
+
 const README = () => [
   "# How Needle decides", "",
   README_INTRO, "",
+  README_LINKS, "",
   "## Findings", "",
   index(), "",
   "Found a mistake on these pages? Please open an issue: https://github.com/Izey-Van-der-haeghen/needle/issues", ""
 ].join("\n");
+
+// ----- docs/scores.md -----
+
+const generated = (name, lines) => [`<!-- generated:${name} (node tools/docs.mjs) -->`, "", ...lines, "", "<!-- /generated -->"].join("\n");
+
+/**
+ * The checklist score's checks with their weights, as computeHealthScore gives them (on the clean trigger
+ * page: the checks and weights don't depend on the page), and how they add up.
+ */
+function weights() {
+  const { checks } = computeHealthScore(BASE_INPUT.onpage, BASE_INPUT.tech);
+  const total = checks.reduce((s, c) => s + c.weight, 0);
+  const share = (w) => `${(Math.round((w / total) * 1000) / 10).toFixed(1)}%`;
+  return generated("weights", [
+    "| Check | Weight | Share of the score |", "|---|---|---|",
+    ...checks.map((c) => `| ${mdText(c.label, { cell: true })} | ${c.weight} | ${share(c.weight)} |`), "",
+    `The weights add up to ${total}. Each check scores from 0 to 1. The score is the sum of each check's score times its weight, divided by ${total}: a number out of 100, rounded to a whole number.`
+  ]);
+}
+
+/**
+ * The AI readiness score: its note as the AI tab shows it (AI_SCORE_NOTE), and the score range of each
+ * level, found by trying aiReadinessScore with every mix of its three costs (a score no mix gives belongs
+ * to no range). The symbol is the one tag() draws for the level.
+ */
+function aiScore() {
+  const misses = (n) => Array.from({ length: n }, () => ({ ok: false }));
+  const levelOf = new Map();
+  for (let bots = 0; bots <= 10; bots++) {
+    for (let trust = 0; trust <= 20; trust++) {
+      for (let quotable = 0; quotable <= 25; quotable++) {
+        const { score, level } = aiReadinessScore({ blockedSearchCount: bots }, misses(trust), misses(quotable));
+        levelOf.set(score, level);
+      }
+    }
+  }
+  const bands = ["good", "warn", "bad"].map((level) => {
+    const scores = [...levelOf].filter(([, l]) => l === level).map(([s]) => s);
+    return { level, min: Math.min(...scores), max: Math.max(...scores) };
+  }).filter((b) => Number.isFinite(b.min)).sort((a, b) => b.max - a.max);
+  const symbol = (level) => tag("", level).match(/aria-hidden="true">([^<]*)</)?.[1] || "";
+  return generated("ai-score", [
+    `> ${mdText(AI_SCORE_NOTE)}`, "",
+    "The score starts at 100 and goes no lower than 0. Its tag in the AI tab shows the level with a symbol:", "",
+    "| Score | Symbol |", "|---|---|",
+    ...bands.map((b) => `| ${b.min} to ${b.max} | ${symbol(b.level)} |`)
+  ]);
+}
+
+/** What a new docs/scores.md starts with: its generated parts, and the hand-written ones still to write. */
+const SCORES_STUB = () => [
+  "# How the scores are computed", "",
+  todo("what the verdict and the two scores are, and that the weights are Needle's own."), "",
+  "## The indexing verdict", "",
+  todo("the three levels and what gives each verdict (computeIndexability in lib/popup-compute.js)."), "",
+  "## The checklist score", "",
+  weights(), "",
+  "## The checks", "",
+  todo("one line per check, \"- **Label:** …\", saying how it scores."), "",
+  "## The AI readiness score", "",
+  aiScore(), "",
+  todo("what each cost counts."), ""
+].join("\n");
+
+// ----- docs/url-list.md -----
+
+/** The rules the list runs, by area, each linked to its page, with where it runs when not on every page. */
+function listRules() {
+  const ids = FINDING_IDS.filter((id) => URL_LIST_RULES.has(id));
+  const byArea = new Map();
+  for (const id of ids) {
+    const area = shown(id)[0].area;
+    const where = [];
+    if (SITE_LEVEL_RULES.has(id)) where.push("once per site, under Site");
+    else if (TECH_ONLY_RULES.has(id)) where.push("also on a redirect or an error page");
+    if (NEEDS_RENDERED_TEXT.has(id)) where.push("not on a page with little server text");
+    if (!byArea.has(area)) byArea.set(area, []);
+    byArea.get(area).push(`- [${mdText(FINDING_INFO[id].name)}](findings/${id}.md)${where.length ? `: ${where.join("; ")}` : ""}`);
+  }
+  const order = [...byArea.keys()].sort((a, b) => (AREAS.indexOf(a) + 1 || 99) - (AREAS.indexOf(b) + 1 || 99) || a.localeCompare(b));
+  return generated("list-rules", [
+    `Needle checks up to ${LIST_MAX} pages of one site. It reads each page as the server sends it, before JavaScript, with the site's robots.txt, and runs these ${ids.length} of Needle's rules on it:`,
+    ...order.flatMap((area) => ["", `### ${area}`, "", ...byArea.get(area)]), "",
+    `A page with fewer than ${LOW_TEXT_WORDS} words in its server HTML is probably built with JavaScript, so the rules marked "not on a page with little server text" don't judge it. On a page that redirects or answers with an error, only the rules marked "also on a redirect or an error page" run: they are about the server's answer, not the page.`
+  ]);
+}
+
+/** The rules the list leaves out, each with its reason from URL_LIST_EXCLUDED. */
+function listExcluded() {
+  const ids = FINDING_IDS.filter((id) => Object.hasOwn(URL_LIST_EXCLUDED, id));
+  return generated("list-excluded", [
+    "| Finding | Why the list leaves it out |", "|---|---|",
+    ...ids.map((id) => `| [${mdText(FINDING_INFO[id].name, { cell: true })}](findings/${id}.md) | ${mdText(URL_LIST_EXCLUDED[id], { cell: true })} |`)
+  ]);
+}
+
+/** The results across pages, with their names and severities, as listSummary gives them for two pages that share both. */
+function listAcross() {
+  const row = (url) => ({ url, finalUrl: url, canonical: url, state: "ok", status: 200, lowText: false, indexability: { level: "good" },
+    title: "The same title", description: "The same description", findings: [] });
+  const { lines } = listSummary({ rows: [row("https://www.example.com/a/"), row("https://www.example.com/b/")] });
+  return generated("list-across", [
+    "| Result | Severity |", "|---|---|",
+    ...lines.map((l) => `| ${mdText(l.label, { cell: true })} | ${SEVERITY_LABEL[l.severity]} |`)
+  ]);
+}
+
+/** What a new docs/url-list.md starts with. */
+const URL_LIST_STUB = () => [
+  "# Many pages of one site", "",
+  todo("what the mode does, and what it doesn't."), "",
+  "## What the list checks", "",
+  listRules(), "",
+  "## What it leaves out", "",
+  listExcluded(), "",
+  "## Across pages", "",
+  todo("which pages are compared, and how."), "",
+  listAcross(), "",
+  "## Sources", "",
+  todo("one bullet per source, as on a finding's page."), ""
+].join("\n");
+
+/** The pages that aren't about one finding: path → the names of their generated parts. */
+const GUIDES = Object.freeze({ [SCORES]: ["weights", "ai-score"], [URL_LIST]: ["list-rules", "list-excluded", "list-across"] });
+/** Each generated part by name. */
+const PARTS = { weights, "ai-score": aiScore, "list-rules": listRules, "list-excluded": listExcluded, "list-across": listAcross };
+const STUBS = { [SCORES]: SCORES_STUB, [URL_LIST]: URL_LIST_STUB };
 
 /** A file's text with CRLF read as LF, or null when there is no file. */
 const readText = (file) => (existsSync(file) ? readFileSync(file, "utf8").replace(/\r\n/g, "\n") : null);
@@ -304,6 +499,10 @@ export function renderDocs(root = ROOT) {
   }
   const readme = read(INDEX);
   out.set(INDEX, readme === null ? README() : withBlock(readme, "index", index()));
+  for (const [path, blocks] of Object.entries(GUIDES)) {
+    const old = read(path);
+    out.set(path, old === null ? STUBS[path]() : blocks.reduce((text, name) => withBlock(text, name, PARTS[name]()), old));
+  }
   return out;
 }
 
@@ -319,7 +518,14 @@ export function staleDocs(root = ROOT) {
 // Run as a script (not imported by the tests).
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const stale = staleDocs(ROOT);
-  if (process.argv.includes("--check")) {
+  if (process.argv.includes("--complete")) {
+    const incomplete = incompleteDocs(ROOT);
+    if (incomplete.length) {
+      console.error(`Not complete:\n${incomplete.map((p) => `${p.path}: ${p.gaps.join("; ")}`).join("\n")}`);
+      process.exit(1);
+    }
+    console.log("docs/ is complete.");
+  } else if (process.argv.includes("--check")) {
     if (stale.length) {
       console.error(`Out of date (run node tools/docs.mjs):\n${stale.join("\n")}`);
       process.exit(1);

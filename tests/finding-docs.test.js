@@ -3,9 +3,10 @@
 // day it was checked, or "Needle's own rule" with what the limit is. tools/docs.mjs checks a page
 // (pageGaps); these tests run it on every page, and prove that it catches a stub and each kind of gap.
 //
-// The pages of the 63 IDs registered before 22a must be complete, except for a source still to quote
-// (SOURCE_TODO). A page added since may still be the stub tools/docs.mjs writes. Both can merge, but the
-// release gate in npm run package (added in a later step) is to refuse them, through incompleteDocs.
+// Every registered ID's page must be complete, the 63 written in 22a and every one added since. The stub
+// tools/docs.mjs writes for a new ID doesn't merge: CI runs npm run package on every push, and it refuses
+// an incomplete page through incompleteDocs (the release gate of step 22, tested in
+// tests/docs-gate-1.1.0.test.js). So a step that adds an ID writes its page in the same change.
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync, existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -47,15 +48,6 @@ const WRITTEN = [
   "schema-invalid", "schema-required", "schema-suggest", "sitemap", "thin", "title-long", "title-missing",
   "title-short", "viewport"
 ];
-/**
- * Pages written in 22a with a source still to quote, and what it is. They can merge with a TODO in their
- * Sources; the release gate (incompleteDocs) refuses them until the source is quoted. A page leaves this
- * list when it is complete.
- */
-const SOURCE_TODO = Object.freeze({
-  "noindex-bing": "Bing's own words that it reads noindex in a bingbot or msnbot meta tag and in a bingbot rule of the X-Robots-Tag header: its help page on robots meta tags loads its text with JavaScript"
-});
-
 let docs;
 let stubs;
 beforeAll(async () => {
@@ -66,17 +58,13 @@ beforeAll(async () => {
 const stubOf = (id) => stubs.get(`docs/findings/${id}.md`);
 
 /**
- * What the merge refuses: a page that isn't complete, unless it is the untouched stub of an ID added
- * since 22a or a page in SOURCE_TODO. The release gate refuses all of them.
+ * The findings' pages incompleteDocs refuses, by ID. It also judges docs/scores.md and docs/url-list.md
+ * (tests/docs-gate-1.1.0.test.js); these tests are about the findings' pages.
  * @param {string} root
- * @param {Date} today
- * @param {string[]} [written] - the IDs written in 22a
+ * @param {Date} day
  */
-function mergeRefused(root, today, written = WRITTEN) {
-  return docs.incompleteDocs(root, today).map((p) => path.basename(p.path, ".md"))
-    .filter((id) => !Object.hasOwn(SOURCE_TODO, id))
-    .filter((id) => written.includes(id) || !docs.isStub(existsSync(pageFile(id, root)) ? read(pageFile(id, root)) : ""));
-}
+const refusedPages = (root, day) => docs.incompleteDocs(root, day).filter((p) => p.path.startsWith("docs/findings/"))
+  .map((p) => path.basename(p.path, ".md"));
 
 /**
  * A folder with a page for every registered ID: `pages[id]` where given, a complete page otherwise.
@@ -121,31 +109,20 @@ describe("5. every page has its three sections, in order, written", () => {
   it("the 63 IDs written in 22a are all still registered, renamed or retired", () => {
     expect(WRITTEN.length).toBe(63);
     expect(WRITTEN.filter((id) => !FINDING_IDS.includes(FINDING_ID_RENAMES[id] ?? id) && !Object.hasOwn(FINDING_ID_RETIRED, id))).toEqual([]);
-    expect(Object.keys(SOURCE_TODO).filter((id) => !WRITTEN.includes(id))).toEqual([]);
   });
 
   it("each page written in 22a is complete: the sections in order, each written, no TODO, every source sound", () => {
-    const gaps = Object.fromEntries(WRITTEN.filter((id) => !Object.hasOwn(SOURCE_TODO, id))
+    const gaps = Object.fromEntries(WRITTEN
       .map((id) => [id, docs.pageGaps(page(id), LATEST)]).filter(([, g]) => g.length));
     expect(gaps).toEqual({});
   });
 
-  it("a page with a source still to quote has only that gap, and the release gate refuses it", () => {
-    for (const id of Object.keys(SOURCE_TODO)) {
-      const gaps = docs.pageGaps(page(id), LATEST);
-      expect(gaps.length, `${id} is complete now: take it out of SOURCE_TODO`).toBeGreaterThan(0);
-      expect(gaps.filter((g) => !/TODO/.test(g) && !/comment is left/.test(g))).toEqual([]);
-    }
-    const refused = docs.incompleteDocs(ROOT, LATEST).map((p) => path.basename(p.path, ".md"));
-    expect(Object.keys(SOURCE_TODO).filter((id) => !refused.includes(id))).toEqual([]);
+  it("every registered ID's page is complete, also an ID added since 22a: a stub doesn't merge", () => {
+    expect(refusedPages(ROOT, LATEST)).toEqual([]);
   });
 
-  it("every page is complete, or the untouched stub of an ID added since 22a", () => {
-    expect(mergeRefused(ROOT, LATEST)).toEqual([]);
-  });
-
-  it("that rule refuses a half-written page, a written ID's stub and a day after today, and lets a new ID's untouched stub through", () => {
-    // Four IDs written in 22a, in registry order; the first two play IDs added since. (FINDING_IDS itself
+  it("that rule refuses a new ID's untouched stub, a half-written page, a written ID's stub and a day after today", () => {
+    // Four IDs written in 22a, in registry order; the first plays an ID added since. (FINDING_IDS itself
     // starts with IDs added after 22a: the a11y-* IDs sort first.)
     const [newStub, newHalf, dated, oldStub] = FINDING_IDS.filter((id) => WRITTEN.includes(id));
     withRoot({
@@ -154,13 +131,12 @@ describe("5. every page has its three sections, in order, written", () => {
       [dated]: CLEAN_PAGE.replace("11 December 2026", "12 December 2026"),
       [oldStub]: stubOf(oldStub)
     }, (root) => {
-      const refusedOn = (day) => docs.incompleteDocs(root, day).map((p) => path.basename(p.path, ".md"));
-      // The release gate refuses every incomplete page, stubs too.
+      const refusedOn = (day) => refusedPages(root, day);
+      // Every incomplete page is refused, a new ID's untouched stub too.
+      expect(docs.isStub(read(pageFile(newStub, root)))).toBe(true);
       expect(refusedOn(DAY)).toEqual([newStub, newHalf, dated, oldStub]);
       // The day is passed on: a day later, the dated page is complete.
       expect(refusedOn(new Date(2026, 11, 12, 12))).toEqual([newStub, newHalf, oldStub]);
-      // The merge lets only the stub of an ID added since through.
-      expect(mergeRefused(root, DAY, WRITTEN.filter((id) => id !== newStub && id !== newHalf))).toEqual([newHalf, dated, oldStub]);
     });
   });
 
@@ -275,10 +251,13 @@ describe("what a page says matches the code and its sources", () => {
     expect(text).toContain("](https://developers.google.com/search/docs/appearance/page-experience)");
   });
 
-  it("a finding that rests on tests by others lists them under Further reading, never under Sources", () => {
-    const resting = WRITTEN.filter((id) => /tests by others/i.test(page(id).split("<!-- /generated -->")[0]));
-    expect(resting.length).toBeGreaterThan(0);
-    expect(resting.filter((id) => !/^## Further reading\n[\s\S]*\]\(https:\/\//m.test(page(id)))).toEqual([]);
+  it("a page that names tests by others lists them under Further reading, never under Sources, and no finding's text rests on them", () => {
+    const naming = WRITTEN.filter((id) => /tests? by others/i.test(page(id)));
+    expect(naming.length).toBeGreaterThan(0);
+    expect(naming.filter((id) => !/^## Further reading\n[\s\S]*\]\(https:\/\//m.test(page(id)))).toEqual([]);
+    expect(naming.filter((id) => /tests? by others/i.test(page(id).split(/^## Sources$/m)[1]?.split(/^## /m)[0] ?? ""))).toEqual([]);
+    // The finding's own words, in the generated facts block, quote no such test.
+    expect(WRITTEN.filter((id) => /tests? by others/i.test(page(id).split("<!-- /generated -->")[0]))).toEqual([]);
   });
 
   it.each([
@@ -434,7 +413,7 @@ describe("the checks catch a stub and every kind of gap (mutation proof)", () =>
   });
 
   it("incompleteDocs reports a missing page by its path, for the package gate", () => {
-    const gaps = docs.incompleteDocs(path.join(ROOT, "tests"), DAY);
+    const gaps = docs.incompleteDocs(path.join(ROOT, "tests"), DAY).filter((p) => p.path.startsWith("docs/findings/"));
     expect(gaps.length).toBe(FINDING_IDS.length);
     expect(gaps[0].path).toMatch(/^docs\/findings\/[a-z0-9-]+\.md$/);
     expect(gaps[0].gaps.join(" ")).toContain("missing");

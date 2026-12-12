@@ -160,7 +160,7 @@ describe("lib/export.js: the report's AI section opens with the product verdicts
     const at = (el) => kids.indexOf(el);
     const below = kids.filter((el) => /\bbelow\b/.test(el.textContent));
     expect(below.map((el) => el.textContent)).toEqual([
-      "Cloudflare manages this robots.txt. Its AI Crawl Control may also block AI bots at the network level (HTTP 403), even ones allowed below.",
+      "Cloudflare manages this robots.txt. Its AI Crawl Control may also block AI bots at the network level (HTTP 403 or 402), even ones allowed below.",
       "robots.txt could not be read, so the bots below are unknown and the score does not count them."]);
     const bots = kids.find((el) => el.textContent === "AI crawler access (robots.txt)");
     const sources = ai.querySelector(".ai-products-sources");

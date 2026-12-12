@@ -6,6 +6,9 @@ Where a rule rests on official documentation, its page quotes it with the date i
 
 In Needle, severity orders the list, from critical to low. It is Needle's judgement of how much a problem can cost, not a measured effect. On a page set to noindex, Needle leaves out the findings that only matter in search results, and says so.
 
+- [How the scores are computed](scores.md): the indexing verdict, the checklist score and the AI readiness score.
+- [Many pages of one site](url-list.md): which rules Compare runs on a list of pages, and which it leaves out.
+
 ## Findings
 
 <!-- generated:index (node tools/docs.mjs) -->

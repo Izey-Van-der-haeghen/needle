@@ -3,7 +3,7 @@
 // the same zip, byte for byte. Runs the real tools/package.mjs in a copy of the project and reads
 // the zip's own headers.
 import { it, expect } from "vitest";
-import { cpSync, mkdtempSync, readFileSync, utimesSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
@@ -42,7 +42,11 @@ function build(dir) {
 
 it("gives every file in the zip the same fixed time, so the same files always build the same zip", () => {
   const dir = mkdtempSync(path.join(tmpdir(), "needle-zip-"));
-  for (const f of [...INCLUDE, "tools", "package.json", "package-lock.json"]) cpSync(path.join(ROOT, f), path.join(dir, f), { recursive: true });
+  // docs/ and the findings' triggers too: the package refuses to build while docs/ is incomplete or out of date.
+  for (const f of [...INCLUDE, "tools", "package.json", "package-lock.json", "docs", "tests/fixtures/finding-triggers.js"]) {
+    mkdirSync(path.dirname(path.join(dir, f)), { recursive: true });
+    cpSync(path.join(ROOT, f), path.join(dir, f), { recursive: true });
+  }
 
   const first = build(dir);
   const entries = zipEntries(first);
