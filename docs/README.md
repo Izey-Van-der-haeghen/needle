@@ -59,6 +59,7 @@ In Needle, severity orders the list, from critical to low. It is Needle's judgem
 | Finding | ID | Severity |
 |---|---|---|
 | [Images without an alt attribute](findings/img-alt.md) | `img-alt` | Medium |
+| [Alt texts that don't describe the image](findings/img-alt-quality.md) | `img-alt-quality` | Low |
 | [Images shown larger than the file](findings/img-blurry.md) | `img-blurry` | Low |
 | [Images that don't load](findings/img-broken.md) | `img-broken` | High |
 | [Images without width and height](findings/img-dims.md) | `img-dims` | Low |
@@ -124,6 +125,16 @@ In Needle, severity orders the list, from critical to low. It is Needle's judgem
 | Finding | ID | Severity |
 |---|---|---|
 | [No og:image](findings/og-image.md) | `og-image` | Low |
+
+### Accessibility
+
+| Finding | ID | Severity |
+|---|---|---|
+| [ARIA references to a missing ID](findings/a11y-aria-ref.md) | `a11y-aria-ref` | Low |
+| [Buttons without a name](findings/a11y-button-name.md) | `a11y-button-name` | Medium |
+| [Form fields without a label](findings/a11y-field-label.md) | `a11y-field-label` | Medium |
+| [Links without text](findings/a11y-link-name.md) | `a11y-link-name` | Medium |
+| [Elements with a positive tabindex](findings/a11y-tabindex.md) | `a11y-tabindex` | Low |
 
 <!-- /generated -->
 

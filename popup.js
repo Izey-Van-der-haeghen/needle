@@ -37,6 +37,7 @@ import { aiProductVerdicts } from './lib/ai-verdict.js';
 import { aiProductsHtml, aiProductsSummary, AI_PRODUCTS_ANNOUNCE_MS, usagePrefsHtml } from './lib/views/ai-products.js';
 import { refreshRowsHtml } from './lib/views/refresh.js';
 import { platformCardHtml } from './lib/views/platform.js';
+import { a11yCardHtml, a11yCardInnerHtml } from './lib/views/a11y.js';
 import { readUsagePrefs } from './lib/ai-prefs.js';
 import { snapshotOf, recordSnapshot } from './lib/changes.js';
 import { termFrequency, keywordPlacement } from './lib/terms.js';
@@ -2663,6 +2664,9 @@ async function recheckImages() {
     const bytes = new Map(onpageData.images.filter((i) => i.bytes).map((i) => [i.src, i.bytes]));
     fresh.images.forEach((i) => { if (!i.bytes && bytes.has(i.src)) i.bytes = bytes.get(i.src); });
     onpageData.images = fresh.images;
+    // content.js numbered its accessibility items anew with the images: keep the two from one reading.
+    onpageData.a11y = fresh.a11y;
+    renderA11yCard();
     redrawImages();
     announce(lazyNote(getBodyImages()) || 'Images checked again');
     ($('recheck-images') || $('images-card')?.querySelector('summary'))?.focus({ preventScroll: true });
@@ -2673,11 +2677,23 @@ async function recheckImages() {
   }
 }
 
-/** Apply the image rules again and redraw what depends on them: the Images card and the verdict. */
+/**
+ * Apply the image rules again and redraw what depends on them: the Images card and the verdict. Accessibility
+ * basics reads alt texts, not sizes, so it stays as it is (and keeps the reader's place in it).
+ */
 function redrawImages() {
   applyImageRules(onpageData.images, imageRules);
   renderImagesCard();
   renderVerdict();
+}
+
+/** Draw Accessibility basics again in place, after "Check again" read the page anew: its rows count the page's images too. */
+function renderA11yCard() {
+  const card = $('a11y-card');
+  if (!card) return;
+  const inner = a11yCardInnerHtml(onpageData);
+  card.hidden = !inner;
+  rerender(card, inner);
 }
 
 function renderImagesCard() {
@@ -3031,6 +3047,7 @@ function renderOnpage(d, age) {
       </div>
     </details>
 
+    ${a11yCardHtml(d)}
   `;
 }
 

@@ -121,7 +121,42 @@
     const photo = (n, more) => ({ ...noAlt, domIndex: 10 + n, src: `${noAlt.src}?photo=${n}`, ...more });
     p.images.push(photo(1, { altMissing: false, alt: "Wheel", upscaled: true }), photo(2, { altMissing: false, alt: "Chain", brokenLoad: true }), photo(3), photo(4));
     return Object.assign(p, { viewport: "", lang: "", canonical: "", description: "", descriptionOutsideHead: true, og: { ...p.og, image: "" } });
-  })() : FX.onpage;
+  })() : q.has("a11y") ? a11yPage() : FX.onpage;
+
+  // a11y=1: Accessibility basics with something in every row (step 20). The demo page has no form, and every
+  // link and button on it has a name (C14), so this state's page adds content.js's a11y reply: 24 form
+  // fields without a label (a list long enough for its skip button and "…and 4 more."), an icon link and a link around the
+  // photo without alt text (counted once, under images without an alt attribute), an icon button and an image
+  // button, a positive tabindex and a missing aria-describedby id; and photos whose alt texts are a file
+  // name, a placeholder word, one shared by three files and one that starts with "Photo of". Every kind of
+  // note shows. The elements aren't on the demo page: the crosshairs answer as if they were.
+  function a11yPage() {
+    const p = clone(FX.onpage);
+    const hero = p.images.find((i) => i.context === "main" && !i.altMissing);
+    const noAlt = p.images.find((i) => i.altMissing);
+    const photo = (n, alt) => ({ ...hero, domIndex: 20 + n, src: `${hero.src}?photo=${n}`, alt, altMissing: false });
+    p.images.push(photo(1, "IMG_5120.jpg"), photo(2, "Photo"), photo(3, "Bike on the stand"), photo(4, "Bike on the stand"), photo(5, "Bike on the stand"), photo(6, "Photo of the workshop door"));
+    const el = (i, desc, more = {}) => ({ i, tag: desc.match(/^[a-z]+/)[0], desc, context: "main", ...more });
+    const FIELDS = ["email", "phone", "postcode", "street", "city", "bike-brand", "bike-model", "frame-size", "repair-date", "repair-time", "notes", "voucher"];
+    // 24 fields: the list draws 20 and says how many more.
+    const fields = [...FIELDS, ...FIELDS.map((f) => `second-${f}`)].map((name, i) => el(i, `input[type=text][name=${name}]`));
+    const links = [el(24, "a.social-icon", { href: `${new URL(FX.url).origin}/instagram/`, context: "footer" }), el(25, "a.photo-link", { href: FX.url, imgs: [noAlt.domIndex] })];
+    p.a11y = {
+      v: 1,
+      checked: { fields: 26, links: 5000, buttons: 4, tabindex: 2, aria: 3 },
+      counts: { fieldsNoLabel: fields.length, linksNoName: links.length, buttonsNoName: 2, positiveTabindex: 1, ariaMissingRefs: 1, notChecked: 1 },
+      items: {
+        fieldsNoLabel: fields,
+        linksNoName: links,
+        buttonsNoName: [el(26, "button.menu-toggle", { context: "header" }), el(27, "input[type=image][name=search]", { context: "header", image: true })],
+        positiveTabindex: [el(28, "a.book-now", { value: "1" })],
+        ariaMissingRefs: [el(29, "input#email", { attr: "aria-describedby", ids: ["email-hint"] })]
+      },
+      imageLinks: [[noAlt.domIndex]],
+      capped: { fields: false, links: true, buttons: false, tabindex: false, aria: false }
+    };
+    return p;
+  }
 
   // The demo site's home page and favicon, for "Check the home page" (step 11): one site name in WebSite
   // data and og:site_name, and a 32×32 PNG favicon. The favicon is asked for its headers only, so it has
@@ -347,6 +382,18 @@
       if (!top3) return;
       watch.disconnect();
       top3.click();
+    });
+    watch.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  // a11y=1: open every list in the Accessibility basics card once, when the popup first draws it, the way a
+  // reader would, so the full check reads each crosshair and the skip button. The card opens itself.
+  if (q.has("a11y")) {
+    const watch = new MutationObserver(() => {
+      const card = document.getElementById("a11y-card");
+      if (!card) return;
+      watch.disconnect();
+      card.querySelectorAll("details.sub").forEach((d) => { d.open = true; });
     });
     watch.observe(document.documentElement, { childList: true, subtree: true });
   }

@@ -68,7 +68,9 @@ const PINNED = [
   "meta-refresh", "meta-refresh-reload",
   "title-rewrite",
   // Step 11's Check the home page.
-  "favicon", "site-name"
+  "favicon", "site-name",
+  // Step 20's Accessibility basics.
+  "a11y-field-label", "a11y-link-name", "a11y-button-name", "a11y-tabindex", "a11y-aria-ref", "img-alt-quality"
 ];
 
 /** The findings a noindex page left out before they became a flag on each entry (lib/findings.js at 32a9914). */

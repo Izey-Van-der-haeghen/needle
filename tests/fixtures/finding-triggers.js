@@ -65,6 +65,15 @@ const ld = (raw) => ({ type: [].concat(raw["@type"]).join(", "), raw });
 const serverHtmlView = ({ headings = [], refresh = null } = {}) => ({ text: "", textCut: false, headings, headingCount: headings.length,
   linkKeys: [], linkCount: 0, linksCut: false, types: [], invalidJsonLd: 0, refresh, refreshNoscript: null, truncated: false, garbled: false });
 const MOVED = "https://www.example.com/new-guide/";
+/** One element in content.js's a11y reply: its index, tag and descriptor. */
+const el = (i, desc, over = {}) => ({ i, tag: desc.match(/^[a-z]+/)[0], desc, context: "main", ...over });
+/** content.js's a11y reply (N2) with these items, each counted; a check without items found nothing. */
+const a11y = (items = {}) => {
+  const all = { fieldsNoLabel: [], linksNoName: [], buttonsNoName: [], positiveTabindex: [], ariaMissingRefs: [], ...items };
+  return { v: 1, checked: { fields: 2, links: 10, buttons: 3, tabindex: 1, aria: 1 },
+    counts: { ...Object.fromEntries(Object.entries(all).map(([k, list]) => [k, list.length])), notChecked: 0 }, items: all, imageLinks: [],
+    capped: { fields: false, links: false, buttons: false, tabindex: false, aria: false } };
+};
 /** The server check of a page whose server HTML refreshes (a meta refresh read into its view), or whose answer has a Refresh header. */
 const refreshed = (delay, url = MOVED) => ({ raw: { robots: "", wordCount: 600, view: serverHtmlView({ refresh: { delay, url, self: url === URL_ } }) } });
 const refreshHeader = (value) => ({ headers: { refresh: value }, raw: { robots: "", wordCount: 600, view: serverHtmlView() } });
@@ -288,7 +297,20 @@ export const TRIGGERS = {
   "eeat": [{ note: "", input: input({ onpage: bareArticle, geo: { eeat: analyzeEEAT(bareArticle) } }) }],
 
   // ----- Social -----
-  "og-image": [{ note: "", input: input({ onpage: { og: { title: "A clear title" } } }) }]
+  "og-image": [{ note: "", input: input({ onpage: { og: { title: "A clear title" } } }) }],
+
+  // ----- Accessibility -----
+  // content.js's a11y reply (N2), with one problem of a kind; lib/a11y.js turns it into the finding.
+  "a11y-field-label": [{ note: "", input: input({ onpage: { a11y: a11y({ fieldsNoLabel: [el(0, "input[type=email][name=email]")] }) } }) }],
+  "a11y-link-name": [{ note: "", input: input({ onpage: { a11y: a11y({ linksNoName: [el(0, "a.icon", { href: "https://www.example.com/contact/" })] }) } }) }],
+  "a11y-button-name": [
+    { note: "a button without text", input: input({ onpage: { a11y: a11y({ buttonsNoName: [el(0, "button.modal__close")] }) } }) },
+    { note: "an image button without alt text", input: input({ onpage: { a11y: a11y({ buttonsNoName: [el(0, "input[type=image][name=go]", { image: true })] }) } }) },
+    { note: "both", input: input({ onpage: { a11y: a11y({ buttonsNoName: [el(0, "button.modal__close"), el(1, "input[type=image][name=go]", { image: true })] }) } }) }
+  ],
+  "a11y-tabindex": [{ note: "", input: input({ onpage: { a11y: a11y({ positiveTabindex: [el(0, "div.promo", { value: "3" })] }) } }) }],
+  "a11y-aria-ref": [{ note: "", input: input({ onpage: { a11y: a11y({ ariaMissingRefs: [el(0, "input#email", { attr: "aria-describedby", ids: ["email-hint"] })] }) } }) }],
+  "img-alt-quality": [{ note: "", input: input({ onpage: { images: [image(1, { alt: "IMG_4512.jpg" })], a11y: a11y() } }) }]
 };
 
 /**

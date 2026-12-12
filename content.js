@@ -44,6 +44,8 @@
 
   const pageLinks = [];
   const pageImages = [];
+  const a11yEls = []; // the elements behind the a11y items (N2), by their `i`, with their descriptor as read: {el, desc}
+  let a11yRebuilt = false; // the list was built again during this request (HIGHLIGHT or HIGHLIGHT_ISSUES)
   const highlighted = new WeakMap(); // element -> its own outline, while a HIGHLIGHT is showing
   let lastLinkFilter = null; // last HIGHLIGHT_LINKS filter, so GET_RENDERED can put the overlay back
 
@@ -546,7 +548,272 @@
       if (!el && target.href) el = collectLinks().find((a) => hrefOf(a) === target.href) || null;
       return el;
     }
+    if (target?.kind === "a11y") {
+      // A saved result, or a page changed since: build the list again, at most once per request (a
+      // request's targets are all looked up before its microtasks run). The element counts only if it is
+      // the same kind of element with the descriptor it had when the list was read, so a list filled by a
+      // later read never shows another element, and a class the page adds later (an open menu) doesn't lose it.
+      const at = () => (typeof target.index === "number" ? a11yEls[target.index] : null);
+      let entry = at();
+      if ((!entry || !document.contains(entry.el)) && !a11yRebuilt) {
+        a11yRebuilt = true;
+        queueMicrotask(() => { a11yRebuilt = false; });
+        collectA11y();
+        entry = at();
+      }
+      if (!entry || !document.contains(entry.el) || entry.el.localName !== target.tag || (target.desc != null && entry.desc !== target.desc)) return null;
+      return entry.el;
+    }
     return null;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Accessibility basics (N2): common problems a script can spot
+  // ---------------------------------------------------------------------------
+
+  // Counts are exact up to these caps; each check lists at most A11Y_ITEMS elements.
+  const A11Y_CAP = { fields: 2000, links: 5000, buttons: 2000, tabindex: 2000, aria: 2000 };
+  const A11Y_ITEMS = 100;
+  // Icon fonts draw from the Private Use Areas; zero-width characters and a soft hyphen draw nothing.
+  const NO_NAME_CHARS = /[\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}\u{100000}-\u{10FFFD}\u{200B}-\u{200D}\u{2060}\u{FEFF}\u{AD}]/gu;
+  const hasNameText = (s) => /\S/.test(String(s ?? "").slice(0, 2000).replace(NO_NAME_CHARS, ""));
+  /**
+   * At most n code points of a page string, whitespace collapsed; "…" where cut. Control and format
+   * characters (direction marks, zero-width ones) become CSS escapes ("\202e "), so they can't turn a
+   * line around or hide in a descriptor, and the descriptor still reads as a selector.
+   */
+  const a11yCut = (s, n) => {
+    const c = Array.from(String(s ?? "").slice(0, 4 * n).replace(/\s+/g, " ").trim()
+      .replace(/[\p{Cc}\p{Cf}]/gu, (ch) => `\\${ch.codePointAt(0).toString(16)} `).trim());
+    return c.length > n ? `${c.slice(0, n - 1).join("")}…` : c.join("");
+  };
+  // Field types a placeholder names (HTML-AAM): text-like inputs; an unknown type is a text field.
+  const PLACEHOLDER_TYPES = new Set(["text", "search", "url", "tel", "email", "password", "number"]);
+  const BUTTON_INPUTS = new Set(["button", "submit", "reset", "image"]);
+  const firstRole = (el) => (el.getAttribute("role") || "").trim().split(/\s+/)[0].toLowerCase();
+
+  /** The first 20 ids of an IDREF list, read without splitting the whole attribute. */
+  function idrefs(el, attr) {
+    const s = el.getAttribute(attr) || "";
+    const out = [];
+    const re = /[^\t\n\f\r ]+/g;
+    for (let m; out.length < 20 && (m = re.exec(s));) out.push(m[0]);
+    return out;
+  }
+
+  /**
+   * A short, CSS-like descriptor: the tag, then #id or the first two classes, then an input's type (when
+   * it has one) and a field's name, then a role. At most 80 characters. The crosshair compares it to find the same element again.
+   */
+  function describeEl(el) {
+    let d = el.localName;
+    const id = attrOf(el, "id").slice(0, 200).trim();
+    if (id) d += `#${id}`;
+    else d += attrOf(el, "class").slice(0, 400).trim().split(/\s+/).filter(Boolean).slice(0, 2).map((c) => `.${c}`).join("");
+    if (el.localName === "input" && el.hasAttribute("type")) d += `[type=${el.type}]`;
+    const name = attrOf(el, "name").slice(0, 200).trim();
+    if (name && /^(input|select|textarea)$/.test(el.localName)) d += `[name=${name}]`;
+    const role = firstRole(el).slice(0, 40);
+    if (role && el.localName !== "button") d += `[role=${role}]`;
+    return a11yCut(d, 80);
+  }
+
+  /**
+   * What a node's own subtree says as a name, for links, buttons, labels and aria-labelledby targets:
+   * text (not in aria-hidden, script, style, noscript or template; an svg's <title> is text too), an
+   * image's alt or title, a descendant's title, aria-label or aria-labelledby. Private Use Area glyphs are
+   * no name. "custom": nothing found, but a custom element or a shadow root may hold one. Also returns the
+   * elements walked (at most 50), for their generated content, and, for a link with only images, the
+   * images without an alt attribute.
+   */
+  function contentName(root, refText) {
+    const els = [];
+    const imgs = [];
+    let custom = root.localName.includes("-") || !!root.shadowRoot;
+    let other = false; // something besides images without alt
+    const stack = [...root.childNodes].reverse();
+    let seen = 0;
+    while (stack.length) {
+      const n = stack.pop();
+      // A link or button with this much inside has a name somewhere; reading on would only cost time.
+      if (++seen > 2000) return { named: true };
+      if (n.nodeType === 3) { if (hasNameText(n.data)) return { named: true }; continue; }
+      if (n.nodeType !== 1) continue;
+      const tag = n.localName;
+      if (tag === "script" || tag === "style" || tag === "noscript" || tag === "template") continue;
+      if ((n.getAttribute("aria-hidden") || "").trim().toLowerCase() === "true") continue;
+      if (hasNameText(n.getAttribute("aria-label")) || idrefs(n, "aria-labelledby").some(refText)) return { named: true };
+      if (tag === "img") {
+        if (hasNameText(n.getAttribute("alt")) || hasNameText(n.getAttribute("title"))) return { named: true };
+        if (n.hasAttribute("alt")) other = true;
+        else imgs.push(n);
+        continue;
+      }
+      if (hasNameText(n.getAttribute("title"))) return { named: true };
+      if (tag.includes("-") || n.shadowRoot) custom = true;
+      if (els.length < 50) els.push(n);
+      for (let i = n.childNodes.length - 1; i >= 0; i--) stack.push(n.childNodes[i]);
+    }
+    return { named: false, custom, els, imgs: !other ? imgs : [] };
+  }
+
+  /**
+   * Generated content (::before, ::after) of the element and its descendants: "name" when it holds text,
+   * "" when there is none or only icon-font glyphs. attr() and counter() can't be read here: a name.
+   */
+  function pseudoName(els) {
+    for (const el of els) {
+      for (const which of ["::before", "::after"]) {
+        let c;
+        try { c = String(getComputedStyle(el, which).content || ""); } catch { continue; }
+        if (!c || c === "none" || c === "normal") continue;
+        // Too long to judge cheaply (the patterns below would take seconds): when in doubt, a name.
+        if (c.length > 4000) return true;
+        if (/\b(attr|counters?)\(/i.test(c)) return true;
+        // Strings only; url(…) is an image, and its alt text follows a "/" as another string.
+        const rest = c.replace(/url\((?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|[^)]*)\)/gi, "");
+        for (const m of rest.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/g)) {
+          const text = (m[1] ?? m[2]).replace(/\\([0-9a-f]{1,6})\s?|\\(.)/gi, (_, hex, ch) => (hex ? String.fromCodePoint(Math.min(parseInt(hex, 16), 0x10ffff) || 0xfffd) : ch));
+          if (hasNameText(text)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** Out of reach of a screen reader: hidden, aria-hidden, inert or Needle's own. */
+  function a11yHidden(el) {
+    if (el.closest('[aria-hidden="true" i], [inert], [data-needle-inserted]')) return true;
+    return typeof el.checkVisibility === "function" ? !el.checkVisibility({ visibilityProperty: true }) : isHidden(el);
+  }
+
+  /**
+   * N2's checks: form fields without a label, links without text, buttons without a name, positive
+   * tabindex, and aria-labelledby or aria-describedby naming an id that isn't on the page. Fills a11yEls.
+   * Never reads a field's value or state.
+   * @param {(el: Element) => string} [categorize] - where an item sits; left out when only a11yEls is needed
+   * @param {Element[]} [images] - the page's <img> elements by index (pageImages), for image-only links
+   */
+  function collectA11y(categorize = null, images = null) {
+    a11yEls.length = 0;
+    const checked = { fields: 0, links: 0, buttons: 0, tabindex: 0, aria: 0 };
+    const counts = { fieldsNoLabel: 0, linksNoName: 0, buttonsNoName: 0, positiveTabindex: 0, ariaMissingRefs: 0, notChecked: 0 };
+    const items = { fieldsNoLabel: [], linksNoName: [], buttonsNoName: [], positiveTabindex: [], ariaMissingRefs: [] };
+    const capped = { fields: false, links: false, buttons: false, tabindex: false, aria: false };
+    const imageLinks = [];
+    const imgIndex = images ? new Map(images.map((img, i) => [img, i])) : null;
+    const textOf = new Map();
+    // An aria-labelledby target with text gives a name, hidden or not (accname 2B), and so does an
+    // aria-label or an image's alt on it or inside it. Followed one step only, as accname does.
+    const refText = (id) => {
+      const t = document.getElementById(id);
+      if (!t) return false;
+      if (!textOf.has(t)) textOf.set(t, hasNameText(t.textContent) || hasNameText(t.getAttribute("aria-label")) || hasNameText(t.getAttribute("alt")) || contentName(t, () => false).named);
+      return textOf.get(t);
+    };
+    const own = (el) => !el.closest("[data-needle-inserted]");
+    const scan = (selector, cap, kind) => {
+      const all = document.querySelectorAll(selector);
+      const out = [];
+      for (const el of all) {
+        if (!own(el)) continue;
+        if (out.length === cap) { capped[kind] = true; break; }
+        out.push(el);
+      }
+      return out;
+    };
+    const add = (key, el, extra = {}) => {
+      counts[key]++;
+      if (items[key].length >= A11Y_ITEMS) return;
+      const desc = describeEl(el);
+      a11yEls.push({ el, desc });
+      const it = { i: a11yEls.length - 1, tag: el.localName, desc, ...extra };
+      if (categorize) it.context = categorize(el);
+      items[key].push(it);
+    };
+    const labelled = (el) => hasNameText(el.getAttribute("aria-label")) || idrefs(el, "aria-labelledby").some(refText) || hasNameText(el.getAttribute("title"));
+    // A <label> is named by its content, as a link is: text, an image's alt, an aria-label inside it (HTML-AAM).
+    const byLabels = (el) => [...(el.labels || [])].some((l) => {
+      if (hasNameText(l.textContent)) return true;
+      const c = contentName(l, refText);
+      return c.named || c.custom || pseudoName([l, ...c.els]); // a custom element inside: can't tell, so named
+    });
+    const each = (list, fn) => list.forEach((el) => { try { fn(el); } catch { counts.notChecked++; } });
+
+    // Form fields.
+    const fields = scan("input, select, textarea", A11Y_CAP.fields, "fields").filter((el) => el.localName !== "input" || !(el.type === "hidden" || BUTTON_INPUTS.has(el.type)));
+    checked.fields = fields.length;
+    each(fields, (el) => {
+      if (labelled(el) || byLabels(el)) return;
+      const textLike = el.localName === "textarea" || (el.localName === "input" && PLACEHOLDER_TYPES.has(el.type));
+      if (textLike && (hasNameText(el.getAttribute("placeholder")) || hasNameText(el.getAttribute("aria-placeholder")))) return;
+      if (!a11yHidden(el)) add("fieldsNoLabel", el);
+    });
+
+    // Elements named by their content, links and buttons alike: text, generated content, custom elements.
+    const nameless = (el) => {
+      const c = contentName(el, refText);
+      if (c.named || pseudoName([el, ...c.els])) return null;
+      return c;
+    };
+
+    // Links ("#" links too). A link with role=button is a button.
+    const links = scan("a[href]", A11Y_CAP.links, "links").filter((a) => firstRole(a) !== "button");
+    checked.links = links.length;
+    each(links, (a) => {
+      if (labelled(a)) return;
+      const c = nameless(a);
+      if (!c || a11yHidden(a)) return;
+      if (c.custom) { counts.notChecked++; return; }
+      const raw = a.getAttribute("href") || "";
+      let href;
+      try { href = new URL(raw, document.baseURI).href; } catch { href = raw; }
+      const imgs = imgIndex && c.imgs.length ? c.imgs.map((img) => imgIndex.get(img)).filter((i) => i != null).slice(0, 5) : [];
+      if (imgs.length) imageLinks.push(imgs);
+      add("linksNoName", a, { href: a11yCut(href, 300), ...(imgs.length ? { imgs } : {}) });
+    });
+
+    // Buttons: <button>, button-like inputs, and anything whose role is button.
+    const buttons = scan('button, input[type="button" i], input[type="submit" i], input[type="reset" i], input[type="image" i], [role~="button" i]', A11Y_CAP.buttons, "buttons")
+      .filter((el) => el.localName === "button" || el.localName === "input" || firstRole(el) === "button");
+    checked.buttons = buttons.length;
+    each(buttons, (el) => {
+      if (el.localName === "input") {
+        // Submit and reset have default names; an image button is named by its alt.
+        if (el.type === "submit" || el.type === "reset" || labelled(el) || byLabels(el)) return;
+        if (el.type === "image" ? hasNameText(el.getAttribute("alt")) : hasNameText(el.getAttribute("value"))) return;
+        if (!a11yHidden(el)) add("buttonsNoName", el, el.type === "image" ? { image: true } : {});
+        return;
+      }
+      if (labelled(el) || (el.localName === "button" && byLabels(el))) return;
+      const c = nameless(el);
+      if (!c || a11yHidden(el)) return;
+      if (c.custom) { counts.notChecked++; return; }
+      add("buttonsNoName", el);
+    });
+
+    // Positive tabindex: aria-hidden leaves an element in the keyboard order, so only what can't be focused is skipped.
+    const tabbed = scan("[tabindex]", A11Y_CAP.tabindex, "tabindex");
+    checked.tabindex = tabbed.length;
+    each(tabbed, (el) => {
+      const raw = el.getAttribute("tabindex") || "";
+      if (!(parseInt(raw, 10) > 0) || el.closest("[inert]")) return;
+      if (typeof el.checkVisibility === "function" ? !el.checkVisibility({ visibilityProperty: true }) : isHidden(el)) return;
+      add("positiveTabindex", el, { value: a11yCut(raw, 20) });
+    });
+
+    // ARIA references to ids that aren't on the page: one per element and attribute.
+    const refs = scan("[aria-labelledby], [aria-describedby]", A11Y_CAP.aria, "aria");
+    each(refs, (el) => {
+      for (const attr of ["aria-labelledby", "aria-describedby"]) {
+        if (!el.hasAttribute(attr)) continue;
+        checked.aria++;
+        const missing = [...new Set(idrefs(el, attr).filter((id) => !document.getElementById(id)))];
+        if (missing.length && !a11yHidden(el)) add("ariaMissingRefs", el, { attr, ids: missing.slice(0, 5).map((id) => a11yCut(id, 40)) });
+      }
+    });
+
+    return { v: 1, checked, counts, items, imageLinks, capped };
   }
 
   /**
@@ -919,6 +1186,9 @@
       };
     });
 
+    // N2: names, positive tabindex and ARIA references, after the images (an image-only link names them).
+    const a11y = collectA11y(categorize, pageImages);
+
     const seenSrcs = new Set(imgEls.map(i => i.src));
     const images = [...imgEls, ...bgImages.filter(b => !seenSrcs.has(b.src))];
     const imagesByContext = { header: 0, nav: 0, breadcrumb: 0, main: 0, sidebar: 0, footer: 0, other: 0 };
@@ -1052,6 +1322,8 @@
       links: { internal, external, nofollow, broken, total: linkDetails.length, byContext, details: linkDetails },
       images,
       imagesByContext,
+      // N2 Accessibility basics: counts exact up to the scan caps, at most 100 items per check, every string capped.
+      a11y,
       // An AMP page, or a page with an AMP version: Discover may show large images without max-image-preview.
       amp: document.documentElement.hasAttribute("amp") || document.documentElement.hasAttribute("\u26a1") || !!document.querySelector('link[rel~="amphtml" i]'),
       schema,

@@ -68,6 +68,7 @@ Each polyfill fills a gap jsdom has that `content.js` needs. They are approximat
 | `Element.scrollIntoView` | `HIGHLIGHT` | a no-op; spy on it with `vi.spyOn(page.window.Element.prototype, "scrollIntoView")` |
 | `HTMLImageElement.loading` | lazy detection | reflects the attribute: `"lazy"` in any case, otherwise `"eager"` |
 | `performance.getEntriesByType` | image bytes, `oversized` | `options.resourceEntries` for `"resource"`, `[]` for anything else |
+| `getComputedStyle(el, "::before" / "::after")` | generated content in accessible names (icon fonts) | `data-test-before` / `data-test-after` on the element give the computed `content`, quotes included (`'""'`, `'"Menu"'`); without one it is `"none"`. Every other property of a pseudo-element is `""`. Calls without a pseudo-element go to jsdom. |
 
 `data-test-rect` attributes are part of the HTML, so they add a little to `htmlLen` and lower `textRatio` slightly.
 

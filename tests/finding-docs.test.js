@@ -145,7 +145,9 @@ describe("5. every page has its three sections, in order, written", () => {
   });
 
   it("that rule refuses a half-written page, a written ID's stub and a day after today, and lets a new ID's untouched stub through", () => {
-    const [newStub, newHalf, dated, oldStub] = FINDING_IDS;
+    // Four IDs written in 22a, in registry order; the first two play IDs added since. (FINDING_IDS itself
+    // starts with IDs added after 22a: the a11y-* IDs sort first.)
+    const [newStub, newHalf, dated, oldStub] = FINDING_IDS.filter((id) => WRITTEN.includes(id));
     withRoot({
       [newStub]: stubOf(newStub),
       [newHalf]: replaceSection(stubOf(newHalf), "How to fix it", "Add the canonical tag in the theme's header template."),

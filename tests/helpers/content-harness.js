@@ -326,6 +326,18 @@ function installPolyfills(window, { width, height, resourceEntries, media }) {
     }
   });
 
+  // jsdom has no pseudo-elements: getComputedStyle(el, "::before") logs "not implemented" and
+  // returns the element's own style. A test gives an element generated content with
+  // data-test-before / data-test-after: the computed `content` as Chrome returns it, quotes
+  // included ('"Menu"', '""'). Without one, a pseudo-element's content is "none", as in Chrome.
+  const nativeComputedStyle = window.getComputedStyle.bind(window);
+  window.getComputedStyle = function (el, pseudo) {
+    const which = /^::?(before|after)$/i.exec(String(pseudo ?? ""))?.[1].toLowerCase();
+    if (!which) return nativeComputedStyle(el, pseudo);
+    const content = el.getAttribute(`data-test-${which}`) ?? "none";
+    return { content, getPropertyValue: (name) => (name === "content" ? content : "") };
+  };
+
   // jsdom's Performance keeps no entries. Serve the test's resource timings.
   window.performance.getEntriesByType = (type) => (type === "resource" ? [...resourceEntries] : []);
 

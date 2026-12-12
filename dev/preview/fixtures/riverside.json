@@ -321,6 +321,39 @@
    "footer": 0,
    "other": 0
   },
+  "a11y": {
+   "v": 1,
+   "checked": {
+    "fields": 0,
+    "links": 13,
+    "buttons": 0,
+    "tabindex": 0,
+    "aria": 0
+   },
+   "counts": {
+    "fieldsNoLabel": 0,
+    "linksNoName": 0,
+    "buttonsNoName": 0,
+    "positiveTabindex": 0,
+    "ariaMissingRefs": 0,
+    "notChecked": 0
+   },
+   "items": {
+    "fieldsNoLabel": [],
+    "linksNoName": [],
+    "buttonsNoName": [],
+    "positiveTabindex": [],
+    "ariaMissingRefs": []
+   },
+   "imageLinks": [],
+   "capped": {
+    "fields": false,
+    "links": false,
+    "buttons": false,
+    "tabindex": false,
+    "aria": false
+   }
+  },
   "schema": [
    {
     "type": "BikeStore",
