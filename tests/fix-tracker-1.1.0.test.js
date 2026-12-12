@@ -14,7 +14,7 @@ import { runOf, compareRun, trackerSummary, trackerSentence, trackerLead, notCom
 import { collectFindings, FINDING_INFO, FINDING_IDS, FINDING_ID_RENAMES } from "../lib/findings.js";
 import { buildIssuesMarkdown } from "../lib/handoff.js";
 import { analyzeTechnical } from "../lib/technical.js";
-import { analyzeAIAccess } from "../lib/geo.js";
+import { analyzeAIAccess, keepsOutOfAnswers } from "../lib/geo.js";
 
 const T0 = new Date(2027, 1, 1, 12).getTime();
 const DAY = 24 * 3600 * 1000;
@@ -206,7 +206,10 @@ describe("robots.txt and the sitemap: compared only when both audits read them",
   it("robots.txt answers 503 this time: what it blocked is not compared, never fixed; that it answers with an error is new", async () => {
     const before = await demoAudit(BLOCK_ALL, T0);
     const after = await demoAudit(DOWN, T0 + DAY);
-    expect(before.ids).toMatchObject({ "robots-blocked": 1, "ai-blocked": 1 });
+    // ai-blocked records how many AI answer bots it blocks, the number its title gives (step 26b, merged after step 17).
+    const blockedBots = analyzeAIAccess({ ok: true, status: 200, text: BLOCK_ALL }, new URL(FX.url).pathname).bots.filter((b) => b.allowed === false && keepsOutOfAnswers(b)).length;
+    expect(blockedBots).toBeGreaterThan(1);
+    expect(before.ids).toMatchObject({ "robots-blocked": 1, "ai-blocked": blockedBots });
     expect(after.ran).not.toContain("robots");
     const t = compareRun(fxOf(before, after));
     expect(ids(t.fixed)).toEqual([]);
