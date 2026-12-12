@@ -110,6 +110,7 @@ describe("one copy listener for the whole popup (registerCopy, COPY_TOASTS)", ()
     // By name, for every copy button the tab draws: a new one fails here until it is listed.
     const expected = {
       issuesMarkdown: ["Issues copied as Markdown", /^# SEO issues: /],
+      writerMarkdown: ["Content fixes copied as Markdown", /^# Content fixes: /],
       aiPrompt: ["Prompt copied: paste it into your AI assistant", /^You are an experienced SEO/],
       title: ["Title copied", /^Bike Repairs and Servicing in Riverside/],
       description: ["Description copied", /./],

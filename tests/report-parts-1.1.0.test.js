@@ -26,7 +26,9 @@ describe("the report's 1.1.0 anchors (REPORT_PARTS)", () => {
   it("has one part per feature, in PLAN 2.6's order, each empty until its step", () => {
     expect(Object.keys(REPORT_PARTS)).toEqual(ORDER);
     const i = input();
-    for (const k of ORDER) expect(REPORT_PARTS[k](i, {}, i.findings[0]), k).toEqual(/Rows$/.test(k) ? [] : "");
+    // Built: X2's owner and size (step 18, tests/export-owner-1.1.0.test.js).
+    const BUILT = ["fixInfoLegend", "fixInfo"];
+    for (const k of ORDER.filter((p) => !BUILT.includes(p))) expect(REPORT_PARTS[k](i, {}, i.findings[0]), k).toEqual(/Rows$/.test(k) ? [] : "");
   });
 
   it("calls each part once per report (fixInfo once per finding) with the report's input, and puts it at its place", () => {

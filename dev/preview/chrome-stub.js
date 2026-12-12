@@ -24,7 +24,7 @@
   // state here (seed data, tab handlers); until then the state draws the plain demo.
   const STATES = {
     fx: "fx=1: Fix this first with a tracker from an earlier audit (step 17)",
-    filter: "filter=quick: Fix this first's Quick wins filter pressed (step 18)",
+    filter: "filter=quick: Fix this first's Quick wins filter pressed on a page with more findings, Show all on, each Why and how and the Links card open (step 18)",
     vitals: "vitals=1: Core Web Vitals from this visit (step 19)",
     a11y: "a11y=1: Accessibility basics with counts and examples (step 20)",
     release: "release=1: Compare's release check against a staging copy of the demo page, with one problem on live; needs access=1 (step 23)",
@@ -90,6 +90,20 @@
   const PAGES = !release ? FX.pages : { ...FX.pages, [FX.url]: { ...FX.pages[FX.url],
     text: FX.pages[FX.url].text.replace("</main>", `<p><a href="${STAGING}/contact/">Contact us</a></p></main>`) } };
 
+  // filter=<value>: the demo page has 5 quick wins and nothing high, too few for the filter's full view.
+  // This state's page also has no viewport and its description outside <head> (high, for a developer), no
+  // language, canonical, description or share image, an image that doesn't load, one shown larger than the
+  // file and two more without alt text. Quick wins then holds 10 and hides 2 high findings, so "Show all",
+  // the list's skip button and "Hidden by this filter" are all drawn. Only this state's page changes: the
+  // screenshots keep the demo page.
+  const ONPAGE = q.has("filter") ? (() => {
+    const p = clone(FX.onpage);
+    const noAlt = p.images.find((i) => i.altMissing);
+    const photo = (n, more) => ({ ...noAlt, domIndex: 10 + n, src: `${noAlt.src}?photo=${n}`, ...more });
+    p.images.push(photo(1, { altMissing: false, alt: "Wheel", upscaled: true }), photo(2, { altMissing: false, alt: "Chain", brokenLoad: true }), photo(3), photo(4));
+    return Object.assign(p, { viewport: "", lang: "", canonical: "", description: "", descriptionOutsideHead: true, og: { ...p.og, image: "" } });
+  })() : FX.onpage;
+
   function pageFetchAll(requests) {
     return (requests || []).map((r) => {
       const p = PAGES[r.url];
@@ -100,7 +114,7 @@
   }
 
   const tabHandlers = {
-    ANALYZE_ONPAGE: () => FX.onpage,
+    ANALYZE_ONPAGE: () => ONPAGE,
     GET_RENDERED: () => FX.rendered,
     GET_MAIN_TEXT: () => FX.main,
     HIGHLIGHT: () => ({ ok: true }),
@@ -162,6 +176,9 @@
 
   // filter=<value>: press Fix this first's filter button (#filter-findings-<value>) once, when the popup
   // first draws it, the way a reader would. A redraw keeps the filter, so it is never pressed again.
+  // Then "Show all" (when the filtered list has more than the top 8) and every "Why and how", so the full
+  // check reads the whole filtered list and each finding's owner and size line (step 18). The popup keeps
+  // open folds through its redraws. The Links card opens too (below), as PLAN step 18 asks.
   if (q.has("filter")) {
     const id = `filter-findings-${q.get("filter")}`;
     const watch = new MutationObserver(() => {
@@ -169,6 +186,9 @@
       if (!btn) return;
       watch.disconnect();
       btn.click();
+      const more = document.getElementById("findings-more");
+      if (more && /^Show all/.test(more.textContent)) more.click();
+      document.querySelectorAll("#finding-items details.sub").forEach((d) => { d.open = true; });
     });
     watch.observe(document.documentElement, { childList: true, subtree: true });
   }
@@ -198,9 +218,9 @@
     watch.observe(document.documentElement, { childList: true, subtree: true });
   }
 
-  // skip=1: open the Links card once, when the popup first draws it, the way a reader would. The full
-  // check's Tab walk then reaches "Skip past the 13 links" and sees it show when it has focus.
-  if (q.has("skip")) {
+  // skip=1 and filter=<value>: open the Links card once, when the popup first draws it, the way a reader
+  // would. The full check's Tab walk then reaches "Skip past the 13 links" and sees it show when it has focus.
+  if (q.has("skip") || q.has("filter")) {
     const watch = new MutationObserver(() => {
       const card = document.getElementById("links-card");
       if (!card) return;

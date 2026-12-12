@@ -91,11 +91,12 @@ describe("lib/views/findings.js draws Fix this first as popup.js did", () => {
     expect(parse(findingsTopHtml(list([plain], [one]), false)).querySelector("details.sub").open).toBe(false);
   });
 
-  it("the actions: Show all on page only when a finding has a place on the page, and the two copies", () => {
+  it("the actions: Show all on page only when a finding has a place on the page, and the three copies", () => {
     const withPlaces = parse(findingsActionsHtml({ findings: [one], issuesShown: true }));
     expect(withPlaces.querySelector("#toggle-issues").textContent).toBe("Hide on page");
+    // Step 18 (X2) adds Copy for a writer between the two.
     expect([...withPlaces.querySelectorAll("[data-copy-fn]")].map((b) => [b.id, b.dataset.copyFn, b.textContent]))
-      .toEqual([["copy-dev", "issuesMarkdown", "Copy for a developer"], ["copy-ai", "aiPrompt", "Copy for AI"]]);
+      .toEqual([["copy-dev", "issuesMarkdown", "Copy for a developer"], ["copy-writer", "writerMarkdown", "Copy for a writer"], ["copy-ai", "aiPrompt", "Copy for AI"]]);
     expect(parse(findingsActionsHtml({ findings: [plain], issuesShown: false })).querySelector("#toggle-issues")).toBeNull();
     expect(parse(findingsNoteHtml()).textContent).toBe('"Copy for AI" copies a prompt with this page\'s data for ChatGPT, Claude or Gemini.');
   });

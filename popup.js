@@ -27,7 +27,7 @@ import { DFS_COST } from './lib/offpage.js';
 import { CWV_GOOD, CWV_POOR } from './lib/crux.js';
 import { BING_ORIGINS } from './lib/bing.js';
 import { storeUrl } from './lib/links.js';
-import { buildIssuesMarkdown } from './lib/handoff.js';
+import { buildIssuesMarkdown, buildWriterMarkdown } from './lib/handoff.js';
 import { collectFindings } from './lib/findings.js';
 import { buildAiPrompt } from './lib/ai-prompt.js';
 import { aiProductVerdicts } from './lib/ai-verdict.js';
@@ -52,6 +52,7 @@ import { confirmClick } from './lib/confirm-button.js';
 import { handlerTable, hookList } from './lib/registry.js';
 import { ICON } from './lib/views/icons.js';
 import { findingsCardHtml } from './lib/views/findings.js';
+import { filterFindings, filterNote } from './lib/fix-info.js';
 
 const DFS_LOOKUP_COST = DFS_COST.rankedKeywords + DFS_COST.domainOverview;
 /** Dollar amount with at most 3 decimals and no trailing zeros, e.g. $0.025. */
@@ -561,6 +562,7 @@ async function startForTab(tab) {
   currentTab = tab;
   currentFindings = [];
   issuesShown = false;
+  findingsFilter = 'all'; // another page starts with every finding shown
   pageUrl = tab?.url || '';
   onpageData = null;
   technicalData = null;
@@ -919,8 +921,15 @@ function setPageToggle(btn, on, offLabel = 'Show on page') {
 }
 
 let showAllFindings = false;
-// Whether "Show all on page" marks are on the page. Kept here, not read from the button: Fix this
-// first can redraw while the page answers, and the new button must still say "Hide on page".
+// Fix this first's filter (X2): all, self ("What I can fix myself") or quick ("Quick wins"). Kept while the
+// card redraws (the link check, the AI checks), back to all on another page (startForTab), and never saved:
+// a forgotten filter could hide a critical finding.
+let findingsFilter = 'all';
+/** The findings as the filter shows them: what the list, "Show all on page" and its skip button act on. */
+const filteredFindings = () => filterFindings(currentFindings, findingsFilter);
+// Whether marks are on the page: "all" from "Show all on page", "one" from one finding's "Show N on page",
+// false for none. Kept here, not read from the button: Fix this first can redraw while the page answers,
+// and the new button must still say "Hide on page".
 let issuesShown = false;
 function setIssuesButton() {
   setPageToggle($('toggle-issues'), issuesShown, 'Show all on page');
@@ -950,7 +959,24 @@ function renderFindings() {
   const open = $('findings-card') ? $('findings-card').open : true;
   // Re-renders (AI checks, link check, image sizes) keep what the reader opened and focused.
   const openWhy = new Set([...slot.querySelectorAll('details.sub[open]')].map((d) => d.dataset.fid));
-  rerender(slot, findingsCardHtml({ findings: f, open, showAll: showAllFindings, openWhy, issuesShown }));
+  rerender(slot, findingsCardHtml({ findings: f, open, showAll: showAllFindings, openWhy, issuesShown, filter: findingsFilter }));
+}
+
+/** Press a Fix this first filter: draw the card again (focus stays on the button), say the line under it
+ *  that matters (what it hides, or that nothing is left), and move "Show all on page"'s marks to the new
+ *  list. One finding's marks stay as they are: a filter never marks what the reader didn't ask to see. */
+async function setFindingsFilter(value) {
+  findingsFilter = value;
+  renderFindings();
+  const note = filterNote(currentFindings, findingsFilter);
+  if (note) announce(note);
+  if (!issuesShown) return;
+  const list = filteredFindings();
+  // With no place on the page, the list has no "Show all on page" button to take the marks off: take them off now.
+  const on = list.some((x) => x.targets?.length);
+  if (on && issuesShown === 'one') return;
+  if (!on) issuesShown = false;
+  if (!(await showIssuesOnPage(list, on)) && on) { issuesShown = false; setIssuesButton(); }
 }
 
 /** Mark findings on the page: all of them, or one finding's elements. Resolves false when the page didn't answer. */
@@ -2701,6 +2727,8 @@ $('panel-onpage').addEventListener('click', async (e) => {
   if (filterBtn) {
     const groupEl = filterBtn.closest('[data-filter-group]');
     const group = groupEl.dataset.filterGroup;
+    // Fix this first's filters draw the whole card again, their own row included.
+    if (group === 'findings') { setFindingsFilter(filterBtn.dataset.filterVal); return; }
     groupEl.querySelectorAll('.filter-btn').forEach((b) => { b.classList.remove('active'); b.setAttribute('aria-pressed', 'false'); });
     filterBtn.classList.add('active');
     filterBtn.setAttribute('aria-pressed', 'true');
@@ -2718,7 +2746,7 @@ $('panel-onpage').addEventListener('click', async (e) => {
   const show = e.target.closest('[data-finding-show]');
   const finding = show && currentFindings.find((x) => x.id === show.dataset.findingShow);
   if (finding) {
-    issuesShown = true;
+    issuesShown = 'one';
     setIssuesButton();
     if (!(await showIssuesOnPage([finding]))) { issuesShown = false; setIssuesButton(); }
   }
@@ -2729,12 +2757,18 @@ onAction('check-broken', () => runLinkCheck());
 onAction('measure-images', () => measureImages());
 onAction('kw-check', () => checkKeyword());
 onAction('findings-more', () => { showAllFindings = !showAllFindings; renderFindings(); });
+// "Show all findings" under a filter goes with the filter: focus goes to "All", which is now pressed.
+onAction('findings-unfilter', async () => {
+  const done = setFindingsFilter('all');
+  $('filter-findings-all')?.focus();
+  await done;
+});
 onAction('recheck-images', () => recheckImages());
 onAction('toggle-issues', async () => {
   const on = !issuesShown;
-  issuesShown = on;
+  issuesShown = on && 'all';
   setIssuesButton();
-  if (!(await showIssuesOnPage(currentFindings, on)) && on) { issuesShown = false; setIssuesButton(); }
+  if (!(await showIssuesOnPage(filteredFindings(), on)) && on) { issuesShown = false; setIssuesButton(); }
 });
 onAction('hreflang-check', () => runHreflangCluster());
 onAction('toggle-headings', async (t) => {
@@ -2763,6 +2797,7 @@ registerCopy('metaTsv', () => {
 registerCopy('headingsMarkdown', () => (onpageData?.headings || []).map((h) => `${'#'.repeat(h.level)} ${h.text}`).join('\n'));
 registerCopy('fullJson', () => JSON.stringify({ onpage: onpageData, technical: technicalData }, null, 2));
 registerCopy('issuesMarkdown', () => (onpageData ? buildIssuesMarkdown(onpageData, technicalData, { findings: currentFindings }) : ''), 'Issues copied as Markdown');
+registerCopy('writerMarkdown', () => (onpageData ? buildWriterMarkdown(onpageData, { findings: currentFindings }) : ''), 'Content fixes copied as Markdown');
 registerCopy('aiPrompt', () => (onpageData ? buildAiPrompt({ onpage: onpageData, tech: technicalData, findings: currentFindings }) : ''), 'Prompt copied: paste it into your AI assistant');
 registerCopy('linksTsv', () => tsv(['URL', 'Link text', 'Region', 'Type', 'rel', 'Status'], (onpageData?.links?.details || []).map((l) => [
   l.href, l.text, CONTEXT_NAME[l.context] || l.context, l.internal ? 'internal' : l.external ? 'external' : 'other',
