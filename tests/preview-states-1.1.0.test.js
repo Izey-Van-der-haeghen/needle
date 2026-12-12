@@ -147,6 +147,64 @@ describe("the preview stub's states for the 1.1.0 views", () => {
     expect(pressed).toBe(1);
   });
 
+  it("robots=1 opens the Technical tab, and once robots.txt's Try a change is drawn opens it, allows GPTBot, adds a path and tests (step 6)", async () => {
+    const chrome = runStub("robots=1&delay=0");
+    expect((await chrome.storage.local.get("popupState")).popupState).toMatchObject({ activeTab: "technical" });
+    const FX = JSON.parse(readFileSync(path.join(ROOT, "dev/preview/fixtures/riverside.json"), "utf8"));
+    const live = FX.pages[`${new URL(FX.url).origin}/robots.txt`].text;
+    // The demo file blocks GPTBot: the edit allows it, so the test has a change to show.
+    expect(live).toContain("User-agent: GPTBot\nDisallow: /");
+    const pressed = [];
+    const typed = [];
+    const make = (tag, id) => { const el = document.createElement(tag); el.id = id; return el; };
+    const btn = make("button", "robots-try");
+    const text = make("textarea", "robots-try-text");
+    const paths = make("textarea", "robots-try-paths");
+    const run = make("button", "robots-try-run");
+    // As popup.js does: "Try a change" fills the editor with the live file and the page's path.
+    btn.addEventListener("click", () => { pressed.push("try"); text.value = live; paths.value = new URL(FX.url).pathname; });
+    run.addEventListener("click", () => pressed.push("run"));
+    for (const f of [text, paths]) f.addEventListener("input", () => typed.push(f.id));
+    document.body.append(btn, text, paths, run);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pressed).toEqual(["try", "run"]);
+    expect(text.value).toBe(live.replace("User-agent: GPTBot\nDisallow: /", "User-agent: GPTBot\nAllow: /"));
+    expect(paths.value).toBe(`${new URL(FX.url).pathname}\n/checkout/`);
+    expect(typed).toEqual(["robots-try-text", "robots-try-paths"]);
+    // Drawn again: left as the reader leaves it.
+    btn.replaceWith(btn.cloneNode(true));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(pressed).toEqual(["try", "run"]);
+  });
+
+  it("robots=worst also tests a 300-letter right-to-left rule with no place to break, a cut path and a refused line (step 6)", async () => {
+    runStub("robots=worst&delay=0");
+    const live = "User-agent: *\nDisallow: /checkout/\n\nUser-agent: GPTBot\nDisallow: /\n";
+    const page = "https://www.example.be/nl/caf%C3%A9?q=1";
+    const make = (tag, id) => { const el = document.createElement(tag); el.id = id; return el; };
+    const btn = make("button", "robots-try");
+    const text = make("textarea", "robots-try-text");
+    const paths = make("textarea", "robots-try-paths");
+    const run = make("button", "robots-try-run");
+    let ran = 0;
+    btn.addEventListener("click", () => { text.value = live; paths.value = new URL(page).pathname + new URL(page).search; });
+    run.addEventListener("click", () => { ran += 1; });
+    document.body.append(btn, text, paths, run);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(ran).toBe(1);
+    const rtl = "\u0627\u0644\u0628\u062d\u062b".repeat(60);
+    expect([...rtl]).toHaveLength(300);
+    expect(text.value).toBe(`${live.replace("User-agent: GPTBot\nDisallow: /", "User-agent: GPTBot\nAllow: /")}\nUser-agent: Googlebot\nDisallow: /${rtl}\n`);
+    // What the tester reads from the paths field: four paths, one of them cut, and a note quoting the refused line.
+    const { parseTestPaths, TESTER_PATH_MAX } = await import("../lib/robots-tester.js");
+    const { isAllowedByRobots } = await import("../lib/robots.js");
+    const read = parseTestPaths(paths.value, page);
+    expect(read.paths.map((p) => [p.path.length, p.cut])).toEqual([[17, false], [10, false], [1 + 300 * 6, false], [TESTER_PATH_MAX, true]]);
+    expect(read.notes).toEqual([`Line 5: "ftp://files.example/${"a".repeat(79)}…" isn't a path or a web address.`]);
+    // The long rule decides for the path it was written for, so the result's table shows it.
+    expect(isAllowedByRobots(text.value, read.paths[2].path, "Googlebot")).toEqual({ allowed: false, rule: `Disallow: /${rtl}` });
+  });
+
   it("filter=quick presses Fix this first's Quick wins filter once the popup draws it", async () => {
     runStub("filter=quick&delay=0");
     const btn = document.createElement("button");

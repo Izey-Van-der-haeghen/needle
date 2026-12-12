@@ -71,6 +71,8 @@ import { summariseVitals, vitalsAnnouncement } from './lib/vitals.js';
 import { vitalsHtml } from './lib/views/vitals.js';
 import { checkMissingPage } from './lib/missing-page.js';
 import { missingPageHtml } from './lib/views/missing-page.js';
+import { compareRobots, parseTestPaths, prefillPath, liveState, initialDraft, testerHeadline } from './lib/robots-tester.js';
+import { robotsTryFormHtml, robotsTryResultHtml } from './lib/views/robots-tester.js';
 
 const DFS_LOOKUP_COST = DFS_COST.rankedKeywords + DFS_COST.domainOverview;
 /** Dollar amount with at most 3 decimals and no trailing zeros, e.g. $0.025. */
@@ -3419,12 +3421,13 @@ function renderTechnical(d, age) {
 
     <div class="card">
       <h2>robots.txt</h2>
-      ${row('File', robots.ok ? tag('found', 'good') : robots.status >= 400 && robots.status < 500 ? '<span class="muted">none (everything allowed)</span>' : tag(robots.status ? `HTTP ${robots.status}` : 'not reachable', 'warn'))}
+      ${row('File', robots.ok ? tag('found', 'good') : robots.status >= 400 && robots.status < 500 && robots.status !== 429 ? '<span class="muted">none (everything allowed)</span>' : tag(robots.status ? `HTTP ${robots.status}` : 'not reachable', 'warn'))}
       ${robots.pathAllowed ? row('This URL for Googlebot', robotsVerdict(robots.pathAllowed)) : ''}
       ${robots.bingAllowed ? row('This URL for Bingbot', robotsVerdict(robots.bingAllowed)) : ''}
       ${row('Sitemaps listed', robots.sitemaps?.length ? fmtNum(robots.sitemaps.length) : '<span class="muted">none</span>')}
       ${robots.sitemaps?.length ? `<ul class="plain-list mono">${robots.sitemaps.slice(0, 10).map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : ''}
       ${robots.ok ? `<details class="sub"><summary>Show robots.txt</summary><pre class="code" tabindex="0" role="region" aria-label="robots.txt">${escapeHtml((robots.text || '').slice(0, 20000))}</pre></details>` : ''}
+      ${robotsTryFormHtml({ hint: initialDraft(d.robotsTxt || null).hint })}
     </div>
 
     <div class="card" id="sitemap-card">${sitemapCardHtml(d)}</div>
@@ -3633,6 +3636,96 @@ async function runMissingPageCheck() {
   }
 }
 onAction('missing-page-check', () => runMissingPageCheck());
+
+// robots.txt "Try a change" (X8). Drafts live here only, never in chrome.storage: one per site (origin), so a page
+// on another site never shows this site's edit, and the edit is back when the side panel returns to the site. A
+// draft exists only for a site where the reader pressed Try a change. {text, seed, paths, open}: seed is the text
+// the editor started with, and a draft still equal to it follows the live file (unreadable before, or published
+// since). A draft keeps up with typing and is put back, with the caret, when the Technical tab is drawn again.
+const robotsDrafts = new Map();
+const siteOrigin = () => { try { return new URL(pageUrl).origin; } catch { return ''; } };
+const robotsDraft = () => robotsDrafts.get(siteOrigin()) || null;
+/** The tester's field or button that had focus when an audit started, with the caret: given back after the redraw. */
+let robotsTryFocus = null;
+const ROBOTS_TRY_IDS = ['robots-try', 'robots-try-text', 'robots-try-paths', 'robots-try-run', 'robots-try-copy'];
+
+/** Show this site's draft in the box (values through .value, never as HTML), open or closed as the reader left it. */
+function showRobotsDraft() {
+  const box = $('robots-try-box');
+  const draft = robotsDraft();
+  if (!box || !draft) return;
+  $('robots-try-text').value = draft.text;
+  $('robots-try-paths').value = draft.paths;
+  box.hidden = !draft.open;
+  $('robots-try').setAttribute('aria-expanded', String(draft.open));
+}
+
+onAction('robots-try', () => {
+  if (!$('robots-try-box') || !technicalData) return;
+  let draft = robotsDraft();
+  if (!draft) {
+    const text = initialDraft(technicalData.robotsTxt || null).text;
+    draft = { text, seed: text, paths: prefillPath(robotsPath(), pageUrl), open: false };
+    robotsDrafts.set(siteOrigin(), draft);
+  }
+  draft.open = !draft.open;
+  showRobotsDraft();
+});
+document.addEventListener('input', (e) => {
+  const field = e.target.id === 'robots-try-text' ? 'text' : e.target.id === 'robots-try-paths' ? 'paths' : null;
+  const draft = field && robotsDraft();
+  if (draft) draft[field] = e.target.value;
+});
+onAuditStart.add(() => {
+  const el = document.activeElement;
+  robotsTryFocus = ROBOTS_TRY_IDS.includes(el?.id) ? { id: el.id, start: el.selectionStart, end: el.selectionEnd } : null;
+});
+afterTechnical.add(() => {
+  const draft = robotsDraft();
+  if (!draft || !$('robots-try-box') || !technicalData) return;
+  if (draft.text === draft.seed) draft.text = draft.seed = initialDraft(technicalData.robotsTxt || null).text;
+  showRobotsDraft();
+  // Focus comes back only when the redraw took it away, never from where the reader moved it since.
+  const el = robotsTryFocus && (draft.open || robotsTryFocus.id === 'robots-try') && $(robotsTryFocus.id);
+  if (el && (!document.activeElement || document.activeElement === document.body)) {
+    el.focus();
+    if (typeof robotsTryFocus.start === 'number') el.setSelectionRange(robotsTryFocus.start, robotsTryFocus.end);
+  }
+  robotsTryFocus = null;
+});
+registerCopy('robotsDraft', () => {
+  const text = $('robots-try-text')?.value || '';
+  // An empty editor: say so, instead of a button that does nothing.
+  if (!text) showToast('Nothing to copy: the editor is empty');
+  return text;
+}, 'Edited robots.txt copied');
+
+/** Test the draft against the live file for every crawler, on the paths given (lib/robots-tester.js). */
+async function runRobotsTry() {
+  const box = $('robots-try-result');
+  const btn = $('robots-try-run');
+  if (!box || !technicalData || btn?.getAttribute('aria-disabled') === 'true') return;
+  const { paths, notes } = parseTestPaths($('robots-try-paths').value, pageUrl);
+  if (!paths.length) {
+    rerender(box, robotsTryResultHtml(null, notes));
+    announce(testerHeadline(null).text);
+    return;
+  }
+  setBusy(btn, true);
+  const ticket = auditTicket();
+  try {
+    rerender(box, loading('Testing the change…'));
+    const robots = technicalData.robotsTxt || null;
+    const result = await compareRobots(robots?.ok ? robots.text || '' : '', $('robots-try-text').value, paths,
+      { live: liveState(robots), cancelled: () => ticket.stale });
+    if (!result || ticket.stale) return;
+    rerender(box, robotsTryResultHtml(result, notes));
+    announce(testerHeadline(result).text);
+  } finally {
+    setBusy(btn, false);
+  }
+}
+onAction('robots-try-run', () => runRobotsTry());
 
 // ---------------------------------------------------------------------------
 // History

@@ -34,7 +34,8 @@
     list: "list=1: many pages of one site, 50 rows (step 25)",
     serp: "serp=1: the SERP tab with a made-up Google result for the demo page, as with the reader's own DataForSEO login, and the top 3 other sites picked for Compare (step 15)",
     skip: "skip=1: the Links card open, so the Tab walk reaches the skip button before its 13 links (step 3)",
-    missing: "missing=1: the Technical tab with \"Check how a missing page answers\" pressed; a made-up address redirects to the home page (step 12)"
+    missing: "missing=1: the Technical tab with \"Check how a missing page answers\" pressed; a made-up address redirects to the home page (step 12)",
+    robots: "robots=1: the Technical tab with robots.txt's \"Try a change\" open, GPTBot allowed in the edit, /checkout/ added and the change tested (step 6); robots=worst also adds a 300-letter right-to-left rule with no place to break, a path past 2,048 characters and a line that is no web address (the full check's worst case)"
   };
   const KNOWN = new Set(["theme", "access", "panel", "welcome", "whatsnew", "delay", "tab", ...Object.keys(STATES)]);
   for (const k of q.keys()) {
@@ -97,8 +98,8 @@
     "/workshops/", "/workshops/basic-maintenance/", "/gift-cards/", "/faq/", "/warranty/", "/careers/", "/privacy/", "/terms/",
     "/staff-only/", "/sale/", "/trade-in/", "/corporate/", "/discontinued/"];
   const listState = list ? { activeTab: "compare", compareMode: "list", urlList: { text: LIST_PATHS.map((p) => `${new URL(FX.url).origin}${p}`).join("\n") } } : {};
-  // missing=1 opens the Technical tab, where the missing-page check is.
-  const missingState = q.has("missing") ? { activeTab: "technical" } : {};
+  // missing=1 and robots=1 open the Technical tab, where the missing-page check and robots.txt's tester are.
+  const missingState = q.has("missing") || q.has("robots") ? { activeTab: "technical" } : {};
   const local = area("local", { popupState: { onboardingDismissed: q.get("welcome") !== "1", ...releaseState, ...serpState, ...listState, ...missingState, ...(q.get("tab") ? { activeTab: q.get("tab") } : {}) },
     ...(q.get("whatsnew") === "1" ? { whatsNew: { from: "1.0.0", at: Date.now() } } : {}),
     ...(serp ? { dfsLogin: "preview@example.com", dfsPassword: "preview" } : {}) });
@@ -439,6 +440,30 @@
       if (!card) return;
       watch.disconnect();
       card.querySelectorAll("details.sub").forEach((d) => { d.open = true; });
+    });
+    watch.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  // robots=1: open robots.txt's "Try a change" once the Technical tab draws it, then as a reader would: allow GPTBot
+  // in the edit (the demo file blocks it), add /checkout/ to the paths and press "Test the change". The tab is
+  // drawn again by Refresh only, which the full check doesn't press. robots=worst (the full check's worst case)
+  // also gives Googlebot a rule of 300 right-to-left letters with no place to break, and tests a path it blocks,
+  // a path past the 2,048 characters the tester reads and a long line that is no web address.
+  if (q.has("robots")) {
+    const worst = q.get("robots") === "worst";
+    const RTL = "\u0627\u0644\u0628\u062d\u062b".repeat(60);
+    const watch = new MutationObserver(() => {
+      const btn = document.getElementById("robots-try");
+      const text = document.getElementById("robots-try-text");
+      const paths = document.getElementById("robots-try-paths");
+      if (!btn || !text || !paths) return;
+      watch.disconnect();
+      btn.click();
+      const type = (field, value) => { field.value = value; field.dispatchEvent(new Event("input", { bubbles: true })); };
+      type(text, text.value.replace("User-agent: GPTBot\nDisallow: /", "User-agent: GPTBot\nAllow: /")
+        + (worst ? `\nUser-agent: Googlebot\nDisallow: /${RTL}\n` : ""));
+      type(paths, `${paths.value}\n/checkout/${worst ? `\n/${RTL}\n/${"x".repeat(2100)}\nftp://files.example/${"a".repeat(120)}` : ""}`);
+      document.getElementById("robots-try-run")?.click();
     });
     watch.observe(document.documentElement, { childList: true, subtree: true });
   }
