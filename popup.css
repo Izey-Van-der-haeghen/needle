@@ -230,6 +230,23 @@ details.sub > summary { color: var(--ink-2); font-size: 13px; overflow-wrap: any
 .compare-table td.best { font-weight: 700; }
 .best-mark { font-size: 11px; font-weight: 700; background: var(--good-bg); color: var(--good); padding: 0 4px; border-radius: 3px; }
 
+/* Many pages of one site: the pasted list, and a table of one row per page. Seven columns don't fit a
+   narrow popup, so the table scrolls sideways in its own focusable region with the page column kept in view. */
+#list-urls {
+  font: 400 14px/1.4 var(--text); color: var(--ink); background: var(--paper);
+  border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 8px; width: 100%; min-height: 96px; resize: vertical;
+}
+#list-urls::placeholder { color: var(--ink-2); opacity: .85; }
+#list-urls[aria-invalid="true"] { border-color: var(--bad); }
+.list-scroll { overflow-x: auto; }
+.list-table { width: 100%; min-width: 600px; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.list-table th, .list-table td { text-align: left; vertical-align: top; padding: 5px 6px; border-bottom: 1px solid var(--rule); }
+/* A redirect's path can be 120 characters without a space: it wraps in its cell, which never gets narrower than a word. */
+.list-table td { overflow-wrap: anywhere; min-width: 6.5em; }
+.list-table thead th { font-size: 12px; color: var(--ink-2); }
+.list-table tbody th { position: sticky; left: 0; z-index: 1; max-width: 160px; font-weight: 400; overflow-wrap: anywhere; background: var(--paper); }
+@media (forced-colors: active) { .list-table tbody th { background: Canvas; } }
+
 /* ----- History: takes the whole popup while open ----- */
 .topbar, .tabs-nav { flex-shrink: 0; }
 main { min-height: 0; }

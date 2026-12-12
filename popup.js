@@ -4,7 +4,7 @@ import { getCache, setCache, cacheKey, cachedCall, pageId, formatAge } from './l
 import { LOCATIONS, LANGUAGES, FEATURE_LABELS } from './lib/serp.js';
 import { analyzeAIAccess, analyzeEEAT, analyzeCitability, aiReadinessScore, fetchLlmsTxt, AI_SCORE_NOTE, keepsOutOfAnswers, schemaAuthor } from './lib/geo.js';
 import { buildHtmlReport, mayLoadPageImage, LOCAL_NOT_LOADED, LOCAL_NO_THUMB, ROBOTS_NOT_CHECKED_NOTE } from './lib/export.js';
-import { buildCompareCsv, buildCompareMd, compareExportFilename } from './lib/compare-export.js';
+import { buildCompareCsv, buildCompareMd, compareExportFilename, buildUrlListCsv, buildUrlListMd, urlListFilename } from './lib/compare-export.js';
 import { classifyIntent } from './lib/intent.js';
 import { readableHost } from './lib/idn.js';
 import { plural, pageText, escapeHtml, tag, row, pixelWidth, pixelTag, charTag, fmtKB, cachedBanner, cwvTag, timeAgo, fmtNum, SNIPPET, sheetCell, tsv, hasUncleanFilename, popupSizeForZoom, isHtmlDocument, notHtmlNotice, localDate, inlineImageLabel, displayUrl, pathSlug, nameBit, pageToggle, skipButton, nextFocusableAfter } from './lib/popup-helpers.js';
@@ -19,7 +19,10 @@ import { extensionFetcher, routedFetcher } from './lib/fetch-router.js';
 import { parseOtherHost, sameHostPath, tabPath, readReleaseSide, buildRelease, buildReleaseMd } from './lib/release.js';
 import { releaseHtml } from './lib/views/release.js';
 import { fetchCompetitor } from './lib/compare.js';
-import { parseCompetitorHtml } from './lib/parse-competitor.js';
+import { parseCompetitorHtml, serverOnpage } from './lib/parse-competitor.js';
+import { parseUrlList, listNote, listInputError, checkUrlList, listVerdict, stopNotice, listHostKey } from './lib/url-list.js';
+import { urlListHtml, urlListRunningHtml, urlListLoadingText } from './lib/views/url-list.js';
+import { ROBOTS_MAX_BYTES } from './lib/robots.js';
 import { getSecrets, getPrefs, getImageRules, SITE_CHOICE_KEYS } from './lib/settings.js';
 import { imageSizeIssues, discoverCheck, applyImageRules, isContentImage, DEFAULT_IMAGE_RULES, LEAD_IMAGE_MIN_WIDTH, lazyNote, measureNote } from './lib/image-rules.js';
 import { hasOrigins, requestOrigins, ALL_SITES, DATAFORSEO, NEEDS_PERMISSION } from './lib/permissions.js';
@@ -46,7 +49,7 @@ import { noConnection } from './lib/link-checker.js';
 import { whatsNewFor, CHANGELOG_URL } from './lib/whats-new.js';
 import { MAX_IMAGES as MAX_MEASURED_IMAGES } from './lib/image-sizer.js';
 import { CONTEXT_NAME, BOT_KIND_LABEL, botStatus, signalStatus, llmsStatus, SCHEMA_LEVEL, HREFLANG_LEVEL, h1Status, copilotRow, aiListCheckedLine } from './lib/labels.js';
-import { fetchWithTimeout, readTextCapped } from './lib/fetch-helper.js';
+import { fetchWithTimeout, readTextCapped, fetchPageText } from './lib/fetch-helper.js';
 import { isLocalUrl, isSafeHttpUrl } from './lib/url-safety.js';
 import { withStoreLock } from './lib/store-lock.js';
 import { setIn, withPaths } from './lib/state-paths.js';
@@ -533,6 +536,7 @@ async function init() {
   });
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  restoreUrlList(tab?.url || '');
   if (IS_PANEL) {
     followTabs();
     // The toolbar button and the right-click menu ask an open panel to audit their tab.
@@ -743,6 +747,7 @@ function restoreInputs() {
   if (r.role === 'live' || r.role === 'staging') $('release-role').value = r.role;
   if (typeof r.host === 'string') $('release-host').value = r.host;
   showReleaseRole();
+  if (typeof popupState.urlList?.text === 'string') $('list-urls').value = popupState.urlList.text;
   showCompareMode(popupState.compareMode, { save: false });
 }
 
@@ -2171,6 +2176,137 @@ async function runReleaseCheck() {
 }
 
 // ---------------------------------------------------------------------------
+// Many pages of one site (Compare's third mode): lib/url-list.js checks them, lib/views/url-list.js draws them
+// ---------------------------------------------------------------------------
+
+// Bumped by every run and by Clear: a run that started before then draws nothing. Not the audit's
+// generation: the list is about its own site, so a new audit or another tab leaves it running.
+let listGen = 0;
+let listAbort = null;
+// The result on screen, for the exports: {result, host}.
+let listShown = null;
+
+/** The list as typed, read against the tab (for paths, and whether local addresses may be listed). */
+const typedList = (tabUrl = pageUrl) => parseUrlList($('list-urls').value, { tabUrl, allowLocal: isLocalUrl(tabUrl) });
+const listCacheKey = (parsed) => cacheKey('urllist', parsed.key);
+
+function showListNote(tabUrl) {
+  $('list-note').textContent = $('list-urls').value.trim() ? listNote(typedList(tabUrl)).join(' ') : '';
+}
+
+function drawUrlList(result, host, age = 0) {
+  listShown = { result, host };
+  rerender($('list-result'), `${cachedBanner(age, 'urllist')}${urlListHtml(result, { host })}`);
+}
+
+/** On opening: the note for the saved list, and the site's last result when it was for this same list. */
+async function restoreUrlList(tabUrl) {
+  if (!$('list-urls').value.trim()) return;
+  showListNote(tabUrl);
+  const parsed = typedList(tabUrl);
+  if (!parsed.urls.length) return;
+  const gen = listGen;
+  const hit = await getCache(listCacheKey(parsed));
+  if (!hit?.data?.result || gen !== listGen || listAbort) return;
+  if ((hit.data.urls || []).join('\n') !== parsed.urls.join('\n')) return;
+  drawUrlList(hit.data.result, hit.data.host || parsed.host, hit.age);
+}
+
+$('list-urls').addEventListener('input', () => {
+  $('list-urls').removeAttribute('aria-invalid');
+  showListNote();
+  setStatePath('urlList.text', $('list-urls').value.slice(0, 20000));
+});
+
+/** Load each page of the list from its site, without cookies; nothing is requested before this press. */
+async function runUrlList() {
+  if (listAbort) return;
+  const field = $('list-urls');
+  const out = $('list-result');
+  const parsed = typedList();
+  const gen = ++listGen;
+  const bad = listInputError(field.value, parsed);
+  if (bad) {
+    field.setAttribute('aria-invalid', 'true');
+    rerender(out, errorBox(bad.title, bad.detail || ''));
+    return;
+  }
+  const ctrl = new AbortController();
+  listAbort = ctrl;
+  setBusy($('run-list'), true);
+  try {
+    if (!(await hasOrigins(ALL_SITES))) {
+      if (gen !== listGen) return;
+      rerender(out, permissionNotice('To load the pages, Needle requests each one from its site.').replace('data-grant="all-sites"', 'data-grant="all-sites" data-retry="run-list"'));
+      out.querySelector('[data-grant]')?.focus();
+      return;
+    }
+    if (gen !== listGen) return;
+    const total = parsed.urls.length;
+    rerender(out, urlListRunningHtml(total, loading(urlListLoadingText(total, parsed.host))));
+    const site = parsed.key;
+    const allowLocal = isLocalUrl(pageUrl);
+    const result = await checkUrlList(parsed.urls, {
+      fetchPage: (url, signal) => fetchPageText(url, { signal, allowLocal, sameSite: (u) => listHostKey(u) === site }),
+      fetchRobots: (origin, signal) => fetchPageText(`${origin}/robots.txt`, { signal, allowLocal, maxBytes: ROBOTS_MAX_BYTES, anyType: true }),
+      parse: (html, url) => serverOnpage(html, url, DOMParser),
+      measure: { titlePx: (t) => pixelWidth(t, SNIPPET.titleFont), descPx: (t) => pixelWidth(t, SNIPPET.descFont) },
+      signal: ctrl.signal,
+      onProgress: (done, n) => { const p = gen === listGen && $('list-progress'); if (p) p.textContent = `${fmtNum(done)} of ${fmtNum(n)}`; }
+    });
+    if (gen !== listGen) return;
+    // Focus on Stop moves to the result's heading (its data-focus-fallback): the button is gone.
+    drawUrlList(result, parsed.host);
+    announce(stopNotice(result, parsed.host) || listVerdict(result).text);
+    setCache(listCacheKey(parsed), { urls: parsed.urls, host: parsed.host, result }).catch(() => {});
+  } catch (e) {
+    if (gen === listGen) rerender(out, errorBox('Checking the pages failed', e?.message || ''));
+  } finally {
+    if (listAbort === ctrl) {
+      listAbort = null;
+      setBusy($('run-list'), false);
+    }
+  }
+}
+onAction('run-list', () => runUrlList());
+onAction('stop-list', () => listAbort?.abort());
+
+// Clears this mode only: Compare's other modes keep their inputs and results (and their Clear leaves these alone).
+onAction('clear-list', () => {
+  listGen++;
+  listAbort?.abort();
+  listAbort = null;
+  setBusy($('run-list'), false);
+  listShown = null;
+  $('list-urls').value = '';
+  $('list-urls').removeAttribute('aria-invalid');
+  $('list-note').textContent = '';
+  rerender($('list-result'), '');
+  setStatePath('urlList.text', '');
+});
+
+registerCopy('listCsv', () => (listShown ? buildUrlListCsv(listShown.result) : ''));
+registerCopy('listMd', () => (listShown ? buildUrlListMd(listShown.result, { host: listShown.host }) : ''));
+for (const ext of ['csv', 'md']) {
+  onAction(`list-download-${ext}`, () => {
+    if (!listShown) return;
+    const { result, host } = listShown;
+    const csv = ext === 'csv';
+    download(urlListFilename(host, ext), csv ? buildUrlListCsv(result, { forExcel: true, separator: csvSeparator }) : buildUrlListMd(result, { host }),
+      csv ? 'text/csv;charset=utf-8' : 'text/markdown;charset=utf-8');
+    showToast('Downloaded');
+  });
+}
+
+// A page opened from the list: the toolbar popup closes as its tab opens, so the next popup starts on
+// On-page, for that page's full audit. (The side panel stays, and audits the new tab.) Only marked here:
+// pagehide writes it as the popup closes, and flushState would empty dirtyPaths before its own write.
+document.addEventListener('click', (e) => {
+  if (IS_PANEL || !e.target.closest?.('[data-list-page]')) return;
+  setStatePath('activeTab', 'onpage');
+});
+
+// ---------------------------------------------------------------------------
 // Links
 // ---------------------------------------------------------------------------
 
@@ -3398,6 +3534,7 @@ document.addEventListener('click', (e) => {
   if (kind === 'onpage') loadOnpageAndTechnical(true);
   else if (kind === 'serp') loadSerp(true);
   else if (kind === 'compare') loadCompare(true);
+  else if (kind === 'urllist') runUrlList();
 });
 
 document.addEventListener('click', async (e) => {
@@ -3483,7 +3620,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === '/') {
     const active = tabs.find((t) => t.classList.contains('active'))?.dataset.tab;
-    const target = active === 'serp' ? 'serp-keyword' : active === 'compare' ? ($('compare-mode-release').checked ? 'release-host' : 'compare-keyword') : null;
+    const target = active === 'serp' ? 'serp-keyword' : active === 'compare' ? ($('compare-mode-release').checked ? 'release-host' : $('compare-mode-list').checked ? 'list-urls' : 'compare-keyword') : null;
     if (target) { e.preventDefault(); $(target).focus(); }
   }
 });

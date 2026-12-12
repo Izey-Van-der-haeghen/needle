@@ -83,14 +83,16 @@ async function run() {
 }
 
 describe("the Compare tab's 'What to compare' switch", () => {
-  it("is one native fieldset with two radios; the competitor form shows first", () => {
+  it("is one native fieldset with three radios; the competitor form shows first", () => {
     const set = $("compare-mode");
     expect(set.tagName).toBe("FIELDSET");
     expect(set.querySelector("legend").textContent.trim()).toBe("What to compare");
     const radios = [...set.querySelectorAll('input[type="radio"][name="compare-mode"]')];
     expect(radios.map((r) => [r.value, r.checked, r.closest("label").textContent.trim()])).toEqual([
       ["competitors", true, "Competitor pages"],
-      ["release", false, "This page on another host"]
+      ["release", false, "This page on another host"],
+      // Step 25 (N5) adds the third mode.
+      ["list", false, "Many pages of one site"]
     ]);
     expect(visible($("run-compare"))).toBe(true);
     expect(visible($("run-release"))).toBe(false);
@@ -132,7 +134,7 @@ describe("the Compare tab's 'What to compare' switch", () => {
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "/", bubbles: true }));
     expect(document.activeElement?.id).toBe("release-host");
     const settings = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../options.html"), "utf8");
-    expect(settings).toContain("/ jumps to the keyword or host field in Compare and SERP");
+    expect(settings).toContain("/ jumps to the keyword, host or addresses field in Compare and SERP");
   });
 });
 

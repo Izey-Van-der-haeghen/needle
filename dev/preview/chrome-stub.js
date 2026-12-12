@@ -86,7 +86,17 @@
   const serp = q.has("serp");
   const SERP_KEYWORD = "bike repairs riverside";
   const serpState = serp ? { activeTab: "serp", serp: { "serp-keyword": SERP_KEYWORD } } : {};
-  const local = area("local", { popupState: { onboardingDismissed: q.get("welcome") !== "1", ...releaseState, ...serpState, ...(q.get("tab") ? { activeTab: q.get("tab") } : {}) },
+  // list=1: Compare on "Many pages of one site" with 50 addresses of the demo site typed, as a reader pasted them.
+  const list = q.has("list");
+  const LIST_PATHS = ["/repairs/", "/servicing/", "/e-bike-repairs/", "/puncture-repair/", "/brake-service/", "/gear-tuning/", "/wheel-truing/",
+    "/chain-replacement/", "/bike-fitting/", "/rentals/", "/rentals/e-bikes/", "/rentals/kids/", "/shop/", "/shop/helmets/", "/shop/locks/",
+    "/shop/lights/", "/shop/tyres/", "/shop/saddles/", "/shop/pumps/", "/shop/bags/", "/about/", "/contact/", "/opening-hours/", "/prices/",
+    "/old-prices/", "/blog/", "/blog/winter-riding/", "/blog/commuting-tips/", "/blog/choosing-an-e-bike/", "/blog/tyre-pressure/",
+    "/blog/cleaning-your-chain/", "/blog/riverside-routes/", "/blog/kids-first-bike/", "/he/", "/ar/", "/events/", "/events/group-rides/",
+    "/workshops/", "/workshops/basic-maintenance/", "/gift-cards/", "/faq/", "/warranty/", "/careers/", "/privacy/", "/terms/",
+    "/staff-only/", "/sale/", "/trade-in/", "/corporate/", "/discontinued/"];
+  const listState = list ? { activeTab: "compare", compareMode: "list", urlList: { text: LIST_PATHS.map((p) => `${new URL(FX.url).origin}${p}`).join("\n") } } : {};
+  const local = area("local", { popupState: { onboardingDismissed: q.get("welcome") !== "1", ...releaseState, ...serpState, ...listState, ...(q.get("tab") ? { activeTab: q.get("tab") } : {}) },
     ...(q.get("whatsnew") === "1" ? { whatsNew: { from: "1.0.0", at: Date.now() } } : {}),
     ...(serp ? { dfsLogin: "preview@example.com", dfsPassword: "preview" } : {}) });
   const sync = area("sync", { theme: q.get("theme") || "light" });
@@ -235,6 +245,73 @@
     };
     const watch = new MutationObserver(() => {
       const btn = document.getElementById("run-release");
+      if (!btn || !document.getElementById("verdict-slot")) return;
+      watch.disconnect();
+      btn.click();
+    });
+    watch.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  // list=1: the demo site answers the popup's own fetch() for the 50 pages of the list and its robots.txt:
+  // ordinary pages with the worst cases among them (right-to-left titles, a 170-character title, text that
+  // looks like markup, a 404, a redirect, a noindex page, two H1s, a missing description and a shared
+  // title). Two more redirects end on long right-to-left paths, one with text that looks like markup in its
+  // query: the matrix shows where a redirect ends, so the drawn view holds them. Other addresses go to the
+  // real fetch(). Once the audit has drawn the page, "Check pages" is pressed once, the way a reader would.
+  if (list) {
+    const realFetch = window.fetch?.bind(window);
+    const ORIGIN = LIVE.origin;
+    const words = (n, from = 0) => Array.from({ length: n }, (_, i) => ["bike", "repair", "service", "riverside", "workshop", "wheel", "brake", "chain", "ride", "shop"][(i + from) % 10]).join(" ");
+    const name = (p) => p.split("/").filter(Boolean).pop()?.replace(/-/g, " ") || "home";
+    const pageHtml = (p) => {
+      const cap = name(p).replace(/^./, (c) => c.toUpperCase());
+      const special = {
+        "/he/": { lang: "he", dir: "rtl", title: "תיקון אופניים בריברסייד | Riverside Bikes", h1: "תיקון אופניים", desc: "תיקון ושירות אופניים באותו יום, במחירים קבועים, עם בדיקת בטיחות חינם בכל ביקור." },
+        "/ar/": { lang: "ar", dir: "rtl", title: "إصلاح الدراجات في ريفرسايد | Riverside Bikes", h1: "إصلاح الدراجات", desc: "إصلاح وصيانة الدراجات في نفس اليوم بأسعار ثابتة وفحص أمان مجاني مع كل زيارة." },
+        "/shop/": { title: "Riverside Bikes shop: helmets, locks, lights, tyres, saddles, pumps, bags and everything else you need to keep riding through every season of the year in Riverside" },
+        "/blog/tyre-pressure/": { title: "Tyre pressure: why &lt;img src=x&gt; isn't a tyre size | Riverside Bikes" },
+        "/staff-only/": { robots: '<meta name="robots" content="noindex">' },
+        "/events/": { h1: "Events</h1><h1>Group rides" },
+        "/careers/": { desc: "" },
+        "/privacy/": { title: "Riverside Bikes" },
+        "/terms/": { title: "Riverside Bikes" }
+      }[p] || {};
+      const title = special.title ?? `${cap} in Riverside | Riverside Bikes`;
+      const desc = special.desc ?? `${cap} at Riverside Bikes: same-day service, fixed prices and a free safety check.`;
+      return `<!doctype html><html lang="${special.lang || "en"}"${special.dir ? ` dir="${special.dir}"` : ""}><head><meta charset="utf-8"><title>${title}</title>
+  ${desc ? `<meta name="description" content="${desc}">` : ""}${special.robots || ""}<meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="canonical" href="${ORIGIN}${p}"><meta property="og:image" content="${ORIGIN}/img/workshop.jpg"></head>
+<body><main><h1>${special.h1 || cap}</h1><h2>What we do</h2><p>${words(120, p.length)}</p></main></body></html>`;
+    };
+    const answer = (p) => {
+      if (p === "/robots.txt") return [200, FX.pages[`${ORIGIN}/robots.txt`].text, "text/plain"];
+      if (p === "/discontinued/") return [404, "<!doctype html><title>Not found</title><h1>Not found</h1>", "text/html; charset=utf-8"];
+      if (`${ORIGIN}${p}` === FX.url) return [200, FX.pages[FX.url].text, "text/html; charset=utf-8"];
+      if (LIST_PATHS.includes(p)) return [200, pageHtml(p === "/old-prices/" ? "/prices/" : p), "text/html; charset=utf-8"];
+      return [404, "<!doctype html><title>Not found</title>", "text/html; charset=utf-8"];
+    };
+    // Where each redirect ends, as fetch() follows it (encoded, as response.url gives it).
+    const REDIRECTS = {
+      "/old-prices/": "/prices/",
+      "/trade-in/": `/he/${encodeURIComponent("תיקון-אופניים-ושירות-באותו-יום-במחירים-קבועים-עם-בדיקת-בטיחות-חינם")}/?ref=${encodeURIComponent("<img src=x>")}`,
+      "/corporate/": `/ar/${encodeURIComponent("إصلاح-وصيانة-الدراجات-في-نفس-اليوم-بأسعار-ثابتة")}/`
+    };
+    window.fetch = (input, init) => {
+      const url = String(input?.url ?? input);
+      if (!url.startsWith(`${ORIGIN}/`)) return realFetch ? realFetch(input, init) : Promise.reject(new TypeError("Failed to fetch"));
+      const path = new URL(url).pathname;
+      const [status, text, type] = answer(path);
+      return new Promise((resolve) => setTimeout(() => {
+        const r = new Response(text, { status, headers: { "content-type": type } });
+        if (REDIRECTS[path]) {
+          Object.defineProperty(r, "url", { value: `${ORIGIN}${REDIRECTS[path]}` });
+          Object.defineProperty(r, "redirected", { value: true });
+        }
+        resolve(r);
+      }, DELAY));
+    };
+    const watch = new MutationObserver(() => {
+      const btn = document.getElementById("run-list");
       if (!btn || !document.getElementById("verdict-slot")) return;
       watch.disconnect();
       btn.click();

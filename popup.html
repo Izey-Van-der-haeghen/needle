@@ -108,6 +108,7 @@
             <legend>What to compare</legend>
             <label class="inline-check"><input type="radio" name="compare-mode" id="compare-mode-competitors" value="competitors" checked> Competitor pages</label>
             <label class="inline-check"><input type="radio" name="compare-mode" id="compare-mode-release" value="release"> This page on another host</label>
+            <label class="inline-check"><input type="radio" name="compare-mode" id="compare-mode-list" value="list"> Many pages of one site</label>
           </fieldset>
           <div data-compare-mode="competitors">
             <p class="muted">Put this page next to up to three competitor pages: titles, headings, content length, links and structured data.</p>
@@ -149,9 +150,22 @@
               <button id="clear-release" type="button" class="link-btn">Clear</button>
             </div>
           </div>
+          <div data-compare-mode="list" hidden>
+            <p class="muted">Check up to 50 pages of one site in one go. Needle loads each page's HTML as the server sends it, without running JavaScript, three at a time, and runs the checks that need nothing else.</p>
+            <label class="field"><span>Addresses, one per line</span>
+              <textarea id="list-urls" rows="6" placeholder="https://example.com/page-one" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="list-hint list-note"></textarea>
+            </label>
+            <p class="muted" id="list-hint">Up to 50 addresses on one host, with or without www. Full addresses or paths like /contact. Lines that aren't web addresses are skipped.</p>
+            <p class="muted wrap-anywhere" id="list-note" role="status"></p>
+            <div class="actions">
+              <button id="run-list" type="button" class="primary-btn">Check pages</button>
+              <button id="clear-list" type="button" class="link-btn">Clear</button>
+            </div>
+          </div>
         </div>
         <div id="compare-result" data-compare-mode="competitors"></div>
         <div id="release-result" data-compare-mode="release" hidden></div>
+        <div id="list-result" data-compare-mode="list" hidden></div>
       </section>
 
       <section class="panel" id="panel-serp" role="tabpanel" aria-labelledby="tab-serp" tabindex="0" hidden>
