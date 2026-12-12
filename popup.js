@@ -53,6 +53,7 @@ import { handlerTable, hookList } from './lib/registry.js';
 import { ICON } from './lib/views/icons.js';
 import { findingsCardHtml } from './lib/views/findings.js';
 import { filterFindings, filterNote } from './lib/fix-info.js';
+import { canPrompt, buildFindingPrompt, promptUsesMainText } from './lib/finding-prompts.js';
 
 const DFS_LOOKUP_COST = DFS_COST.rankedKeywords + DFS_COST.domainOverview;
 /** Dollar amount with at most 3 decimals and no trailing zeros, e.g. $0.025. */
@@ -959,7 +960,9 @@ function renderFindings() {
   const open = $('findings-card') ? $('findings-card').open : true;
   // Re-renders (AI checks, link check, image sizes) keep what the reader opened and focused.
   const openWhy = new Set([...slot.querySelectorAll('details.sub[open]')].map((d) => d.dataset.fid));
-  rerender(slot, findingsCardHtml({ findings: f, open, showAll: showAllFindings, openWhy, issuesShown, filter: findingsFilter }));
+  // "Copy prompt" only where the prompt has the data it needs (X20).
+  const prompts = new Set(f.filter((x) => canPrompt(x, onpageData)).map((x) => x.id));
+  rerender(slot, findingsCardHtml({ findings: f, open, showAll: showAllFindings, openWhy, issuesShown, filter: findingsFilter, prompts }));
 }
 
 /** Press a Fix this first filter: draw the card again (focus stays on the button), say the line under it
@@ -2799,6 +2802,17 @@ registerCopy('fullJson', () => JSON.stringify({ onpage: onpageData, technical: t
 registerCopy('issuesMarkdown', () => (onpageData ? buildIssuesMarkdown(onpageData, technicalData, { findings: currentFindings }) : ''), 'Issues copied as Markdown');
 registerCopy('writerMarkdown', () => (onpageData ? buildWriterMarkdown(onpageData, { findings: currentFindings }) : ''), 'Content fixes copied as Markdown');
 registerCopy('aiPrompt', () => (onpageData ? buildAiPrompt({ onpage: onpageData, tech: technicalData, findings: currentFindings }) : ''), 'Prompt copied: paste it into your AI assistant');
+// "Copy prompt" under one finding (X20): built at the click from what is loaded, with a new nonce.
+registerCopy('findingPrompt', (btn) => {
+  const finding = currentFindings.find((x) => x.id === btn.dataset.finding);
+  return (finding && onpageData && buildFindingPrompt({ finding, onpage: onpageData, mainText })) || '';
+}, 'Prompt copied: paste it into your AI assistant');
+// thin's and desc-*'s prompts carry the main text, which Needle reads on request: opening their Why and how
+// starts reading it, so it is there when the reader presses Copy prompt inside that fold.
+document.addEventListener('toggle', (e) => {
+  const fold = e.target;
+  if (fold.open && fold.matches?.('#findings-slot details.sub') && promptUsesMainText(fold.dataset.fid)) loadTextAnalysis();
+}, true);
 registerCopy('linksTsv', () => tsv(['URL', 'Link text', 'Region', 'Type', 'rel', 'Status'], (onpageData?.links?.details || []).map((l) => [
   l.href, l.text, CONTEXT_NAME[l.context] || l.context, l.internal ? 'internal' : l.external ? 'external' : 'other',
   [l.nofollow && 'nofollow', l.ugc && 'ugc', l.sponsored && 'sponsored'].filter(Boolean).join(' '),

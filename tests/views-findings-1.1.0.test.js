@@ -98,7 +98,8 @@ describe("lib/views/findings.js draws Fix this first as popup.js did", () => {
     expect([...withPlaces.querySelectorAll("[data-copy-fn]")].map((b) => [b.id, b.dataset.copyFn, b.textContent]))
       .toEqual([["copy-dev", "issuesMarkdown", "Copy for a developer"], ["copy-writer", "writerMarkdown", "Copy for a writer"], ["copy-ai", "aiPrompt", "Copy for AI"]]);
     expect(parse(findingsActionsHtml({ findings: [plain], issuesShown: false })).querySelector("#toggle-issues")).toBeNull();
-    expect(parse(findingsNoteHtml()).textContent).toBe('"Copy for AI" copies a prompt with this page\'s data for ChatGPT, Claude or Gemini.');
+    // Step 16 (X20) adds that the page's text in it is marked as data.
+    expect(parse(findingsNoteHtml()).textContent).toBe('"Copy for AI" copies a prompt with this page\'s data for ChatGPT, Claude or Gemini. Page text in it is marked as data for the assistant.');
   });
 
   it("the top 8, then Show all N; every finding once Show all is pressed; a note when there is nothing", () => {

@@ -112,6 +112,8 @@ describe("one copy listener for the whole popup (registerCopy, COPY_TOASTS)", ()
       issuesMarkdown: ["Issues copied as Markdown", /^# SEO issues: /],
       writerMarkdown: ["Content fixes copied as Markdown", /^# Content fixes: /],
       aiPrompt: ["Prompt copied: paste it into your AI assistant", /^You are an experienced SEO/],
+      // Step 16 (X20): one per finding with a prompt, in its Why and how.
+      findingPrompt: ["Prompt copied: paste it into your AI assistant", /^You are helping fix one problem/],
       title: ["Title copied", /^Bike Repairs and Servicing in Riverside/],
       description: ["Description copied", /./],
       linksTsv: ["Links copied: paste into a spreadsheet", /^URL\tLink text/],
