@@ -27,6 +27,7 @@ page.window.close(); // in afterEach, so jsdom timers stop
 | `resourceEntries` | `[]` | what `performance.getEntriesByType("resource")` returns (image bytes) |
 | `media` | `{}` | media queries that match, e.g. `{ "(prefers-reduced-motion: reduce)": true }` |
 | `setup` | `null` | `(window) => …`, runs before the page parses: set what jsdom can't, such as `devicePixelRatio` or a loaded image's `naturalWidth`, `width` and `currentSrc` on `HTMLImageElement.prototype` |
+| `perf` | `null` | `{ supported, entries(document) }`: a `PerformanceObserver` with `supported` as its `supportedEntryTypes`, serving `entries(document)[type]` as the buffered entries, with their nodes taken from the page. `tests/helpers/vitals-fixtures.js` builds it from a page measured in Chrome (`tests/fixtures/vitals/`) |
 
 `send(msg)` behaves like the popup's `await chrome.tabs.sendMessage(tabId, msg)`:
 
@@ -43,6 +44,7 @@ Fixtures live in `tests/fixtures/`:
 - `pages/edge-cases-fr-be.html` must be loaded at `https://www.example.be/fr-be/atelier/velo/`.
 - `pages/nearly-empty.html` is close to empty.
 - `chrome-innertext.json` holds the `innerText` Chrome 155 returned for each case; `content-harness.test.js` checks the polyfill against it. Measure a new case in Chrome, never write its expected string by hand.
+- `vitals/n1-*.json` hold what Chrome 158 recorded for eight pages (an image, a text and a background as the largest element, shifts with a Text-node source, a shadow root, a prerendered page, a background tab): each page's HTML and its performance entries, read from the isolated world. `tests/helpers/vitals-fixtures.js` loads a page with its entries (`loadMeasured(name)`), with the recording's origin replaced by the test's. Never edit an entry: measure a new case.
 
 All pages are synthetic. Only pin behaviour that is correct. When behaviour looks wrong, add an `it.todo` instead of pinning it, and leave the fix open: don't pin values that only hold until a todo is fixed.
 
@@ -51,7 +53,7 @@ All pages are synthetic. Only pin behaviour that is correct. When behaviour look
 - jsdom runs with scripting on (`runScripts: "dangerously"`), so `<noscript>` parses as text, as it does in Chrome. Inline page `<script>` elements in your HTML run too, and share the global with `content.js`; Chrome would isolate them. Nothing external is fetched: scripts, stylesheets, images and iframes stay empty.
 - `content.js` runs through `vm.Script` after the load event (`run_at: document_idle`). That gives classic-script semantics: top-level functions become globals on `window`, top-level `const` and `let` do not, and stack traces name `content.js`. Prefer `send()` to calling functions directly, because the overhaul may rename them.
 - `vi.useFakeTimers()` also drives the page's `setTimeout`, provided you install it before the code schedules the timer.
-- jsdom has no `CSS.escape`, `IntersectionObserver`, `ResizeObserver`, `PerformanceObserver`, `requestIdleCallback`, `structuredClone` or `fetch`, which Chrome has. Code that uses them throws a `ReferenceError` here; stub what you need in the test.
+- jsdom has no `CSS.escape`, `IntersectionObserver`, `ResizeObserver`, `PerformanceObserver` (unless `perf` is given), `requestIdleCallback`, `structuredClone` or `fetch`, which Chrome has. Code that uses them throws a `ReferenceError` here; stub what you need in the test.
 
 ## Polyfills and their limits
 
@@ -66,7 +68,9 @@ Each polyfill fills a gap jsdom has that `content.js` needs. They are approximat
 | `window.innerWidth/innerHeight` | above the fold | `options.viewport` |
 | `window.matchMedia` | reduced motion and other media checks | matches only the queries `options.media` sets to `true`, ignoring case and spaces; listeners never fire |
 | `Element.scrollIntoView` | `HIGHLIGHT` | a no-op; spy on it with `vi.spyOn(page.window.Element.prototype, "scrollIntoView")` |
-| `HTMLImageElement.loading` | lazy detection | reflects the attribute: `"lazy"` in any case, otherwise `"eager"` |
+| `HTMLImageElement.loading` | lazy detection | reflects the attribute: `"lazy"` in any case, any other value `"eager"`; without the attribute `"auto"`, as Chrome 158 said (measured) |
+| `performance.getEntriesByType` (with `perf`) | Core Web Vitals from this visit | also serves `navigation` and `visibility-state`, as Chrome does; never `largest-contentful-paint` or `layout-shift`, for which Chrome 158 returned `[]` |
+| `PerformanceObserver` (with `perf`) | Core Web Vitals from this visit | as measured in Chrome 158: `observe({ type, buffered: true })` puts every buffered entry of that type in the observer's buffer at once, `takeRecords()` returns and empties it, and the callback gets nothing. Without `buffered: true`, or with `entryTypes`, it sees no past entries. Nothing new is recorded after load, so a reader that waits for its callback gets nothing here; in Chrome it would only get the same entries later |
 | `performance.getEntriesByType` | image bytes, `oversized` | `options.resourceEntries` for `"resource"`, `[]` for anything else |
 | `getComputedStyle(el, "::before" / "::after")` | generated content in accessible names (icon fonts) | `data-test-before` / `data-test-after` on the element give the computed `content`, quotes included (`'""'`, `'"Menu"'`); without one it is `"none"`. Every other property of a pseudo-element is `""`. Calls without a pseudo-element go to jsdom. |
 
@@ -94,7 +98,7 @@ Each polyfill fills a gap jsdom has that `content.js` needs. They are approximat
 | `sync` | `{}` | more `chrome.storage.sync` data (Settings) |
 | `onpage` | `{}` | fields to change in the demo page's `ANALYZE_ONPAGE` answer |
 | `unreadable` | `""` | a Chrome error text, to act as a tab Needle can't read |
-| `tabHandlers` | `{}` | more answers to `chrome.tabs.sendMessage`, by `msg.type`: `(msg) => answer` or a promise; a throw makes the message fail |
+| `tabHandlers` | `{}` | more answers to `chrome.tabs.sendMessage`, by `msg.type`: `(msg) => answer` or a promise; a throw makes the message fail. The demo page answers `ANALYZE_ONPAGE`, `GET_RENDERED`, `GET_MAIN_TEXT` and `GET_VITALS` (a good reading, its hero image the largest element) already; other types answer `undefined` |
 | `runtime` | `{}` | answers from the service worker (`chrome.runtime.sendMessage`), by `msg.type`, e.g. `CHECK_LINKS`, `RUN_DFS`; return a promise the test resolves to keep a run going. Other types answer `{ error }` |
 | `scripting` | `null` | replaces `chrome.scripting.executeScript`; the server check reads the page through it, so a promise that waits keeps the check pending |
 | `allSites` | `false` | access to websites is granted (`permissions.contains` answers `true`) |

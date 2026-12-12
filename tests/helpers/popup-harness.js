@@ -73,7 +73,12 @@ export async function loadPopup({ panel = false, activeTab = null, local = {}, s
       clear: async () => {}, setAccessLevel: async () => {}, onChanged: own };
   };
   const TAB = { id: 1, windowId: 1, url: FX.url, title: FX.title, active: true, status: "complete" };
-  const tabHandlers = { ANALYZE_ONPAGE: () => ({ ...FX.onpage, ...onpage }), GET_RENDERED: () => FX.rendered, GET_MAIN_TEXT: () => FX.main, ...moreTabHandlers };
+  // GET_VITALS (step 19): a good reading of the demo page, its hero image the largest element, nothing moved.
+  const vitals = () => ({ v: 1, supported: { lcp: true, cls: true }, readyState: "complete", navType: "navigate", activationStart: 0,
+    navPath: new URL(FX.url).pathname, path: new URL(FX.url).pathname, vis: [{ name: "visible", t: 0 }],
+    lcps: [{ t: 1840, size: 79125, url: new URL("/img/workshop-hero.jpg", FX.url).href, bytes: 412000, el: 0 }], shifts: [], shiftCount: 0,
+    els: [{ tag: "img", desc: "img", text: "", imgDomIndex: 1, lazy: true, fetchpriority: "" }] });
+  const tabHandlers = { ANALYZE_ONPAGE: () => ({ ...FX.onpage, ...onpage }), GET_RENDERED: () => FX.rendered, GET_MAIN_TEXT: () => FX.main, GET_VITALS: vitals, ...moreTabHandlers };
   const tabMessages = [];
   globalThis.chrome = window.chrome = {
     runtime: { id: "test", getURL: (p) => `${location.origin}/${p}`, getManifest: () => clone(MANIFEST), openOptionsPage() {},

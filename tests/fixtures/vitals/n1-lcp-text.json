@@ -1,0 +1,127 @@
+{
+ "case": "LCP of a text block (<p> with 40 px text), with a small logo image",
+ "measured": "2026-12-07T23:06:38.979Z",
+ "chrome": "Chrome/158.0.8127.108",
+ "mode": "headless=new, --window-size=1280,800, device scale factor 1",
+ "extension": "Needle ee0340f (git archive), host_permissions [\"http://127.0.0.1/*\"] added; extension id idfbijpgmgfjhkkiljklmpkhiofkpbjd",
+ "reader": "lib/n1-reader.js, run with chrome.scripting.executeScript({ target: { tabId }, func, args }) from the service worker: no world option, so ISOLATED",
+ "steps": "Page.navigate to /n1/lcp-text.html, wait for load, wait 2.5 s, read",
+ "page": {
+  "path": "/n1/lcp-text.html",
+  "html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>LCP text</title><style>body{margin:8px;font:16px/1.4 sans-serif}</style><style>.lead{font-size:40px;line-height:1.2;width:1100px}</style></head><body><header><img class=\"logo\" src=\"/n1/thumb.png\" width=\"80\" height=\"80\" alt=\"Logo\"></header><main><p id=\"lead\" class=\"lead intro big\">Free quotes from local contractors for your renovation, roofing, insulation and heating projects, compared side by side so you can choose with confidence and save time and money on every job.</p></main></body></html>"
+ },
+ "mainWorldSameSummary": true,
+ "reply": {
+  "bufferedReadCounts": {
+   "largest-contentful-paint": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "layout-shift": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 0,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 0
+   },
+   "navigation": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "visibility-state": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   }
+  },
+  "getEntriesByTypeLengths": {
+   "largest-contentful-paint": 0,
+   "layout-shift": 0,
+   "navigation": 1,
+   "visibility-state": 1
+  },
+  "href": "http://127.0.0.1:58674/n1/lcp-text.html",
+  "layoutShift": [],
+  "lcp": [
+   {
+    "element": {
+     "backgroundImage": "none",
+     "classList": [
+      "lead",
+      "intro",
+      "big"
+     ],
+     "fetchpriorityAttr": null,
+     "hasGetBoundingClientRect": true,
+     "id": "lead",
+     "imgDomIndex": -1,
+     "inShadowTree": false,
+     "isConnected": true,
+     "isElement": true,
+     "isText": false,
+     "loadingAttr": null,
+     "localName": "p",
+     "nameAttr": null,
+     "nodeName": "P",
+     "nodeType": 1,
+     "textContent": "Free quotes from local contractors for your renovation, roofing, insulation and heating projects, compared side by side so you can choose with confidence and save time and money on every job.",
+     "typeAttr": null
+    },
+    "entryType": "largest-contentful-paint",
+    "id": "lead",
+    "loadTime": 0,
+    "renderTime": 32,
+    "size": 198170,
+    "startTime": 32,
+    "url": ""
+   }
+  ],
+  "navigation": {
+   "activationStart": 0,
+   "entryType": "navigation",
+   "loadEventEnd": 7.5,
+   "name": "http://127.0.0.1:58674/n1/lcp-text.html",
+   "startTime": 0,
+   "type": "navigate"
+  },
+  "now": 2618.5,
+  "prerendering": false,
+  "readyState": "complete",
+  "supportedEntryTypes": [
+   "element",
+   "event",
+   "first-input",
+   "interaction-contentful-paint",
+   "largest-contentful-paint",
+   "layout-shift",
+   "long-animation-frame",
+   "longtask",
+   "mark",
+   "measure",
+   "navigation",
+   "paint",
+   "resource",
+   "soft-navigation",
+   "visibility-state"
+  ],
+  "visibilityState": "visible",
+  "visibilityStateViaGetEntriesByType": [
+   {
+    "name": "visible",
+    "startTime": 0
+   }
+  ],
+  "visibilityState_entries": [
+   {
+    "entryType": "visibility-state",
+    "name": "visible",
+    "startTime": 0
+   }
+  ],
+  "world": "isolated (chrome.runtime.id present)"
+ }
+}

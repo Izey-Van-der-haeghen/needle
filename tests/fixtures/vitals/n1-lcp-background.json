@@ -1,0 +1,156 @@
+{
+ "case": "LCP of a CSS background-image on a <div>",
+ "measured": "2026-12-07T23:06:42.040Z",
+ "chrome": "Chrome/158.0.8127.108",
+ "mode": "headless=new, --window-size=1280,800, device scale factor 1",
+ "extension": "Needle ee0340f (git archive), host_permissions [\"http://127.0.0.1/*\"] added; extension id idfbijpgmgfjhkkiljklmpkhiofkpbjd",
+ "reader": "lib/n1-reader.js, run with chrome.scripting.executeScript({ target: { tabId }, func, args }) from the service worker: no world option, so ISOLATED",
+ "steps": "Page.navigate to /n1/lcp-background.html, wait for load, wait 2.5 s, read",
+ "page": {
+  "path": "/n1/lcp-background.html",
+  "html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>LCP background</title><style>body{margin:8px;font:16px/1.4 sans-serif}</style><style>.hero-bg{width:1100px;height:550px;background-image:url(/n1/bg.png);background-size:cover}</style></head><body><p class=\"small\">Small text above.</p><div id=\"banner\" class=\"hero-bg banner\"></div></body></html>"
+ },
+ "mainWorldSameSummary": true,
+ "reply": {
+  "bufferedReadCounts": {
+   "largest-contentful-paint": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 2,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 2
+   },
+   "layout-shift": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 0,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 0
+   },
+   "navigation": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "visibility-state": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   }
+  },
+  "getEntriesByTypeLengths": {
+   "largest-contentful-paint": 0,
+   "layout-shift": 0,
+   "navigation": 1,
+   "visibility-state": 1
+  },
+  "href": "http://127.0.0.1:58674/n1/lcp-background.html",
+  "layoutShift": [],
+  "lcp": [
+   {
+    "element": {
+     "backgroundImage": "none",
+     "classList": [
+      "small"
+     ],
+     "fetchpriorityAttr": null,
+     "hasGetBoundingClientRect": true,
+     "id": "",
+     "imgDomIndex": -1,
+     "inShadowTree": false,
+     "isConnected": true,
+     "isElement": true,
+     "isText": false,
+     "loadingAttr": null,
+     "localName": "p",
+     "nameAttr": null,
+     "nodeName": "P",
+     "nodeType": 1,
+     "textContent": "Small text above.",
+     "typeAttr": null
+    },
+    "entryType": "largest-contentful-paint",
+    "id": "",
+    "loadTime": 0,
+    "renderTime": 16,
+    "size": 2214,
+    "startTime": 16,
+    "url": ""
+   },
+   {
+    "element": {
+     "backgroundImage": "url(\"http://127.0.0.1:58674/n1/bg.png\")",
+     "classList": [
+      "hero-bg",
+      "banner"
+     ],
+     "fetchpriorityAttr": null,
+     "hasGetBoundingClientRect": true,
+     "id": "banner",
+     "imgDomIndex": -1,
+     "inShadowTree": false,
+     "isConnected": true,
+     "isElement": true,
+     "isText": false,
+     "loadingAttr": null,
+     "localName": "div",
+     "nameAttr": null,
+     "nodeName": "DIV",
+     "nodeType": 1,
+     "textContent": "",
+     "typeAttr": null
+    },
+    "entryType": "largest-contentful-paint",
+    "id": "banner",
+    "loadTime": 307.30000000074506,
+    "renderTime": 312,
+    "size": 151250,
+    "startTime": 312,
+    "url": "http://127.0.0.1:58674/n1/bg.png"
+   }
+  ],
+  "navigation": {
+   "activationStart": 0,
+   "entryType": "navigation",
+   "loadEventEnd": 307.30000000074506,
+   "name": "http://127.0.0.1:58674/n1/lcp-background.html",
+   "startTime": 0,
+   "type": "navigate"
+  },
+  "now": 2956.5999999996275,
+  "prerendering": false,
+  "readyState": "complete",
+  "supportedEntryTypes": [
+   "element",
+   "event",
+   "first-input",
+   "interaction-contentful-paint",
+   "largest-contentful-paint",
+   "layout-shift",
+   "long-animation-frame",
+   "longtask",
+   "mark",
+   "measure",
+   "navigation",
+   "paint",
+   "resource",
+   "soft-navigation",
+   "visibility-state"
+  ],
+  "visibilityState": "visible",
+  "visibilityStateViaGetEntriesByType": [
+   {
+    "name": "visible",
+    "startTime": 0
+   }
+  ],
+  "visibilityState_entries": [
+   {
+    "entryType": "visibility-state",
+    "name": "visible",
+    "startTime": 0
+   }
+  ],
+  "world": "isolated (chrome.runtime.id present)"
+ }
+}

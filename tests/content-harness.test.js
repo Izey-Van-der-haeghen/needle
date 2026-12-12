@@ -161,7 +161,8 @@ describe("polyfills", () => {
     const page = await load(`<!DOCTYPE html><html><body><img src="/img/a.jpg" loading="LAZY">
       <img src="/img/b.jpg" loading="auto"><img src="/img/c.jpg"></body></html>`,
       { resourceEntries: [entry] });
-    expect([...page.document.images].map((img) => img.loading)).toEqual(["lazy", "eager", "eager"]);
+    // Without the attribute Chrome 158 says "auto" (tests/fixtures/vitals/n1-lcp-image.json, loadingProp).
+    expect([...page.document.images].map((img) => img.loading)).toEqual(["lazy", "eager", "auto"]);
     expect(page.window.performance.getEntriesByType("resource")).toEqual([entry]);
     expect(page.window.performance.getEntriesByType("navigation")).toEqual([]);
     expect(page.document.body.scrollIntoView).toBeTypeOf("function");

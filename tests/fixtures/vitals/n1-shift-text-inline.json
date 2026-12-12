@@ -1,0 +1,166 @@
+{
+ "case": "Layout shift: an inline-block is prepended inside div#wrap at 400 ms, so its text nodes move while the div stays put",
+ "measured": "2026-12-07T23:06:44.761Z",
+ "chrome": "Chrome/158.0.8127.108",
+ "mode": "headless=new, --window-size=1280,800, device scale factor 1",
+ "extension": "Needle ee0340f (git archive), host_permissions [\"http://127.0.0.1/*\"] added; extension id idfbijpgmgfjhkkiljklmpkhiofkpbjd",
+ "reader": "lib/n1-reader.js, run with chrome.scripting.executeScript({ target: { tabId }, func, args }) from the service worker: no world option, so ISOLATED",
+ "steps": "Page.navigate to /n1/shift-text-inline.html, wait for load, wait 2.5 s, read",
+ "page": {
+  "path": "/n1/shift-text-inline.html",
+  "html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Shift: text node inside a block</title><style>body{margin:8px;font:16px/1.4 sans-serif}</style></head><body><h1 id=\"title\">Shift test, inline</h1><div id=\"wrap\" class=\"wrap card\">Bare text that moves <b>bold</b> and more bare text after it.</div><script>setTimeout(()=>{const s=document.createElement(\"span\");s.style.cssText=\"display:inline-block;width:10px;height:120px;background:#ccc\";document.getElementById(\"wrap\").prepend(s);},400);</script></body></html>"
+ },
+ "mainWorldSameSummary": true,
+ "reply": {
+  "bufferedReadCounts": {
+   "largest-contentful-paint": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "layout-shift": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "navigation": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "visibility-state": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   }
+  },
+  "getEntriesByTypeLengths": {
+   "largest-contentful-paint": 0,
+   "layout-shift": 0,
+   "navigation": 1,
+   "visibility-state": 1
+  },
+  "href": "http://127.0.0.1:58674/n1/shift-text-inline.html",
+  "layoutShift": [
+   {
+    "entryType": "layout-shift",
+    "hadRecentInput": false,
+    "sources": [
+     {
+      "node": {
+       "data": "and more bare text after it.",
+       "hasGetBoundingClientRect": false,
+       "inShadowTree": false,
+       "isConnected": true,
+       "isElement": false,
+       "isText": true,
+       "nodeName": "#text",
+       "nodeType": 3,
+       "parentElement": {
+        "backgroundImage": "none",
+        "classList": [
+         "wrap",
+         "card"
+        ],
+        "fetchpriorityAttr": null,
+        "hasGetBoundingClientRect": true,
+        "id": "wrap",
+        "imgDomIndex": -1,
+        "inShadowTree": false,
+        "isConnected": true,
+        "isElement": true,
+        "isText": false,
+        "loadingAttr": null,
+        "localName": "div",
+        "nameAttr": null,
+        "nodeName": "DIV",
+        "nodeType": 1,
+        "textContent": "Bare text that moves bold and more bare text after it.",
+        "typeAttr": null
+       }
+      }
+     }
+    ],
+    "startTime": 408.3999999985099,
+    "value": 0.004051104488078542
+   }
+  ],
+  "lcp": [
+   {
+    "element": {
+     "backgroundImage": "none",
+     "classList": [],
+     "fetchpriorityAttr": null,
+     "hasGetBoundingClientRect": true,
+     "id": "title",
+     "imgDomIndex": -1,
+     "inShadowTree": false,
+     "isConnected": true,
+     "isElement": true,
+     "isText": false,
+     "loadingAttr": null,
+     "localName": "h1",
+     "nameAttr": null,
+     "nodeName": "H1",
+     "nodeType": 1,
+     "textContent": "Shift test, inline",
+     "typeAttr": null
+    },
+    "entryType": "largest-contentful-paint",
+    "id": "title",
+    "loadTime": 0,
+    "renderTime": 20,
+    "size": 8843,
+    "startTime": 20,
+    "url": ""
+   }
+  ],
+  "navigation": {
+   "activationStart": 0,
+   "entryType": "navigation",
+   "loadEventEnd": 6,
+   "name": "http://127.0.0.1:58674/n1/shift-text-inline.html",
+   "startTime": 0,
+   "type": "navigate"
+  },
+  "now": 2615.699999999255,
+  "prerendering": false,
+  "readyState": "complete",
+  "supportedEntryTypes": [
+   "element",
+   "event",
+   "first-input",
+   "interaction-contentful-paint",
+   "largest-contentful-paint",
+   "layout-shift",
+   "long-animation-frame",
+   "longtask",
+   "mark",
+   "measure",
+   "navigation",
+   "paint",
+   "resource",
+   "soft-navigation",
+   "visibility-state"
+  ],
+  "visibilityState": "visible",
+  "visibilityStateViaGetEntriesByType": [
+   {
+    "name": "visible",
+    "startTime": 0
+   }
+  ],
+  "visibilityState_entries": [
+   {
+    "entryType": "visibility-state",
+    "name": "visible",
+    "startTime": 0
+   }
+  ],
+  "world": "isolated (chrome.runtime.id present)"
+ }
+}

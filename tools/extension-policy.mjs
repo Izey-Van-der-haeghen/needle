@@ -44,7 +44,8 @@ const REMOTE = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i;   // a scheme (https:, data:, bl
 
 /**
  * Code that would run something not in the package: a script tag, import or injected file from
- * an address, eval and its relatives, or a script element made at runtime.
+ * an address, eval and its relatives, or a script element made at runtime. Also a script injected into
+ * the page's main world, where the page's own scripts could read and change it.
  * @param {Array<{path: string, text: string}>} files - the packaged .js and .html files
  * @returns {string[]} "file:line: what" per problem
  */
@@ -71,7 +72,12 @@ export function remoteCodeProblems(files) {
       [/\bnew\s+Function\s*\(/g, () => "new Function()"],
       [/\bset(?:Timeout|Interval)\s*\(\s*["'`]/g, () => "setTimeout/setInterval with a string"],
       [/createElement\s*\(\s*["'`]script["'`]/gi, () => "a script element made at runtime"],
-      [/\bfiles\s*:\s*\[([^\]]*)\]/g, (m) => [...m[1].matchAll(/["'`]([^"'`]+)["'`]/g)].some((x) => REMOTE.test(x[1])) && `executeScript files ${m[1].trim()}`]
+      [/\bfiles\s*:\s*\[([^\]]*)\]/g, (m) => [...m[1].matchAll(/["'`]([^"'`]+)["'`]/g)].some((x) => REMOTE.test(x[1])) && `executeScript files ${m[1].trim()}`],
+      // A script in the page's main world shares it with the page's own scripts (Chrome's scripting API:
+      // "the execution environment shared with the host page's JavaScript"); Needle's run isolated (N1).
+      // The key bare or quoted; the value as a string or ExecutionWorld's constant, dotted or in brackets.
+      // A world passed through a variable is past what a pattern can see.
+      [/(["'`]?)\bworld\1\s*:\s*(?:(["'`])MAIN\2|[\w.]*ExecutionWorld\s*(?:\.\s*MAIN\b|\[\s*(["'`])MAIN\3\s*\]))/g, () => "a script run in the page's main world"]
     ];
     for (const [re, what] of rules) {
       for (const m of f.text.matchAll(re)) {

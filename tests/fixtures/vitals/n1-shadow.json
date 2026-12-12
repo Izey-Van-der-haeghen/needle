@@ -1,0 +1,130 @@
+{
+ "case": "LCP image and a moved <p> inside an open shadow root (review C4)",
+ "measured": "2026-12-07T23:06:50.584Z",
+ "chrome": "Chrome/158.0.8127.108",
+ "mode": "headless=new, --window-size=1280,800, device scale factor 1",
+ "extension": "Needle ee0340f (git archive), host_permissions [\"http://127.0.0.1/*\"] added; extension id idfbijpgmgfjhkkiljklmpkhiofkpbjd",
+ "reader": "lib/n1-reader.js, run with chrome.scripting.executeScript({ target: { tabId }, func, args }) from the service worker: no world option, so ISOLATED",
+ "steps": "Page.navigate to /n1/shadow.html, wait for load, wait 2.5 s, read",
+ "page": {
+  "path": "/n1/shadow.html",
+  "html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Shadow DOM</title><style>body{margin:8px;font:16px/1.4 sans-serif}</style></head><body><p class=\"small\">Small text.</p><x-hero></x-hero><script>customElements.define(\"x-hero\",class extends HTMLElement{constructor(){super();const r=this.attachShadow({mode:\"open\"});r.innerHTML='<div id=\"gap\"></div><img id=\"shadow-img\" class=\"in-shadow\" src=\"/n1/hero-1600.png?shadow\" width=\"1000\" height=\"500\" alt=\"\"><p id=\"shadow-p\">Text in the shadow root that moves.</p>';setTimeout(()=>{r.getElementById(\"gap\").style.height=\"120px\";},400);}});</script></body></html>"
+ },
+ "mainWorldSameSummary": true,
+ "reply": {
+  "bufferedReadCounts": {
+   "largest-contentful-paint": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 2,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 2
+   },
+   "layout-shift": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "navigation": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "visibility-state": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   }
+  },
+  "getEntriesByTypeLengths": {
+   "largest-contentful-paint": 0,
+   "layout-shift": 0,
+   "navigation": 1,
+   "visibility-state": 1
+  },
+  "href": "http://127.0.0.1:58674/n1/shadow.html",
+  "layoutShift": [
+   {
+    "entryType": "layout-shift",
+    "hadRecentInput": false,
+    "sources": [
+     {
+      "node": null
+     },
+     {
+      "node": null
+     }
+    ],
+    "startTime": 408.40000000037253,
+    "value": 0.06636296896914447
+   }
+  ],
+  "lcp": [
+   {
+    "element": null,
+    "entryType": "largest-contentful-paint",
+    "id": "",
+    "loadTime": 0,
+    "renderTime": 20,
+    "size": 4536,
+    "startTime": 20,
+    "url": ""
+   },
+   {
+    "element": null,
+    "entryType": "largest-contentful-paint",
+    "id": "",
+    "loadTime": 311.2000000011176,
+    "renderTime": 320,
+    "size": 320000,
+    "startTime": 320,
+    "url": "http://127.0.0.1:58674/n1/hero-1600.png?shadow"
+   }
+  ],
+  "navigation": {
+   "activationStart": 0,
+   "entryType": "navigation",
+   "loadEventEnd": 312.5,
+   "name": "http://127.0.0.1:58674/n1/shadow.html",
+   "startTime": 0,
+   "type": "navigate"
+  },
+  "now": 2971.800000000745,
+  "prerendering": false,
+  "readyState": "complete",
+  "supportedEntryTypes": [
+   "element",
+   "event",
+   "first-input",
+   "interaction-contentful-paint",
+   "largest-contentful-paint",
+   "layout-shift",
+   "long-animation-frame",
+   "longtask",
+   "mark",
+   "measure",
+   "navigation",
+   "paint",
+   "resource",
+   "soft-navigation",
+   "visibility-state"
+  ],
+  "visibilityState": "visible",
+  "visibilityStateViaGetEntriesByType": [
+   {
+    "name": "visible",
+    "startTime": 0
+   }
+  ],
+  "visibilityState_entries": [
+   {
+    "entryType": "visibility-state",
+    "name": "visible",
+    "startTime": 0
+   }
+  ],
+  "world": "isolated (chrome.runtime.id present)"
+ }
+}

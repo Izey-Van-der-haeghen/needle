@@ -59,6 +59,15 @@
 
       <section class="panel" id="panel-offpage" role="tabpanel" aria-labelledby="tab-offpage" tabindex="0" hidden>
         <div class="card">
+          <h2>Core Web Vitals from this visit</h2>
+          <p class="muted">Measured by Chrome on this device since the page started loading. No key needed, and nothing is sent. Google uses data from real visitors instead: see Core Web Vitals over time below.</p>
+          <div class="actions">
+            <button id="vitals-measure" type="button" class="secondary-btn">Measure again</button>
+          </div>
+          <div id="vitals-result"></div>
+        </div>
+
+        <div class="card">
           <h2>PageSpeed Insights</h2>
           <p class="muted">Google's Lighthouse test for this URL, on mobile and desktop. Free, with a Google API key: Settings shows where to get one. Sends the URL to Google.</p>
           <div class="actions">

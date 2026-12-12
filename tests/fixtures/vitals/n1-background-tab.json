@@ -1,0 +1,93 @@
+{
+ "case": "The LCP image page opened in a background tab (Target.createTarget with background: true) and read 3 s later, still in the background. Headless: check visibility-state before trusting this as a real background load.",
+ "measured": "2026-12-07T23:06:58.829Z",
+ "chrome": "Chrome/158.0.8127.108",
+ "mode": "headless=new, --window-size=1280,800, device scale factor 1",
+ "extension": "Needle ee0340f (git archive), host_permissions [\"http://127.0.0.1/*\"] added; extension id idfbijpgmgfjhkkiljklmpkhiofkpbjd",
+ "reader": "lib/n1-reader.js, run with chrome.scripting.executeScript({ target: { tabId }, func, args }) from the service worker: no world option, so ISOLATED",
+ "steps": "Target.createTarget({ url, background: true }); wait 3 s; read",
+ "page": {
+  "path": "/n1/lcp-image.html?background",
+  "html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>LCP image</title><style>body{margin:8px;font:16px/1.4 sans-serif}</style><style>.hero{display:block;width:1000px;height:500px}</style></head><body><header><p class=\"tagline\">Small header text</p></header><main><img id=\"hero\" class=\"hero hero-main extra\" src=\"/n1/hero-1600.png\" width=\"1000\" height=\"500\" alt=\"Hero\" fetchpriority=\"high\"><p>Short paragraph under the image.</p><img class=\"thumb\" src=\"/n1/thumb.png\" width=\"80\" height=\"80\" alt=\"\"></main></body></html>"
+ },
+ "reply": {
+  "bufferedReadCounts": {
+   "largest-contentful-paint": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 0,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 0
+   },
+   "layout-shift": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 0,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 0
+   },
+   "navigation": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "visibility-state": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   }
+  },
+  "getEntriesByTypeLengths": {
+   "largest-contentful-paint": 0,
+   "layout-shift": 0,
+   "navigation": 1,
+   "visibility-state": 1
+  },
+  "href": "http://127.0.0.1:58674/n1/lcp-image.html?background",
+  "layoutShift": [],
+  "lcp": [],
+  "navigation": {
+   "activationStart": 0,
+   "entryType": "navigation",
+   "loadEventEnd": 312.69999999925494,
+   "name": "http://127.0.0.1:58674/n1/lcp-image.html?background",
+   "startTime": 0,
+   "type": "navigate"
+  },
+  "now": 3210.39999999851,
+  "prerendering": false,
+  "readyState": "complete",
+  "supportedEntryTypes": [
+   "element",
+   "event",
+   "first-input",
+   "interaction-contentful-paint",
+   "largest-contentful-paint",
+   "layout-shift",
+   "long-animation-frame",
+   "longtask",
+   "mark",
+   "measure",
+   "navigation",
+   "paint",
+   "resource",
+   "soft-navigation",
+   "visibility-state"
+  ],
+  "visibilityState": "hidden",
+  "visibilityStateViaGetEntriesByType": [
+   {
+    "name": "hidden",
+    "startTime": 0
+   }
+  ],
+  "visibilityState_entries": [
+   {
+    "entryType": "visibility-state",
+    "name": "hidden",
+    "startTime": 0
+   }
+  ],
+  "world": "isolated (chrome.runtime.id present)"
+ }
+}

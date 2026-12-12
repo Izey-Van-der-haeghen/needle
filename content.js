@@ -18,6 +18,7 @@
         case "GET_MAIN_TEXT": sendResponse(getMainText()); break;
         case "HIGHLIGHT_ISSUES": sendResponse(highlightIssues(msg.items || [])); break;
         case "UNHIGHLIGHT_ISSUES": sendResponse(unhighlightIssues()); break;
+        case "GET_VITALS": sendResponse(readVitals()); break;
         default: return false;
       }
     } catch (e) {
@@ -46,6 +47,7 @@
   const pageImages = [];
   const a11yEls = []; // the elements behind the a11y items (N2), by their `i`, with their descriptor as read: {el, desc}
   let a11yRebuilt = false; // the list was built again during this request (HIGHLIGHT or HIGHLIGHT_ISSUES)
+  const vitalEls = []; // the elements of the last GET_VITALS reading with their descriptions then, for HIGHLIGHT kind "vital"
   const highlighted = new WeakMap(); // element -> its own outline, while a HIGHLIGHT is showing
   let lastLinkFilter = null; // last HIGHLIGHT_LINKS filter, so GET_RENDERED can put the overlay back
 
@@ -540,6 +542,13 @@
       if (!el && target.src) el = backgroundImageOwner(target.src);
       return el;
     }
+    if (target?.kind === "vital") {
+      // Only the last reading's elements, still in the page, and only when the reading described it the same
+      // way: after a newer reading an index could stand for another element (after a reinjection, for none).
+      // Classes changed since the reading (a carousel's active slide) don't matter.
+      const v = Number.isInteger(target.index) ? vitalEls[target.index] || null : null;
+      return v && v.el.isConnected && (target.desc == null || v.desc === target.desc) ? v.el : null;
+    }
     if (target?.kind === "link") {
       if (!pageLinks.length) collectLinks().forEach((a, i) => { pageLinks[i] = a; });
       let el = pageLinks[target.index] || null;
@@ -919,6 +928,164 @@
       highlighted.delete(el);
     }, 2500);
     return hidden ? { ok: true, hidden: true } : { ok: true };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Speed measurements from this visit (GET_VITALS, N1)
+  // ---------------------------------------------------------------------------
+
+  // What Chrome recorded for this page since it started loading: the largest element's candidates, the
+  // layout shifts and the page's visibility. Read in this isolated world, synchronously: right after
+  // observe({type, buffered: true}), takeRecords() holds every buffered entry, and no callback comes
+  // (measured in Chrome 158, notes/design-1.1.0/probes/RESULTS.md "N1 spike"). Nothing is changed in the
+  // page and nothing is kept but the elements, for the crosshairs. Only copies: lib/vitals.js decides.
+  // Every list and every text is capped; elements are described by tag, id, classes and, for a form
+  // field, its type and name: never its value or its HTML.
+  const VITALS_MAX = { lcps: 150, shifts: 150, src: 5, els: 60, vis: 50, desc: 80, text: 80, url: 500, path: 300, tag: 40 };
+
+  /** At most n code points; text cuts end in "…". */
+  function capText(s, n, more = "") {
+    const str = String(s ?? "");
+    // A code point is at most two UTF-16 units: this slice holds more than n of them whenever str does.
+    const a = Array.from(str.slice(0, n * 2 + 2));
+    return a.length > n ? `${a.slice(0, n - more.length).join("")}${more}` : str;
+  }
+
+  /** "img#hero.hero.hero-main", "input#email[type=email][name=email]". */
+  function describeVitalEl(el) {
+    const tag = el.localName || String(el.nodeName || "").toLowerCase();
+    const classes = Array.from(el.classList || []).slice(0, 2).map((c) => `.${c}`).join("");
+    const field = tag === "input" ? ["type", "name"].map((a) => (el.hasAttribute(a) ? `[${a}=${el.getAttribute(a)}]` : "")).join("") : "";
+    return capText(`${tag}${el.id ? `#${el.id}` : ""}${classes}${field}`, VITALS_MAX.desc);
+  }
+
+  /** The words of a text element, without scripts and styles, spaces folded; enough for 80 code points. */
+  function vitalText(el) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode: (n) => (n.parentElement?.closest("script,style,noscript,template") ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT)
+    });
+    let out = "";
+    for (let n = walker.nextNode(); n && out.length < 1000; n = walker.nextNode()) out += n.data.slice(0, 1000);
+    return capText(out.replace(/\s+/g, " ").trim(), VITALS_MAX.text, "…");
+  }
+
+  function readVitals() {
+    const PO = typeof PerformanceObserver === "function" ? PerformanceObserver : null;
+    const types = PO && Array.isArray(PO.supportedEntryTypes) ? PO.supportedEntryTypes : [];
+    const supported = { lcp: types.includes("largest-contentful-paint"), cls: types.includes("layout-shift") };
+    if (!supported.lcp && !supported.cls) return { v: 1, supported };
+    const take = (type) => {
+      if (!types.includes(type)) return [];
+      const observer = new PO(() => {});
+      try {
+        observer.observe({ type, buffered: true });
+        return Array.from(observer.takeRecords());
+      } catch {
+        return [];
+      } finally {
+        observer.disconnect();
+      }
+    };
+    const byType = (type) => { try { return Array.from(performance.getEntriesByType(type)); } catch { return []; } };
+    const finite = (n) => (typeof n === "number" && Number.isFinite(n) ? n : 0);
+
+    vitalEls.length = 0;
+    const index = new Map();
+    const imgs = Array.from(document.querySelectorAll("img"));
+    const lazyAttrs = [...LAZY_SRC_ATTRS, "data-srcset"];
+    const els = [];
+    // A Text node (a shift's source can be one) stands for the element that holds it (review C4). -1: Chrome
+    // gave no element Needle can point at (inside a shadow root, or gone from the page); -2: an element in the
+    // page past the 60 Needle describes.
+    const elementOf = (node) => {
+      const el = node?.nodeType === 3 ? node.parentElement : node;
+      return el && el.nodeType === 1 && el.isConnected ? el : null;
+    };
+    const register = (node, withText) => {
+      const el = elementOf(node);
+      if (!el) return -1;
+      if (index.has(el)) return index.get(el);
+      if (els.length >= VITALS_MAX.els) return -2;
+      const isImg = el.localName === "img";
+      const desc = describeVitalEl(el);
+      els.push({
+        tag: capText(el.localName || "", VITALS_MAX.tag),
+        desc,
+        text: withText ? vitalText(el) : "",
+        imgDomIndex: isImg ? imgs.indexOf(el) : -1,
+        lazy: isImg && (el.loading === "lazy" || lazyAttrs.some((a) => el.hasAttribute(a))),
+        fetchpriority: capText((el.getAttribute("fetchpriority") || "").toLowerCase(), 20)
+      });
+      vitalEls.push({ el, desc });
+      index.set(el, els.length - 1);
+      return els.length - 1;
+    };
+
+    const sizes = new Map(byType("resource").map((r) => [r.name, finite(r.encodedBodySize)]));
+    // The last candidates are the ones that count; the largest element (the last) is registered first.
+    const candidates = take("largest-contentful-paint").slice(-VITALS_MAX.lcps);
+    const elOf = new Map();
+    for (let i = candidates.length - 1; i >= 0; i--) {
+      const c = candidates[i];
+      elOf.set(c, register(c.element, !c.url));
+    }
+    const lcps = candidates.map((c) => ({ t: finite(c.startTime), size: finite(c.size), url: capText(c.url || "", VITALS_MAX.url), bytes: c.url ? sizes.get(c.url) || 0 : 0, el: elOf.get(c) }));
+    const allShifts = take("layout-shift");
+    const kept = allShifts.slice(0, VITALS_MAX.shifts);
+    // The places left go to the elements behind the score first. The shifts are grouped in session windows by
+    // the score's own rule (lib/vitals.js clsWindows: a shift right after input doesn't count; a window goes
+    // on while the gap is under 1 s and the whole under 5 s). The worst window's elements come first, by
+    // their share of it, counted as clsWindows counts them (a Text node as its element, each element once
+    // per shift, summed in time order; ties in the order they first moved). Then the other windows, largest
+    // first, each by its largest shift, then the shifts no window counts. So the elements the card lists as
+    // moved most are the ones it would list with no limit. (sort is stable: of two equal windows the first
+    // comes first, the one clsWindows picks.)
+    const at = (s) => finite(s.startTime);
+    const byValue = (a, b) => finite(b.value) - finite(a.value);
+    const windows = [];
+    for (const s of [...kept].sort((a, b) => at(a) - at(b))) {
+      if (s.hadRecentInput || finite(s.value) < 0) continue;
+      const w = windows[windows.length - 1];
+      if (w && at(s) - w.last < 1000 && at(s) - w.first < 5000) {
+        w.last = at(s);
+        w.value += finite(s.value);
+        w.shifts.push(s);
+      } else {
+        windows.push({ first: at(s), last: at(s), value: finite(s.value), shifts: [s] });
+      }
+    }
+    windows.sort((a, b) => b.value - a.value);
+    const share = new Map();
+    for (const s of windows[0]?.shifts || []) {
+      const seen = new Set();
+      for (const a of Array.from(s.sources || []).slice(0, VITALS_MAX.src)) {
+        const el = elementOf(a?.node);
+        if (!el || seen.has(el)) continue;
+        seen.add(el);
+        share.set(el, (share.get(el) || 0) + finite(s.value));
+      }
+    }
+    for (const [el] of [...share].sort((a, b) => b[1] - a[1])) register(el, false);
+    const counted = windows.flatMap((w) => w.shifts.sort(byValue));
+    const inWindow = new Set(counted);
+    const uncounted = kept.filter((x) => !inWindow.has(x)).sort(byValue);
+    const srcOf = new Map();
+    for (const s of [...counted, ...uncounted]) {
+      srcOf.set(s, Array.from(s.sources || []).slice(0, VITALS_MAX.src).map((a) => register(a?.node, false)));
+    }
+    const shifts = kept.map((s) => ({ t: finite(s.startTime), value: finite(s.value), recent: !!s.hadRecentInput, src: srcOf.get(s) }));
+    const nav = byType("navigation")[0];
+    const pathOf = (u) => { try { return new URL(u, location.href).pathname; } catch { return ""; } };
+    return {
+      v: 1, supported,
+      readyState: document.readyState,
+      navType: capText(nav?.type || "", 20),
+      activationStart: finite(nav?.activationStart),
+      navPath: capText(nav?.name ? pathOf(nav.name) : "", VITALS_MAX.path),
+      path: capText(location.pathname, VITALS_MAX.path),
+      vis: byType("visibility-state").slice(0, VITALS_MAX.vis).map((e) => ({ name: e.name === "hidden" ? "hidden" : "visible", t: finite(e.startTime) })),
+      lcps, shifts, shiftCount: allShifts.length, els
+    };
   }
 
   // ---------------------------------------------------------------------------

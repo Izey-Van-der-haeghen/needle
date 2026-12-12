@@ -1,0 +1,155 @@
+{
+ "case": "Layout shift: div#slot grows by 150 px at 400 ms; bare text directly in <body> and p#para below it move",
+ "measured": "2026-12-07T23:06:47.505Z",
+ "chrome": "Chrome/158.0.8127.108",
+ "mode": "headless=new, --window-size=1280,800, device scale factor 1",
+ "extension": "Needle ee0340f (git archive), host_permissions [\"http://127.0.0.1/*\"] added; extension id idfbijpgmgfjhkkiljklmpkhiofkpbjd",
+ "reader": "lib/n1-reader.js, run with chrome.scripting.executeScript({ target: { tabId }, func, args }) from the service worker: no world option, so ISOLATED",
+ "steps": "Page.navigate to /n1/shift-text-body.html, wait for load, wait 2.5 s, read",
+ "page": {
+  "path": "/n1/shift-text-body.html",
+  "html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Shift: bare text in body</title><style>body{margin:8px;font:16px/1.4 sans-serif}</style></head><body><h1 id=\"title\">Shift test, body text</h1><div id=\"slot\"></div>Bare body text after a block, directly in body.<p id=\"para\" class=\"para\">A paragraph element after the text.</p><script>setTimeout(()=>{document.getElementById(\"slot\").style.height=\"150px\";},400);</script></body></html>"
+ },
+ "mainWorldSameSummary": true,
+ "reply": {
+  "bufferedReadCounts": {
+   "largest-contentful-paint": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "layout-shift": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "navigation": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "visibility-state": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   }
+  },
+  "getEntriesByTypeLengths": {
+   "largest-contentful-paint": 0,
+   "layout-shift": 0,
+   "navigation": 1,
+   "visibility-state": 1
+  },
+  "href": "http://127.0.0.1:58674/n1/shift-text-body.html",
+  "layoutShift": [
+   {
+    "entryType": "layout-shift",
+    "hadRecentInput": false,
+    "sources": [
+     {
+      "node": {
+       "backgroundImage": "none",
+       "classList": [
+        "para"
+       ],
+       "fetchpriorityAttr": null,
+       "hasGetBoundingClientRect": true,
+       "id": "para",
+       "imgDomIndex": -1,
+       "inShadowTree": false,
+       "isConnected": true,
+       "isElement": true,
+       "isText": false,
+       "loadingAttr": null,
+       "localName": "p",
+       "nameAttr": null,
+       "nodeName": "P",
+       "nodeType": 1,
+       "textContent": "A paragraph element after the text.",
+       "typeAttr": null
+      }
+     }
+    ],
+    "startTime": 407.09999999962747,
+    "value": 0.007141370091164095
+   }
+  ],
+  "lcp": [
+   {
+    "element": {
+     "backgroundImage": "none",
+     "classList": [],
+     "fetchpriorityAttr": null,
+     "hasGetBoundingClientRect": true,
+     "id": "title",
+     "imgDomIndex": -1,
+     "inShadowTree": false,
+     "isConnected": true,
+     "isElement": true,
+     "isText": false,
+     "loadingAttr": null,
+     "localName": "h1",
+     "nameAttr": null,
+     "nodeName": "H1",
+     "nodeType": 1,
+     "textContent": "Shift test, body text",
+     "typeAttr": null
+    },
+    "entryType": "largest-contentful-paint",
+    "id": "title",
+    "loadTime": 0,
+    "renderTime": 16,
+    "size": 10989,
+    "startTime": 16,
+    "url": ""
+   }
+  ],
+  "navigation": {
+   "activationStart": 0,
+   "entryType": "navigation",
+   "loadEventEnd": 3.599999999627471,
+   "name": "http://127.0.0.1:58674/n1/shift-text-body.html",
+   "startTime": 0,
+   "type": "navigate"
+  },
+  "now": 2636.5999999996275,
+  "prerendering": false,
+  "readyState": "complete",
+  "supportedEntryTypes": [
+   "element",
+   "event",
+   "first-input",
+   "interaction-contentful-paint",
+   "largest-contentful-paint",
+   "layout-shift",
+   "long-animation-frame",
+   "longtask",
+   "mark",
+   "measure",
+   "navigation",
+   "paint",
+   "resource",
+   "soft-navigation",
+   "visibility-state"
+  ],
+  "visibilityState": "visible",
+  "visibilityStateViaGetEntriesByType": [
+   {
+    "name": "visible",
+    "startTime": 0
+   }
+  ],
+  "visibilityState_entries": [
+   {
+    "entryType": "visibility-state",
+    "name": "visible",
+    "startTime": 0
+   }
+  ],
+  "world": "isolated (chrome.runtime.id present)"
+ }
+}

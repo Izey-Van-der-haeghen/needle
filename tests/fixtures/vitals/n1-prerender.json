@@ -1,0 +1,257 @@
+{
+ "case": "A page prerendered by speculation rules (eagerness immediate), activated about 3 s after the start page loaded, by location.href from the start page. It shifts once during prerender (300 ms after its scripts ran) and once 300 ms after activation.",
+ "measured": "2026-12-07T23:06:55.608Z",
+ "chrome": "Chrome/158.0.8127.108",
+ "mode": "headless=new, --window-size=1280,800, device scale factor 1",
+ "extension": "Needle ee0340f (git archive), host_permissions [\"http://127.0.0.1/*\"] added; extension id idfbijpgmgfjhkkiljklmpkhiofkpbjd",
+ "reader": "lib/n1-reader.js, run with chrome.scripting.executeScript({ target: { tabId }, func, args }) from the service worker: no world option, so ISOLATED",
+ "steps": "No CDP session on the page. chrome.tabs.update to /n1/prerender-start.html; wait for complete; wait 3 s; executeScript sets location.href = \"/n1/prerendered.html\"; wait for complete; wait 1.5 s; read",
+ "page": {
+  "path": "/n1/prerendered.html",
+  "html": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Prerendered</title><style>body{margin:8px;font:16px/1.4 sans-serif}</style><style>.hero{display:block;width:1000px;height:500px}</style><script>window.__log=[];const L=(e)=>__log.push({e,now:performance.now(),vis:document.visibilityState,prerendering:document.prerendering});L(\"head\");document.addEventListener(\"prerenderingchange\",()=>{L(\"prerenderingchange\");setTimeout(()=>{document.getElementById(\"late\").style.height=\"80px\";L(\"shift-after-activation\");},300);});document.addEventListener(\"visibilitychange\",()=>L(\"visibilitychange\"));</script></head><body><div id=\"early\"></div><div id=\"late\"></div><img id=\"pre-hero\" class=\"hero\" src=\"/n1/hero-1600.png?pre\" width=\"1000\" height=\"500\" alt=\"Hero\"><p id=\"pre-text\">Text below the image.</p><script>setTimeout(()=>{document.getElementById(\"early\").style.height=\"60px\";L(\"shift-during-prerender\");},300);</script></body></html>",
+  "startPage": "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Prerender start</title><style>body{margin:8px;font:16px/1.4 sans-serif}</style><script type=\"speculationrules\">{\"prerender\":[{\"source\":\"list\",\"urls\":[\"/n1/prerendered.html\"],\"eagerness\":\"immediate\"}]}</script></head><body><p>Start page. It prerenders <a href=\"/n1/prerendered.html\">the next page</a>.</p></body></html>"
+ },
+ "firstAttemptWithPageAttached": [
+  {
+   "method": "Preload.ruleSetUpdated"
+  },
+  {
+   "method": "Preload.preloadingAttemptSourcesUpdated"
+  },
+  {
+   "method": "Preload.prefetchStatusUpdated",
+   "status": "Running"
+  },
+  {
+   "method": "Preload.prerenderStatusUpdated",
+   "status": "Failure",
+   "prerenderStatus": "PrerenderingDisabledByDevTools"
+  }
+ ],
+ "msFromActivationToComplete": 47,
+ "serverRequests": [
+  {
+   "t": 18665,
+   "method": "GET",
+   "url": "/n1/prerender-start.html",
+   "secPurpose": "",
+   "secFetchDest": "document"
+  },
+  {
+   "t": 18674,
+   "method": "GET",
+   "url": "/n1/prerendered.html",
+   "secPurpose": "prefetch;prerender",
+   "secFetchDest": "document"
+  }
+ ],
+ "pageLogMainWorld": [
+  {
+   "e": "head",
+   "now": 11.900000000372529,
+   "prerendering": true,
+   "vis": "hidden"
+  },
+  {
+   "e": "shift-during-prerender",
+   "now": 1137.199999999255,
+   "prerendering": true,
+   "vis": "hidden"
+  },
+  {
+   "e": "visibilitychange",
+   "now": 3233.5999999996275,
+   "prerendering": true,
+   "vis": "visible"
+  },
+  {
+   "e": "prerenderingchange",
+   "now": 3235.4000000003725,
+   "prerendering": false,
+   "vis": "visible"
+  },
+  {
+   "e": "shift-after-activation",
+   "now": 3537.199999999255,
+   "prerendering": false,
+   "vis": "visible"
+  }
+ ],
+ "reply": {
+  "bufferedReadCounts": {
+   "largest-contentful-paint": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "layout-shift": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "navigation": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 1,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 1
+   },
+   "visibility-state": {
+    "callbackWithinWait": 0,
+    "listenOnlyCallbackWithinWait": 2,
+    "takeRecordsLater": 0,
+    "takeRecordsSync": 2
+   }
+  },
+  "getEntriesByTypeLengths": {
+   "largest-contentful-paint": 0,
+   "layout-shift": 0,
+   "navigation": 1,
+   "visibility-state": 2
+  },
+  "href": "http://127.0.0.1:58674/n1/prerendered.html",
+  "layoutShift": [
+   {
+    "entryType": "layout-shift",
+    "hadRecentInput": false,
+    "sources": [
+     {
+      "node": {
+       "backgroundImage": "none",
+       "classList": [
+        "hero"
+       ],
+       "currentSrc": "http://127.0.0.1:58674/n1/hero-1600.png?pre",
+       "fetchpriorityAttr": null,
+       "hasGetBoundingClientRect": true,
+       "id": "pre-hero",
+       "imgDomIndex": 0,
+       "inShadowTree": false,
+       "isConnected": true,
+       "isElement": true,
+       "isText": false,
+       "loadingAttr": null,
+       "loadingProp": "auto",
+       "localName": "img",
+       "nameAttr": null,
+       "nodeName": "IMG",
+       "nodeType": 1,
+       "textContent": "",
+       "typeAttr": null
+      }
+     },
+     {
+      "node": {
+       "backgroundImage": "none",
+       "classList": [],
+       "fetchpriorityAttr": null,
+       "hasGetBoundingClientRect": true,
+       "id": "pre-text",
+       "imgDomIndex": -1,
+       "inShadowTree": false,
+       "isConnected": true,
+       "isElement": true,
+       "isText": false,
+       "loadingAttr": null,
+       "localName": "p",
+       "nameAttr": null,
+       "nodeName": "P",
+       "nodeType": 1,
+       "textContent": "Text below the image.",
+       "typeAttr": null
+      }
+     }
+    ],
+    "startTime": 3537.5,
+    "value": 0.042022045932678824
+   }
+  ],
+  "lcp": [
+   {
+    "element": {
+     "backgroundImage": "none",
+     "classList": [
+      "hero"
+     ],
+     "currentSrc": "http://127.0.0.1:58674/n1/hero-1600.png?pre",
+     "fetchpriorityAttr": null,
+     "hasGetBoundingClientRect": true,
+     "id": "pre-hero",
+     "imgDomIndex": 0,
+     "inShadowTree": false,
+     "isConnected": true,
+     "isElement": true,
+     "isText": false,
+     "loadingAttr": null,
+     "loadingProp": "auto",
+     "localName": "img",
+     "nameAttr": null,
+     "nodeName": "IMG",
+     "nodeType": 1,
+     "textContent": "",
+     "typeAttr": null
+    },
+    "entryType": "largest-contentful-paint",
+    "id": "pre-hero",
+    "loadTime": 319.59999999962747,
+    "renderTime": 3260,
+    "size": 320000,
+    "startTime": 3260,
+    "url": "http://127.0.0.1:58674/n1/hero-1600.png?pre"
+   }
+  ],
+  "navigation": {
+   "activationStart": 3228.9000000003725,
+   "entryType": "navigation",
+   "loadEventEnd": 320.09999999962747,
+   "name": "http://127.0.0.1:58674/n1/prerendered.html",
+   "startTime": 0,
+   "type": "navigate"
+  },
+  "now": 4878.5999999996275,
+  "prerendering": false,
+  "readyState": "complete",
+  "supportedEntryTypes": [
+   "element",
+   "event",
+   "first-input",
+   "interaction-contentful-paint",
+   "largest-contentful-paint",
+   "layout-shift",
+   "long-animation-frame",
+   "longtask",
+   "mark",
+   "measure",
+   "navigation",
+   "paint",
+   "resource",
+   "soft-navigation",
+   "visibility-state"
+  ],
+  "visibilityState": "visible",
+  "visibilityStateViaGetEntriesByType": [
+   {
+    "name": "hidden",
+    "startTime": 0
+   },
+   {
+    "name": "visible",
+    "startTime": 3233.4000000003725
+   }
+  ],
+  "visibilityState_entries": [
+   {
+    "entryType": "visibility-state",
+    "name": "hidden",
+    "startTime": 0
+   },
+   {
+    "entryType": "visibility-state",
+    "name": "visible",
+    "startTime": 3233.4000000003725
+   }
+  ],
+  "world": "isolated (chrome.runtime.id present)"
+ }
+}

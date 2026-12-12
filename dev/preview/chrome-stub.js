@@ -27,7 +27,7 @@
   const STATES = {
     fx: "fx=1: Fix this first with a tracker from an earlier audit (step 17)",
     filter: "filter=quick: Fix this first's Quick wins filter pressed on a page with more findings, Show all on, each Why and how and the Links card open (step 18)",
-    vitals: "vitals=1: Core Web Vitals from this visit (step 19)",
+    vitals: "vitals=1: Core Web Vitals from this visit with an LCP that needs work and its three hints, three moved elements and the 150-shift note (step 19)",
     a11y: "a11y=1: Accessibility basics with counts and examples (step 20)",
     release: "release=1: Compare's release check against a staging copy of the demo page, with one problem on live; needs access=1 (step 23)",
     starters: "starters=1: the JSON-LD starters (step 24)",
@@ -170,6 +170,30 @@
     [`${SITE}/favicon.png`]: { status: 200, headers: { "content-type": "image/png" }, text: "" }
   };
 
+  // GET_VITALS (step 19): what content.js would answer on the demo page. The plain demo: a good reading,
+  // the heading painted first and then the hero image as the largest element, nothing moved. vitals=1: the
+  // lazy, heavy hero (as the demo page has it) needs work and gets all three hints, and the paragraph,
+  // heading and list under it moved, in the 150 shifts Chrome keeps. A fixture with its own reading
+  // (`vitals`, dev/check/fixtures/worst.json's worst case) gets that one.
+  // The hero is the page's largest image file, by the fixture's own sizes, not by its address: the full
+  // check points every image at one local icon. A page without images gets its heading only.
+  const HERO = FX.onpage.images.reduce((a, i) => ((i.bytes || 0) > (a ? a.bytes || 0 : -1) ? i : a), null);
+  function vitalsReading(slow) {
+    const el = (tag, more = {}) => ({ tag, desc: tag, text: "", imgDomIndex: -1, lazy: false, fetchpriority: "", ...more });
+    const moved = [[2, 0.08], [3, 0.05], [4, 0.03]];
+    const heading = el("h1", { text: FX.onpage.headings.find((h) => h.level === 1)?.text || "" });
+    const lcps = [{ t: slow ? 640 : 420, size: 13400, url: "", bytes: 0, el: 1 }];
+    if (HERO) lcps.push({ t: slow ? 3120 : 1840, size: 79125, url: HERO.src, bytes: HERO.bytes || 0, el: 0 });
+    return {
+      v: 1, supported: { lcp: true, cls: true }, readyState: "complete", navType: "navigate", activationStart: 0,
+      navPath: LIVE.pathname, path: LIVE.pathname, vis: [{ name: "visible", t: 0 }],
+      lcps: HERO ? lcps : lcps.map((c) => ({ ...c, t: slow ? 3120 : 1840 })),
+      shifts: slow ? Array.from({ length: 150 }, (_, i) => ({ t: 2900 + i * 4, value: moved[i]?.[1] ?? 0.0001, recent: false, src: [moved[i]?.[0] ?? 4] })) : [],
+      shiftCount: slow ? 150 : 0,
+      els: [HERO ? el("img", { imgDomIndex: HERO.domIndex, lazy: !!HERO.lazy }) : el("img"), heading, ...(slow ? [el("p"), el("h2"), el("ul")] : [])]
+    };
+  }
+
   function pageFetchAll(requests) {
     return (requests || []).map((r) => {
       const p = PAGES[r.url] || HOME_PAGES[r.url];
@@ -189,7 +213,8 @@
     HIGHLIGHT_HEADINGS: () => ({ ok: true, count: FX.onpage.headings.length }),
     UNHIGHLIGHT_HEADINGS: () => ({ ok: true }),
     HIGHLIGHT_ISSUES: (m) => ({ ok: true, shown: (m?.items || []).length, hidden: 0, missing: 0 }),
-    UNHIGHLIGHT_ISSUES: () => ({ ok: true })
+    UNHIGHLIGHT_ISSUES: () => ({ ok: true }),
+    GET_VITALS: () => FX.vitals || vitalsReading(q.has("vitals"))
   };
 
   // serp=1: Google's top results for the demo keyword, made up on .example hosts, with the demo page at #2.

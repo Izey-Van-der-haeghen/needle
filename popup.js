@@ -49,7 +49,7 @@ import { urlKey, withoutTracking } from './lib/urls.js';
 import { noConnection } from './lib/link-checker.js';
 import { whatsNewFor, CHANGELOG_URL } from './lib/whats-new.js';
 import { MAX_IMAGES as MAX_MEASURED_IMAGES } from './lib/image-sizer.js';
-import { CONTEXT_NAME, BOT_KIND_LABEL, botStatus, signalStatus, llmsStatus, SCHEMA_LEVEL, HREFLANG_LEVEL, h1Status, copilotRow, aiListCheckedLine } from './lib/labels.js';
+import { CONTEXT_NAME, BOT_KIND_LABEL, botStatus, signalStatus, llmsStatus, SCHEMA_LEVEL, HREFLANG_LEVEL, h1Status, copilotRow, aiListCheckedLine, vitalStatus } from './lib/labels.js';
 import { fetchWithTimeout, readTextCapped, fetchPageText } from './lib/fetch-helper.js';
 import { isLocalUrl, isSafeHttpUrl } from './lib/url-safety.js';
 import { withStoreLock } from './lib/store-lock.js';
@@ -67,6 +67,8 @@ import { titleRewriteRisk, sameTitlePages } from './lib/title-link.js';
 import { titleLinkHtml } from './lib/views/title-link.js';
 import { siteModel, isHomePage, homeFromPage, readHomePage, faviconFacts, homeHeadline, homeProblems } from './lib/site-name.js';
 import { serpPreviewHtml, serpSiteHtml, siteBlockHtml } from './lib/views/serp-preview.js';
+import { summariseVitals, vitalsAnnouncement } from './lib/vitals.js';
+import { vitalsHtml } from './lib/views/vitals.js';
 
 const DFS_LOOKUP_COST = DFS_COST.rankedKeywords + DFS_COST.domainOverview;
 /** Dollar amount with at most 3 decimals and no trailing zeros, e.g. $0.025. */
@@ -524,6 +526,7 @@ async function init() {
       if (onpageData) {
         redrawImages();
       }
+      if (vitalsData) drawVitals();
     }
   });
 
@@ -597,6 +600,7 @@ async function startForTab(tab) {
   rerender($('dfs-result'), '');
   rerender($('crux-result'), '');
   rerender($('bing-result'), '');
+  resetVitals(/^https?:/.test(pageUrl));
   $('run-psi').textContent = 'Run speed test';
   $('export-audit-header').hidden = true;
   $('current-url').textContent = pageUrl ? displayUrl(pageUrl) : '—';
@@ -851,6 +855,7 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
     rerender(onpagePanel, notice);
     rerender(technicalPanel, notice);
     rerender($('panel-ai'), notice);
+    resetVitals(false, 'Needs an HTML page.');
     announce("This isn't an HTML page");
     return;
   }
@@ -1493,6 +1498,64 @@ async function runDfs(force = false) {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Core Web Vitals from this visit (N1): what Chrome recorded on this device since the page started loading
+// ---------------------------------------------------------------------------
+
+// The last reading, for the report: {at, reply}. Never stored or sent; every audit asks the page again.
+let vitalsData = null;
+
+/**
+ * Empty the card for a new audit or another tab. On a tab Needle can't audit, or a page that isn't HTML
+ * (`note`), Measure again can't be pressed.
+ * @param {boolean} [webPage]
+ * @param {string} [note] - what the card says instead, as plain text
+ */
+function resetVitals(webPage = true, note = '') {
+  vitalsData = null;
+  rerender($('vitals-result'), note ? `<p class="muted">${escapeHtml(note)}</p>` : '');
+  $('vitals-measure').disabled = !webPage;
+  setBusy($('vitals-measure'), false);
+}
+
+/**
+ * Ask the tab what Chrome recorded (GET_VITALS) and draw it. The read after each audit says nothing, an
+ * error included (it would talk over "Page analysed", review C9); Measure again says one sentence. An
+ * answer for an audit that is over (Refresh, or the side panel moved to another tab) is dropped.
+ * @param {{stale: boolean}} ticket - auditTicket()
+ * @param {{say?: boolean}} [opts]
+ */
+async function loadVitals(ticket, { say = false } = {}) {
+  if (!currentTab) return;
+  const btn = $('vitals-measure');
+  const box = $('vitals-result');
+  setBusy(btn, true);
+  // The page answers at once: the automatic read draws nothing until then, so no status line comes and goes.
+  rerender(box, say ? loading('Reading the speed measurements…') : '');
+  try {
+    const reply = await safeSendTabMessage(currentTab.id, { type: 'GET_VITALS' });
+    if (ticket.stale) return;
+    const summary = summariseVitals(reply);
+    if (summary.state === 'invalid') throw new Error('The page gave no speed measurements. Reload the page, then choose Measure again.');
+    vitalsData = { at: Date.now(), reply };
+    drawVitals();
+    if (say) announce(vitalsAnnouncement(summary));
+  } catch (e) {
+    if (ticket.stale) return;
+    vitalsData = null;
+    rerender(box, errorBox('Speed from this visit could not be read', e?.message || '', '', { announce: say }));
+  } finally {
+    if (!ticket.stale) setBusy(btn, false);
+  }
+}
+/** The card for the last reading, with the image size limit from Settings (also when Settings change it). */
+function drawVitals() {
+  rerender($('vitals-result'), vitalsHtml(summariseVitals(vitalsData.reply), { maxKB: imageRules.maxKB }));
+}
+onAuditStart.add(() => resetVitals());
+afterOnpage.add(({ ticket }) => loadVitals(ticket));
+onAction('vitals-measure', () => loadVitals(auditTicket(), { say: true }));
+
 $('run-psi').addEventListener('click', () => runPsi(!!offpageData.psi));
 $('run-crux').addEventListener('click', () => runCrux());
 $('run-bing').addEventListener('click', () => runBing());
@@ -1519,8 +1582,8 @@ function renderCrux(d, age, formFactor) {
   const metric = (key, label, fmt) => {
     const vals = d[key] || [];
     const lastVal = [...vals].reverse().find((v) => v != null);
-    const kind = lastVal == null ? 'neutral' : lastVal <= CWV_GOOD[key] ? 'good' : lastVal <= CWV_POOR[key] ? 'warn' : 'bad';
-    const word = { good: 'good', warn: 'needs work', bad: 'poor', neutral: 'no data' }[kind];
+    // The same words and limits as "Core Web Vitals from this visit" (lib/labels.js).
+    const [word, kind] = vitalStatus(key, lastVal);
     return `<div class="crux-row"><div><strong>${label}</strong> ${lastVal != null ? `${escapeHtml(fmt(lastVal))} ${tag(word, kind)}` : tag('no data', 'neutral')}</div>${sparkline(vals, CWV_GOOD[key], CWV_POOR[key], fmt)}</div>`;
   };
   return `${cachedBanner(age, null)}
@@ -3741,6 +3804,7 @@ $('export-audit-header').addEventListener('click', async () => {
     rendered: renderedData,
     titleLink: titleLinkModel(),
     homeSignals: homeSignalsNow(),
+    vitals: vitalsData && { ...vitalsData, maxKB: imageRules.maxKB },
     ...snippetPx(),
     storeLink: await storeUrl(),
     fontCss: await reportFontCss()

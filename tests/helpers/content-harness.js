@@ -32,6 +32,9 @@ const NO_RESPONSE_MS = 2000;
  * @param {object[]} [options.resourceEntries] PerformanceResourceTiming-like objects for performance.getEntriesByType("resource")
  * @param {Record<string, boolean>} [options.media] media queries that match, e.g. { "(prefers-reduced-motion: reduce)": true }
  * @param {(window: Window) => void} [options.setup] runs before the page parses, e.g. to stub image properties
+ * @param {{supported: string[], entries: (document: Document) => Record<string, object[]>}} [options.perf] a PerformanceObserver
+ *   that behaves as Chrome 158 was measured to (tests/fixtures/vitals/): `supported` is its supportedEntryTypes, `entries`
+ *   gives the buffered entries by type, with their nodes taken from the page
  * @returns {Promise<{window: Window, document: Document, send: (msg: object) => Promise<any>, reinject: () => void}>}
  */
 export async function loadContentScript(html, options = {}) {
@@ -41,7 +44,8 @@ export async function loadContentScript(html, options = {}) {
     runtimeHandlers = {},
     resourceEntries = [],
     media = {},
-    setup = null
+    setup = null,
+    perf = null
   } = options;
 
   const dom = new JSDOM(html, {
@@ -51,7 +55,7 @@ export async function loadContentScript(html, options = {}) {
     // Chrome. Any inline page <script> in the HTML runs too (fixtures have none).
     runScripts: "dangerously",
     beforeParse: (window) => {
-      installPolyfills(window, { width, height, resourceEntries, media });
+      installPolyfills(window, { width, height, resourceEntries, media, perf });
       // Tests set what jsdom can't do itself, such as a loaded image's file or the screen density.
       if (setup) setup(window);
     }
@@ -244,7 +248,7 @@ function innerText(el) {
   /* eslint-enable no-control-regex */
 }
 
-function installPolyfills(window, { width, height, resourceEntries, media }) {
+function installPolyfills(window, { width, height, resourceEntries, media, perf }) {
   const { Element, HTMLElement, HTMLImageElement } = window;
 
   // jsdom lacks matchMedia. A query matches when options.media sets it to true;
@@ -314,12 +318,14 @@ function installPolyfills(window, { width, height, resourceEntries, media }) {
   // jsdom lacks scrollIntoView. A no-op on the prototype, so tests can spy on it.
   Element.prototype.scrollIntoView = function () {};
 
-  // jsdom lacks HTMLImageElement.loading. Reflect the attribute as the spec does:
-  // "lazy" in any case is lazy, anything else (or nothing) is "eager".
+  // jsdom lacks HTMLImageElement.loading. "lazy" in any case is lazy, any other value "eager". Without the
+  // attribute Chrome 158 says "auto" (measured: tests/fixtures/vitals/n1-lcp-image.json, loadingProp), so code
+  // that takes anything but "eager" for lazy fails here as it would in Chrome.
   Object.defineProperty(HTMLImageElement.prototype, "loading", {
     configurable: true,
     get() {
-      return this.getAttribute("loading")?.toLowerCase() === "lazy" ? "lazy" : "eager";
+      if (!this.hasAttribute("loading")) return "auto";
+      return this.getAttribute("loading").toLowerCase() === "lazy" ? "lazy" : "eager";
     },
     set(value) {
       this.setAttribute("loading", value);
@@ -338,8 +344,32 @@ function installPolyfills(window, { width, height, resourceEntries, media }) {
     return { content, getPropertyValue: (name) => (name === "content" ? content : "") };
   };
 
-  // jsdom's Performance keeps no entries. Serve the test's resource timings.
-  window.performance.getEntriesByType = (type) => (type === "resource" ? [...resourceEntries] : []);
+  // jsdom's Performance keeps no entries. Serve the test's resource timings; with options.perf also the
+  // navigation and visibility-state entries, as Chrome does. Never largest-contentful-paint or layout-shift:
+  // Chrome 158 returned [] for those (only an observer sees them).
+  const BY_TYPE = new Set(["navigation", "visibility-state"]);
+  window.performance.getEntriesByType = (type) => (type === "resource" ? [...resourceEntries]
+    : perf && BY_TYPE.has(type) ? [...(perf.entries(window.document)[type] || [])] : []);
+  // jsdom lacks PerformanceObserver; with options.perf it gets one that behaves as Chrome 158 was measured
+  // to (tests/fixtures/vitals/, bufferedReadCounts): observe({type, buffered: true}) puts every buffered
+  // entry of that type in the observer's buffer at once, takeRecords() returns and empties it, and the
+  // callback then gets nothing. Without buffered: true an observer sees no past entries. Nothing new is
+  // recorded after the page loaded.
+  if (perf) {
+    window.PerformanceObserver = class PerformanceObserver {
+      static get supportedEntryTypes() { return Object.freeze([...perf.supported]); }
+      #buffer = [];
+      constructor(callback) {
+        if (typeof callback !== "function") throw new TypeError("PerformanceObserver needs a callback");
+      }
+      // observe({entryTypes: [...]}) is allowed, but takes no buffered entries (the flag needs type).
+      observe(init = {}) {
+        if (init.type && init.buffered && perf.supported.includes(init.type)) this.#buffer.push(...(perf.entries(window.document)[init.type] || []));
+      }
+      takeRecords() { return this.#buffer.splice(0); }
+      disconnect() { this.#buffer = []; }
+    };
+  }
 
   Object.defineProperty(HTMLElement.prototype, "innerText", {
     configurable: true,

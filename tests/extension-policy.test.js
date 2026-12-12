@@ -63,7 +63,15 @@ describe("Needle runs no code from outside its package", () => {
     ["new Function", "x.js", `const f = new Function("return 1");`],
     ["a string timer", "x.js", `setTimeout("run()", 10);`],
     ["a script element made at runtime", "x.js", `const s = document.createElement('script');`],
-    ["an injected remote file", "x.js", `chrome.scripting.executeScript({ target, files: ["https://cdn.example.com/c.js"] });`]
+    ["an injected remote file", "x.js", `chrome.scripting.executeScript({ target, files: ["https://cdn.example.com/c.js"] });`],
+    // N1 (step 19, review C17): content.js reads the speed measurements in its own isolated world; the page's
+    // main world would let the page's scripts see and change what Needle runs.
+    ["a script run in the page's main world", "x.js", `chrome.scripting.executeScript({ target, world: "MAIN", files: ["content.js"] });`],
+    ["the main world by its constant", "x.js", "chrome.scripting.executeScript({ target, world: chrome.scripting.ExecutionWorld.MAIN, func });"],
+    ["the main world with a quoted key", "x.js", `chrome.scripting.executeScript({ target, "world": "MAIN", func });`],
+    ["the main world with a single-quoted key", "x.js", `chrome.scripting.registerContentScripts([{ id: "x", js: ["c.js"], 'world': 'MAIN' }]);`],
+    ["the main world's constant in brackets", "x.js", `chrome.scripting.executeScript({ target, world: chrome.scripting.ExecutionWorld["MAIN"], func });`]
+    // A world passed through a variable (const w = "MAIN"; … { world: w }) is past what a pattern can see.
   ])("catches %s", (_, path, text) => {
     expect(remoteCodeProblems([{ path, text }])).toHaveLength(1);
   });
@@ -76,7 +84,9 @@ describe("Needle runs no code from outside its package", () => {
     ["an import type in a comment", "x.js", `/** @typedef {import("./page-fetch.js").FetchResult} R */`],
     ["a method named eval", "x.js", "const r = engine.eval(x);"],
     ["a local injected file", "x.js", `chrome.scripting.executeScript({ target, files: ["content.js"] });`],
-    ["a function timer", "x.js", "setTimeout(() => run(), 10);"]
+    ["a function timer", "x.js", "setTimeout(() => run(), 10);"],
+    ["the isolated world, named", "x.js", `chrome.scripting.executeScript({ target, world: "ISOLATED", files: ["content.js"] });`],
+    ["the isolated world with a quoted key", "x.js", `chrome.scripting.executeScript({ target, "world": chrome.scripting.ExecutionWorld["ISOLATED"], func });`]
   ])("lets %s pass", (_, path, text) => {
     expect(remoteCodeProblems([{ path, text }])).toEqual([]);
   });
