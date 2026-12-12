@@ -146,6 +146,9 @@ let provisionalReads = false;
 let loadProbe = 0;
 // The page has loaded while the reader types in "Check a keyword": the box its re-read waits on (rereadAfterTyping).
 let rereadDeferred = null;
+// The last fresh read of the page on screen: its document's token (content.js) and whether it had loaded. A read
+// again of that same document once loaded would find nothing new (rereadIfNewDocument).
+let lastRead = null;
 // Side panel: each tab's last onUpdated status ('loading' once a navigation has started its new page, 'complete' once
 // the tab has loaded). onUpdated says 'complete' once per navigation.
 const tabLoads = new Map();
@@ -753,6 +756,24 @@ function readAgainLoaded(now) {
     if (!IS_PANEL) startForTab(now);
     return;
   }
+  rereadIfNewDocument();
+}
+
+/**
+ * Read the page again (readAgainLoaded), unless the last read was of this same document once it had loaded. Chrome
+ * reports a page's own History API call on its own address (a single-page app replacing its state) as the tab
+ * loading with no new address, then complete: the side panel's sign of a reload (followTabs). Read again, the same
+ * document would be recorded as a second audit, compared with the one just made.
+ */
+async function rereadIfNewDocument() {
+  const last = lastRead;
+  if (last?.loaded && last.doc) {
+    const gen = auditGen;
+    const tab = currentTab;
+    const reply = await safeSendTabMessage(tab.id, { type: 'READY_STATE' }).catch(() => null);
+    if (gen !== auditGen || tab !== currentTab) return;
+    if (reply?.doc === last.doc) return;
+  }
   loadOnpageAndTechnical(true, { reason: 'reread' });
 }
 
@@ -1053,6 +1074,7 @@ async function loadOnpageAndTechnical(forceRefresh = false, { reason } = {}) {
   }
   if (op.error || !op.data) {
     onpageData = null;
+    lastRead = null;
     const noAccess = !!op.noAccess;
     if (IS_PANEL && noAccess) {
       rerender(onpagePanel, panelAccessNotice());
@@ -1069,6 +1091,7 @@ async function loadOnpageAndTechnical(forceRefresh = false, { reason } = {}) {
     // The page says whether it had loaded when it was read (a saved read had). One that hadn't is read again once it
     // has; one that had ends the wait, unless a navigation will replace it.
     loaded = !op.data.readyState || op.data.readyState === 'complete';
+    lastRead = op.cached ? null : { doc: op.data.doc, loaded };
     if (!loaded) { if (!readAgainWhenLoaded) waitForLoad(true, { navigating: false }); }
     else if (readAgainWhenLoaded && !provisionalReads) waitForLoad(false);
     // A provisional read (the view will read the page again once it has loaded) is never saved: an audit later, after

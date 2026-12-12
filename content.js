@@ -4,6 +4,9 @@
 (() => {
   if (globalThis.__needleContentLoaded) return;
   globalThis.__needleContentLoaded = true;
+  // This document's own token: a reload gives a new document (and a new script), the page's own History API calls
+  // keep this one. A view that sees the tab "loading" with no new address asks it, to tell the two apart.
+  const DOC = Array.from(crypto.getRandomValues(new Uint32Array(2)), (n) => n.toString(36)).join("");
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     try {
@@ -20,7 +23,7 @@
         case "UNHIGHLIGHT_ISSUES": sendResponse(unhighlightIssues()); break;
         case "GET_VITALS": sendResponse(readVitals()); break;
         // Whether the page itself has loaded, for a view that waits for it (frames don't count).
-        case "READY_STATE": sendResponse({ readyState: document.readyState }); break;
+        case "READY_STATE": sendResponse({ readyState: document.readyState, doc: DOC }); break;
         default: return false;
       }
     } catch (e) {
@@ -1791,6 +1794,7 @@
     return {
       url: location.href,
       readyState,
+      doc: DOC,
       // text/plain, XML or an image opened in a tab: the popup shows "not an HTML page" instead of an audit.
       contentType: document.contentType || "",
       title: document.title || "",
