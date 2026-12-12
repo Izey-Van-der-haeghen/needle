@@ -9,7 +9,7 @@ import { classifyIntent } from './lib/intent.js';
 import { readableHost } from './lib/idn.js';
 import { plural, pageText, escapeHtml, tag, row, pixelWidth, pixelTag, charTag, fmtKB, cachedBanner, cwvTag, timeAgo, fmtNum, SNIPPET, sheetCell, tsv, hasUncleanFilename, popupSizeForZoom, isHtmlDocument, notHtmlNotice, localDate, inlineImageLabel, displayUrl, pathSlug, nameBit, pageToggle, skipButton, nextFocusableAfter } from './lib/popup-helpers.js';
 import { computeHealthScore, computeIndexability, detectMarketFromUrl, snippetDirectives, limitsSnippets, robotsBlocksIndexing, copilotUse, canonicalFromLinkHeader } from './lib/popup-compute.js';
-import { sendWithRetry, safeSendTabMessage } from './lib/popup-messaging.js';
+import { sendWithRetry, safeSendTabMessage, waitForTabLoad } from './lib/popup-messaging.js';
 import { readableError } from './lib/errors.js';
 import { initTheme, setTheme } from './lib/theme.js';
 import { validateHreflang } from './lib/hreflang.js';
@@ -39,7 +39,7 @@ import { refreshRowsHtml } from './lib/views/refresh.js';
 import { platformCardHtml } from './lib/views/platform.js';
 import { a11yCardHtml, a11yCardInnerHtml } from './lib/views/a11y.js';
 import { readUsagePrefs } from './lib/ai-prefs.js';
-import { snapshotOf, recordSnapshot } from './lib/changes.js';
+import { snapshotOf, recordSnapshot, recordFindings, hasFindingsRecord, runOf, snapText } from './lib/changes.js';
 import { termFrequency, keywordPlacement } from './lib/terms.js';
 import { readability } from './lib/readability.js';
 import { findInSitemaps, sitemapCheckHint } from './lib/sitemap-check.js';
@@ -58,6 +58,7 @@ import { confirmClick } from './lib/confirm-button.js';
 import { handlerTable, hookList } from './lib/registry.js';
 import { ICON } from './lib/views/icons.js';
 import { findingsCardHtml } from './lib/views/findings.js';
+import { trackerLine } from './lib/views/fix-tracker.js';
 import { filterFindings, filterNote } from './lib/fix-info.js';
 import { canPrompt, buildFindingPrompt, promptUsesMainText } from './lib/finding-prompts.js';
 import { serverView, crawlerModel, crawlerTargets } from './lib/crawler-view.js';
@@ -107,6 +108,26 @@ let titleLinkSame = null;
 let faviconFailed = '';
 // "Check the home page" in this audit: {state: 'loading'|'error'|'done', signals?, title?, detail?}; null until pressed.
 let homeCheck = null;
+// The fix tracker (X3) for this audit: {state: 'pending'} while it waits for the checks, {state: 'ready',
+// model} with compareRun's result or {skip}; null without an earlier audit to compare with.
+let fixTracker = null;
+// Resolves once this audit's snapshot and findings are recorded (the report waits for it).
+let fixTrackerReady = Promise.resolve();
+// The audit whose findings were recorded: each audit records once, and an audit that is over never.
+let pageRecordedGen = 0;
+// The page after JavaScript for this audit: the record waits for it (afterTechnical).
+let renderedDone = Promise.resolve();
+// "I've fixed it, check again" (X3): {gen: null} once the reloaded page has loaded, until the audit of it starts
+// (a Refresh-like audit: the popup's own, or the side panel's followTabs); then {gen} of that audit, whose record
+// gives focus to the line or says it. Any other audit says nothing. null when not pressed, on another tab
+// (startForTab), when the reload didn't happen, and FIX_CHECK_LIMIT_MS after the reload.
+let fixCheckRequested = null;
+let fixCheckTimer = null;
+let fixCheckBusy = false;
+// Why the last check-again didn't reload, under its button until the next audit.
+let fixCheckNote = '';
+// "Clear history and snapshots" in this view, counted: a record that waited for its checks draws nothing after it.
+let historyClears = 0;
 let geoData = null;
 let mainText = null;
 let currentFindings = [];
@@ -589,6 +610,7 @@ async function startForTab(tab) {
   dfsRunning = false;
   currentTab = tab;
   currentFindings = [];
+  fixCheckRequested = null; // a check-again on the tab before says nothing here
   issuesShown = false;
   findingsFilter = 'all'; // another page starts with every finding shown
   pageUrl = tab?.url || '';
@@ -932,7 +954,7 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
     // The report button appears once every check has answered, so a report is never half done.
     // An analyser that throws on a page Needle didn't foresee must not leave the AI tab on
     // "Checking AI search access…" for good: it says so, with a way to try again.
-    loadGEO(gen).catch((e) => {
+    const geoDone = loadGEO(gen).catch((e) => {
       if (gen === auditGen) rerender($('panel-ai'), errorBox('The AI checks failed on this page', e?.message || '', `<button type="button" class="primary-btn" data-refresh="onpage">Try again</button>`));
     }).finally(() => { if (gen === auditGen) $('export-audit-header').hidden = false; });
     const verdict = computeIndexability(onpageData, technicalData);
@@ -943,7 +965,7 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
     // to record ("X-Robots-Tag: noindex → (empty)"), and no score for the history.
     const serverAnswered = !!technicalData?.status;
     saveToHistory(pageId(withoutTracking(url)), onpageData.title || '', verdict.level, serverAnswered ? health?.score ?? null : null);
-    if (serverAnswered) showChanges(health?.score ?? null, gen);
+    if (serverAnswered) fixTrackerReady = showChanges(health?.score ?? null, gen, geoDone, { recheck: forceRefresh });
   }
 }
 
@@ -1004,7 +1026,8 @@ function renderFindings() {
   const openWhy = new Set([...slot.querySelectorAll('details.sub[open]')].map((d) => d.dataset.fid));
   // "Copy prompt" only where the prompt has the data it needs (X20).
   const prompts = new Set(f.filter((x) => canPrompt(x, onpageData)).map((x) => x.id));
-  rerender(slot, findingsCardHtml({ findings: f, open, showAll: showAllFindings, openWhy, issuesShown, filter: findingsFilter, prompts }));
+  rerender(slot, findingsCardHtml({ findings: f, open, showAll: showAllFindings, openWhy, issuesShown, filter: findingsFilter, prompts,
+    tracker: { ...(fixTracker || { state: 'none' }), note: fixCheckNote, busy: fixCheckBusy } }));
 }
 
 /** Press a Fix this first filter: draw the card again (focus stays on the button), say the line under it
@@ -1141,21 +1164,30 @@ async function checkHomePage() {
   announce(homeHeadline(m.issues).text);
 }
 
-/** Compare with the last audit of this URL on this device and show what changed. */
-async function showChanges(score, gen = auditGen) {
-  if (!$('changes-slot') || !onpageData) return;
+/** Compare with the last audit of this URL on this device and show what changed, as soon as the server check
+ *  is in: the snapshot is written then, so a popup closed early still records it. The fix tracker (X3) holds its
+ *  place meanwhile and records this audit's findings once the page after JavaScript and the AI checks are in
+ *  (checksDone): from the same read when nothing moved (one read and one write per audit, as before), else in
+ *  a second short write. The Web Lock is never held while it waits. recheck: a Refresh or a check-again. */
+async function showChanges(score, gen = auditGen, checksDone = Promise.resolve(), { recheck = false } = {}) {
+  if (!$('changes-slot') || !onpageData || pageRecordedGen === gen) return;
+  pageRecordedGen = gen;
   const id = pageId(pageUrl);
   const snap = snapshotOf(onpageData, technicalData?.status ? technicalData : null, score);
   const now = Date.now();
+  const rendered = renderedDone;
+  const cleared = historyClears;
   // Title in Google counts the other pages with this title from the same read: the store (up to 4 MB) is
   // read once per audit.
   const page = { url: id, title: onpageData.title, canonical: onpageData.canonical || canonicalFromLinkHeader(technicalData?.headers?.link || ''), now };
   let same = null;
   let res = null;
+  let pending = false;
   try {
     res = await withStoreLock('snapshots', async () => {
       const { snapshots = {} } = await chrome.storage.local.get('snapshots');
       same = sameTitlePages(snapshots, page);
+      pending = hasFindingsRecord(snapshots, id);
       const r = recordSnapshot(snapshots, id, snap, now);
       await chrome.storage.local.set({ snapshots: r.store });
       return r;
@@ -1166,8 +1198,42 @@ async function showChanges(score, gen = auditGen) {
   }
   if (gen !== auditGen) return;
   titleLinkSame = same || { unchecked: 'unreadable' };
+  // The tracker holds its place while the checks run, where there is an audit to compare with.
+  fixTracker = res && pending ? { state: 'pending' } : null;
   renderTitleLink();
   renderFindings();
+  drawChanges(res);
+  if (!res) return;
+  await settledOrLimit([rendered, checksDone], FIX_RECORD_WAIT_MS);
+  if (gen !== auditGen || cleared !== historyClears) return;
+  const key = snapText(id);
+  const run = findingsRun(now);
+  let rec = recordFindings({ [key]: res.store[key] }, id, run, now, { lastAt: res.lastAt });
+  if (rec.changed) {
+    try {
+      rec = await withStoreLock('snapshots', async () => {
+        // An audit that is over, or a history cleared meanwhile, records nothing; another view may have
+        // written meanwhile: read again.
+        if (gen !== auditGen || cleared !== historyClears) return null;
+        const { snapshots = {} } = await chrome.storage.local.get('snapshots');
+        const r = recordFindings(snapshots, id, run, now, { lastAt: res.lastAt });
+        if (r.changed) await chrome.storage.local.set({ snapshots: r.store });
+        return r;
+      });
+    } catch (e) {
+      console.error('[Needle snapshots]', e);
+      rec = null;
+    }
+  }
+  if (gen !== auditGen || cleared !== historyClears) return;
+  fixTracker = rec?.tracker ? { state: 'ready', model: rec.tracker, recheck } : null;
+  renderFindings();
+  // The audit of the page "I've fixed it, check again" reloaded.
+  if (fixCheckRequested?.gen === gen) tellFixTracker(gen);
+}
+
+/** "Changed since your audit …": what changed in the fields the snapshot keeps, or nothing. */
+function drawChanges(res) {
   const slot = $('changes-slot');
   if (!slot || !res?.changes.length) return;
   const fmt = (v) => (v === '' || v == null ? '(empty)' : String(v));
@@ -1178,6 +1244,104 @@ async function showChanges(score, gen = auditGen) {
     </tbody></table><p class="muted">Compared with your previous audit of this URL in this browser.</p></div>
   </details>`);
 }
+
+// ---------------------------------------------------------------------------
+// The fix tracker (X3): what got fixed since the last audit, and "I've fixed it, check again"
+// ---------------------------------------------------------------------------
+
+// The record waits this long at most for the page after JavaScript and the AI checks.
+const FIX_RECORD_WAIT_MS = 30000;
+// The line is told this long after the record, so "Page analysed" (said when the server check is in) is heard first.
+const FIX_TELL_MS = 2500;
+// A check-again whose audit never started (the side panel didn't read the reloaded tab) waits no longer than this.
+const FIX_CHECK_LIMIT_MS = 90000;
+const FIX_CHECK_NOTES = {
+  failed: "Needle couldn't reload the tab.",
+  'not-reloaded': "The page wasn't reloaded. Reload it yourself, then press Refresh.",
+  timeout: "The page hasn't finished loading. When it has, press Refresh."
+};
+
+/** Resolves when every promise has settled, or after ms. */
+function settledOrLimit(promises, ms) {
+  let timer;
+  return Promise.race([Promise.allSettled(promises), new Promise((r) => { timer = setTimeout(r, ms); })]).finally(() => clearTimeout(timer));
+}
+
+/** This audit's findings as the tracker records them: IDs and counts of the checks that ran. */
+function findingsRun(now) {
+  const ran = ['page', ...(renderedData ? ['rendered'] : []), ...(geoData ? ['ai'] : [])];
+  const r = imageRules;
+  return runOf(collectFindings(findingInputs()), { at: now, ran, cfg: `${r.maxKB}|${r.width}x${r.height}|${r.mode}`, nv: chrome.runtime.getManifest().version, tech: technicalData });
+}
+
+/** After a check-again: focus to the line when the redraw left focus nowhere, else say it. Never both. Without
+ *  an earlier audit there is no line: "Page analysed" said it all. */
+function tellFixTracker(gen) {
+  fixCheckRequested = null;
+  clearTimeout(fixCheckTimer);
+  if (!fixTracker) return;
+  setTimeout(() => {
+    if (gen !== auditGen || fixTracker?.state !== 'ready') return;
+    const summary = $('fix-tracker-summary');
+    const lost = !document.activeElement || document.activeElement === document.body || document.activeElement === $('panel-onpage');
+    if (summary && lost && $('findings-card')?.open && !$('panel-onpage').hidden && !document.body.classList.contains('history-open')) summary.focus();
+    else announce(trackerLine(fixTracker.model, { listEmpty: !currentFindings.length, recheck: fixTracker.recheck }));
+  }, FIX_TELL_MS);
+}
+
+/** Wait for the audit of the reloaded page: the next Refresh-like audit to start is it (onAuditStart). */
+function awaitFixCheckAudit() {
+  fixCheckRequested = { gen: null };
+  clearTimeout(fixCheckTimer);
+  fixCheckTimer = setTimeout(() => { fixCheckRequested = null; }, FIX_CHECK_LIMIT_MS);
+}
+
+/** "I've fixed it, check again": reload the tab past the browser cache, then audit it as Refresh does. */
+async function checkAgainAfterFix(btn) {
+  if (!currentTab || fixCheckBusy) return;
+  const ticket = auditTicket();
+  const tab = currentTab;
+  fixCheckBusy = true;
+  setBusy(btn, true);
+  fixCheckNote = '';
+  // A check-again before this one says nothing now: this one's audit will.
+  fixCheckRequested = null;
+  clearTimeout(fixCheckTimer);
+  renderFindings(); // busy, and without the last note
+  announce('Reloading the page to check it again');
+  let result;
+  try {
+    result = await waitForTabLoad(chrome.tabs, tab.id);
+  } catch {
+    result = 'failed';
+  }
+  fixCheckBusy = false;
+  // Refresh or another tab took over meanwhile: only the button is ours to put back. That audit isn't the
+  // check's, so it says nothing of it.
+  if (ticket.stale) { renderFindings(); return; }
+  if (result === 'complete') {
+    // The redraw removes the button: keep keyboard focus in the panel (it is not replaced), as Refresh does.
+    if (document.activeElement?.id === 'fix-check-again') $('panel-onpage').focus();
+    // The side panel audits a reloaded tab itself (followTabs): one audit, not two.
+    if (IS_PANEL) {
+      setBusy($('fix-check-again'), false);
+      awaitFixCheckAudit();
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 400));
+    if (ticket.stale) return;
+    awaitFixCheckAudit();
+    loadOnpageAndTechnical(true);
+    return;
+  }
+  // No reload, or not loaded yet: no audit, so never "checked as it is now".
+  fixCheckNote = FIX_CHECK_NOTES[result];
+  renderFindings();
+  announce(fixCheckNote);
+}
+onAction('fix-check-again', (btn) => checkAgainAfterFix(btn));
+/** The tracker's comparison for the copies and the report, or null. */
+const fixTrackerModel = () => (fixTracker?.state === 'ready' ? fixTracker.model : null);
 
 // The best answer the server check can give: a 200 for this address, with a canonical to itself.
 // Its real answer can't make a score check better than that.
@@ -3234,6 +3398,16 @@ function attachOnpageHandlers() {
   renderImagesCard();
 }
 
+// The fix tracker (X3): each audit starts without the last one's comparison and note; showChanges draws them.
+// The first Refresh-like audit after a check-again's reload is the check's own.
+onAuditStart.add(({ ticket, refresh }) => {
+  fixTracker = null;
+  fixTrackerReady = Promise.resolve();
+  renderedDone = Promise.resolve();
+  fixCheckNote = '';
+  if (refresh && fixCheckRequested?.gen === null) fixCheckRequested.gen = ticket.gen;
+});
+
 // Title in Google: drawn with the page, again when the server check is in, and once showChanges has read
 // the earlier audits. Each audit starts without the last one's same-title result.
 onAuditStart.add(() => { titleLinkSame = null; });
@@ -3267,7 +3441,7 @@ afterOnpage.add(({ ticket, refresh }) => {
   getCache(cacheKey('linkcheck', pageId(pageUrl))).then((hit) => { if (hit && !ticket.stale && onpageData) applyLinkCheckResults(hit.data, hit.age); });
 });
 // The server check is in: compare its raw HTML with the rendered page (nothing to compare when it failed).
-afterTechnical.add(({ ticket }) => loadRendered(ticket.gen));
+afterTechnical.add(({ ticket }) => { renderedDone = loadRendered(ticket.gen); });
 
 // Delegated handlers for everything inside the on-page panel.
 $('panel-onpage').addEventListener('click', async (e) => {
@@ -3346,7 +3520,7 @@ registerCopy('metaTsv', () => {
 });
 registerCopy('headingsMarkdown', () => (onpageData?.headings || []).map((h) => `${'#'.repeat(h.level)} ${h.text}`).join('\n'));
 registerCopy('fullJson', () => JSON.stringify({ onpage: onpageData, technical: technicalData }, null, 2));
-registerCopy('issuesMarkdown', () => (onpageData ? buildIssuesMarkdown(onpageData, technicalData, { findings: currentFindings }) : ''), 'Issues copied as Markdown');
+registerCopy('issuesMarkdown', () => (onpageData ? buildIssuesMarkdown(onpageData, technicalData, { findings: currentFindings, tracker: fixTrackerModel() }) : ''), 'Issues copied as Markdown');
 registerCopy('writerMarkdown', () => (onpageData ? buildWriterMarkdown(onpageData, { findings: currentFindings }) : ''), 'Content fixes copied as Markdown');
 registerCopy('aiPrompt', () => (onpageData ? buildAiPrompt({ onpage: onpageData, tech: technicalData, findings: currentFindings }) : ''), 'Prompt copied: paste it into your AI assistant');
 // "Copy prompt" under one finding (X20): built at the click from what is loaded, with a new nonce.
@@ -3831,6 +4005,8 @@ async function toggleHistory() {
 $('open-history').addEventListener('click', toggleHistory);
 $('close-history').addEventListener('click', closeHistory);
 confirmClick($('clear-history'), async () => {
+  // A findings record still waiting for its checks draws nothing from here on (showChanges).
+  historyClears++;
   await withStoreLock('history', () => withStoreLock('snapshots', () => chrome.storage.local.set({ history: [], snapshots: {} })));
   // A link right-clicked for Compare that never reached a view names a page too.
   await chrome.storage.local.remove('pendingCompare');
@@ -3842,6 +4018,11 @@ confirmClick($('clear-history'), async () => {
   if (titleLinkSame && 'audited' in titleLinkSame) {
     titleLinkSame = { audited: 0, same: [] };
     renderTitleLink();
+    renderFindings();
+  }
+  // The fix tracker compared with an audit that is gone now.
+  if (fixTracker) {
+    fixTracker = null;
     renderFindings();
   }
   $('history-list').innerHTML = '<p class="muted">History and snapshots cleared.</p>';
@@ -3918,6 +4099,10 @@ async function reportFontCss() {
 
 $('export-audit-header').addEventListener('click', async () => {
   if (!onpageData) return;
+  // The tracker's comparison is recorded just after the AI checks: a report made then still has it.
+  const ticket = auditTicket();
+  await fixTrackerReady;
+  if (ticket.stale || !onpageData) return;
   const { theme = 'auto' } = await chrome.storage.sync.get('theme');
   const html = buildHtmlReport({
     url: pageUrl,
@@ -3935,6 +4120,7 @@ $('export-audit-header').addEventListener('click', async () => {
     homeSignals: homeSignalsNow(),
     vitals: vitalsData && { ...vitalsData, maxKB: imageRules.maxKB },
     missingPage,
+    tracker: fixTrackerModel(),
     ...snippetPx(),
     storeLink: await storeUrl(),
     fontCss: await reportFontCss()

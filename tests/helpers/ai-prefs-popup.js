@@ -84,8 +84,15 @@ export function drawnOutcome() {
     crawlers: [...card.querySelectorAll("h3")].find((h) => h.textContent.startsWith("AI crawlers")).textContent.trim(),
     bots: [...card.querySelectorAll(".bot-list li")].map((li) => li.textContent.replace(/\s+/g, " ").trim()),
     products: rows.map((li) => li.textContent.replace(/\s+/g, " ").trim()),
-    findings: $("findings-card").textContent.replace(/\s+/g, " ").trim()
+    findings: withoutTracker($("findings-card")).textContent.replace(/\s+/g, " ").trim()
   };
+}
+
+/** Fix this first without the fix tracker's line (X3): how this audit compares with the last one, not an outcome. */
+function withoutTracker(card) {
+  const copy = card.cloneNode(true);
+  copy.querySelectorAll(".fix-tracker").forEach((el) => el.remove());
+  return copy;
 }
 
 /** Information only: the preferences change none of what drawnOutcome() reads. */

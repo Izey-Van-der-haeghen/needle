@@ -54,7 +54,8 @@ it("the card's Allow keeps focus and the check's result, drops a re-read a new a
   const card = () => document.getElementById("sitemap-card");
   const rowValue = () => card().querySelector(".row .v").textContent.replace(/\s+/g, " ").trim();
   const allow = () => card().querySelector('button[data-grant="all-sites"][data-retry="sitemap-read"]');
-  const findings = () => document.getElementById("findings-card")?.textContent || "";
+  // Fix this first's findings, without the fix tracker (X3), whose fold names what was fixed since the last audit.
+  const findings = () => { const c = document.getElementById("findings-card")?.cloneNode(true); c?.querySelectorAll(".fix-tracker").forEach((el) => el.remove()); return c?.textContent || ""; };
   const refresh = async (done) => {
     document.querySelector('#panel-technical [data-refresh="onpage"]').click();
     await vi.waitFor(() => { expect(sr()).toMatch(/^Page analysed/); done(); }, { timeout: 3000 });

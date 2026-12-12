@@ -100,13 +100,25 @@
   const listState = list ? { activeTab: "compare", compareMode: "list", urlList: { text: LIST_PATHS.map((p) => `${new URL(FX.url).origin}${p}`).join("\n") } } : {};
   // missing=1 and robots=1 open the Technical tab, where the missing-page check and robots.txt's tester are.
   const missingState = q.has("missing") || q.has("robots") ? { activeTab: "technical" } : {};
+  // fx=1: the demo page was audited two days ago, as lib/changes.js keeps an audit: its snapshot then had no
+  // H1 and three images without alt text, and its findings the same (no H1, three images without alt) and no
+  // link with an empty href. The audit now finds 1 fixed, 1 new and 6 still open, one of them with fewer images.
+  const fx = q.has("fx");
+  const FX_AT = Date.now() - 2 * 24 * 3600 * 1000;
+  const fxState = fx ? { snapshots: { [FX.url]: {
+    snap: { v: 3, title: FX.onpage.title, description: FX.onpage.description, h1: "", canonical: FX.onpage.canonical, robots: "", lang: "en-GB", status: 200,
+      xRobotsTag: "", schemaTypes: "BikeStore, BreadcrumbList, Service", hreflangCount: 3, headingCount: 6, wordCount: 148, imagesWithoutAlt: 3, score: 70 },
+    ts: FX_AT, prev: null, prevTs: null,
+    fx: { v: 1, prev: null, cur: { at: FX_AT, nv: MANIFEST.version, cfg: "preview", ran: ["page", "rendered", "ai", "robots", "sitemap"],
+      ids: { "h1-missing": 1, "img-alt": 3, "title-long": 1, "desc-long": 1, "img-lazy-top": 1, "heading-skips": 1, "thin": 1 } } }
+  } } } : {};
   const local = area("local", { popupState: { onboardingDismissed: q.get("welcome") !== "1", ...releaseState, ...serpState, ...listState, ...missingState, ...(q.get("tab") ? { activeTab: q.get("tab") } : {}) },
     ...(q.get("whatsnew") === "1" ? { whatsNew: { from: "1.0.0", at: Date.now() } } : {}),
-    ...(serp ? { dfsLogin: "preview@example.com", dfsPassword: "preview" } : {}) });
+    ...(serp ? { dfsLogin: "preview@example.com", dfsPassword: "preview" } : {}), ...fxState });
   const sync = area("sync", { theme: q.get("theme") || "light" });
 
   // ----- the demo page as the active tab -----
-  const TAB = { id: 1, windowId: 1, url: FX.url, title: FX.title, active: true };
+  const TAB = { id: 1, windowId: 1, url: FX.url, title: FX.title, active: true, status: "complete" };
   let access = q.get("access") === "1";
 
   // release=1: live's page still links to staging once, so the release check finds a problem on live.
@@ -267,6 +279,18 @@
       sendMessage: (_id, msg) => later(() => (tabHandlers[msg?.type] || (() => undefined))(msg)),
       create: async (o) => { window.open(o.url, "_blank"); return { id: 2 }; },
       update: async () => clone(TAB),
+      get: async () => clone(TAB),
+      // "I've fixed it, check again" (step 17): the demo page loads again, as a reload past the cache would.
+      reload: async () => {
+        setTimeout(() => {
+          TAB.status = "loading";
+          window.chrome.tabs.onUpdated._all.forEach((f) => f(TAB.id, { status: "loading" }, clone(TAB)));
+          setTimeout(() => {
+            TAB.status = "complete";
+            window.chrome.tabs.onUpdated._all.forEach((f) => f(TAB.id, { status: "complete" }, clone(TAB)));
+          }, DELAY);
+        }, DELAY);
+      },
       onActivated: listeners(),
       onUpdated: listeners()
     },
@@ -464,6 +488,18 @@
         + (worst ? `\nUser-agent: Googlebot\nDisallow: /${RTL}\n` : ""));
       type(paths, `${paths.value}\n/checkout/${worst ? `\n/${RTL}\n/${"x".repeat(2100)}\nftp://files.example/${"a".repeat(120)}` : ""}`);
       document.getElementById("robots-try-run")?.click();
+    });
+    watch.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  // fx=1: open the tracker's fold once, when the popup first draws it, the way a reader would: the full check
+  // reads its lists and notes. A redraw keeps what the reader left open or closed.
+  if (fx) {
+    const watch = new MutationObserver(() => {
+      const fold = document.getElementById("fix-tracker");
+      if (!fold) return;
+      watch.disconnect();
+      fold.open = true;
     });
     watch.observe(document.documentElement, { childList: true, subtree: true });
   }

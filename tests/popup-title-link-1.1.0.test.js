@@ -122,6 +122,9 @@ describe("Title in Google, under the Google preview", () => {
 describe("one snapshot read per audit, and the same-title result never moves the score", () => {
   it("Refresh reads the snapshots once: Changed since your audit and Title in Google share it", async () => {
     await ready();
+    // The first audit has recorded its findings too (the fix tracker, X3): an audit whose findings moved, or
+    // the first record of a page, writes them in a second short read (step 17).
+    await vi.waitFor(async () => expect((await popup.storage.local.get("snapshots")).snapshots[snapText(FX.url)]?.fx?.cur).toBeTruthy(), { timeout: 3000 });
     const get = vi.spyOn(popup.storage.local, "get");
     await startNewAudit();
     await vi.waitFor(() => expect(sameText()).toMatch(/^2 other pages/));
