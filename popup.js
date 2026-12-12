@@ -38,6 +38,7 @@ import { aiProductsHtml, aiProductsSummary, AI_PRODUCTS_ANNOUNCE_MS, usagePrefsH
 import { refreshRowsHtml } from './lib/views/refresh.js';
 import { platformCardHtml } from './lib/views/platform.js';
 import { a11yCardHtml, a11yCardInnerHtml } from './lib/views/a11y.js';
+import { datesBlockHtml } from './lib/views/dates.js';
 import { readUsagePrefs } from './lib/ai-prefs.js';
 import { snapshotOf, recordSnapshot, recordFindings, hasFindingsRecord, runOf, snapText } from './lib/changes.js';
 import { termFrequency, keywordPlacement } from './lib/terms.js';
@@ -1515,6 +1516,8 @@ async function loadGEO(gen = auditGen) {
       <div class="v">${tag(...signalStatus(s, failText))} <span class="muted">${escapeHtml(s.value)}</span>
       ${s.hint && !s.ok ? `<div class="hint">${escapeHtml(s.hint)}</div>` : ''}</div></div>`).join('');
 
+  // X14: the dates by source, under Trust signals.
+  const datesBlock = datesBlockHtml(onpageData, new Date());
   rerender(slot, `
     <div id="ai-products-slot"></div>
     <div class="card">
@@ -1540,6 +1543,7 @@ async function loadGEO(gen = auditGen) {
       <p class="muted">A proposed file that points AI tools to your key pages. Google says no special file is needed for its AI features.</p>
       <h3>Trust signals (E-E-A-T)</h3>
       ${signalRows(eeat, 'missing')}
+      ${datesBlock}
       <h3>Easy to quote</h3>
       ${signalRows(citability, 'low')}
     </div>`);

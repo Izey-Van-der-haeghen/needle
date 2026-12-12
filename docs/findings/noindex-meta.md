@@ -9,7 +9,7 @@ As Needle shows it, case by case:
 
 > **The page tells search engines not to index it (meta robots)**
 >
-> "noindex" keeps this page out of Google. While it is set, this list leaves out what only matters in search results: title, description, thin content, canonical, structured data, hreflang, the main image, snippet limits, trust signals and the title in Google.
+> "noindex" keeps this page out of Google. While it is set, this list leaves out what only matters in search results: title, description, thin content, canonical, structured data, hreflang, the main image, snippet limits, trust signals, the title in Google and dates.
 >
 > **Fix:** If the page should be found, remove noindex and none from the robots and googlebot meta tags.
 
@@ -17,7 +17,7 @@ As Needle shows it, case by case:
 
 > **The page's unavailable\_after date has passed (meta robots)**
 >
-> Google stopped showing this page after 2001-01-01. While it is set, this list leaves out what only matters in search results: title, description, thin content, canonical, structured data, hreflang, the main image, snippet limits, trust signals and the title in Google.
+> Google stopped showing this page after 2001-01-01. While it is set, this list leaves out what only matters in search results: title, description, thin content, canonical, structured data, hreflang, the main image, snippet limits, trust signals, the title in Google and dates.
 >
 > **Fix:** If the page should be found, remove unavailable\_after from the robots meta tag, or set a later date.
 

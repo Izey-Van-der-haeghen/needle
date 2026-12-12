@@ -9,7 +9,7 @@ As Needle shows it, case by case:
 
 > **The server tells search engines not to index this page (X-Robots-Tag)**
 >
-> The HTTP header says "noindex". While it is set, this list leaves out what only matters in search results: title, description, thin content, canonical, structured data, hreflang, the main image, snippet limits, trust signals and the title in Google.
+> The HTTP header says "noindex". While it is set, this list leaves out what only matters in search results: title, description, thin content, canonical, structured data, hreflang, the main image, snippet limits, trust signals, the title in Google and dates.
 >
 > **Fix:** Remove noindex from the X-Robots-Tag header at the server or CDN.
 
@@ -17,7 +17,7 @@ As Needle shows it, case by case:
 
 > **The page's unavailable\_after date has passed (X-Robots-Tag)**
 >
-> The HTTP header says "unavailable\_after: 2001-01-01": Google stopped showing this page after 2001-01-01. While it is set, this list leaves out what only matters in search results: title, description, thin content, canonical, structured data, hreflang, the main image, snippet limits, trust signals and the title in Google.
+> The HTTP header says "unavailable\_after: 2001-01-01": Google stopped showing this page after 2001-01-01. While it is set, this list leaves out what only matters in search results: title, description, thin content, canonical, structured data, hreflang, the main image, snippet limits, trust signals, the title in Google and dates.
 >
 > **Fix:** Remove unavailable\_after from the X-Robots-Tag header, or set a later date.
 

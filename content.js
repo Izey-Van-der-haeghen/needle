@@ -522,6 +522,101 @@
     return bgIndex.get(src) || null;
   }
 
+  // ---------------------------------------------------------------------------
+  // Dates the page shows (X14), one reading for the date checks and the JSON-LD starters (X16)
+  // ---------------------------------------------------------------------------
+
+  /** Every element that carries a date: the reading and the crosshair count in this one list. */
+  const DATE_SEL = 'time[datetime], [itemprop~="datePublished"][content], [itemprop~="dateModified"][content]';
+  /** Text cut to n code points, with its spaces collapsed, so a huge value is never copied whole. */
+  const capPageText = (s, n) => Array.from(String(s ?? "").slice(0, 4 * n).replace(/[\t\n\f\r ]+/g, " ").trim()).slice(0, n).join("");
+  /** A date element's machine-readable value, as written: datetime on <time>, else content (≤ 60). */
+  const dateValue = (el) => capPageText(el.matches("time[datetime]") ? el.getAttribute("datetime") : el.getAttribute("content"), 60);
+  // Words that say which date a reader sees, as written before it: "Updated", "Last update", "Modified on",
+  // "Laatst bijgewerkt op", "Gewijzigd op", "Mis à jour le", "Modifié le", "Geändert am", "Gepubliceerd:".
+  // The role comes from the first group that matches. A date whose label isn't listed here has no role,
+  // and is compared with every date: an update label missing here would make a page that agrees conflict.
+  const MODIFIED_WORDS = String.raw`(?:(?:last|laatste)\s+|date\s+)?(?:updated?|modified|revised|edited)|(?:laatst\s+)?bijgewerkt|gewijzigd|aangepast|ge[uü]pdatet|geactualiseerd|(?:laatste\s+)?wijziging|(?:derni[eè]re\s+)?(?:mise?\s+[aà]\s+jour|modification)|modifi[eé]e?|actualis[eé]e?|(?:zuletzt\s+)?(?:aktualisiert|ge[aä]ndert)|(?:letzte\s+)?[aä]nderung`;
+  const PUBLISHED_WORDS = String.raw`publish(?:ed)?|posted|gepubliceerd|geplaatst|publi[eé]|ver[oö]ffentlicht`;
+  const DATE_LABEL_RE = new RegExp(String.raw`(?:^|[\s·|,;:–—(\[-])((${MODIFIED_WORDS})|(${PUBLISHED_WORDS}))(?:\s+(?:on|op|le|am|the))?\s*:?\s*$`, "iu");
+  const OWN_LABEL_RE = new RegExp(String.raw`^((${MODIFIED_WORDS})|(${PUBLISHED_WORDS}))(?=[\s:]|$)`, "iu");
+  const MODIFIED_HINT = /updat|modif/i;
+  const PUBLISHED_HINT = /publish|posted|entry-date|post-date|created/i;
+  // Dates that aren't the article's: menus, sidebars, footers, comments and other posts.
+  const NOT_THE_ARTICLE = 'nav, [role="navigation"], aside, [role="complementary"], footer, [role="contentinfo"], .wp-block-query, .wp-block-post-template';
+
+  /** The words just before a date, within its line: the text of its previous siblings, or its wrapper's. */
+  function dateLabel(el) {
+    let text = "";
+    for (let n = el, up = 0; n && up < 3 && !text.trim(); n = n.parentElement, up++) {
+      if (n !== el && n.matches("p, div, li, td, th, dd, header, article, section, main, body")) break;
+      for (let s = n.previousSibling; s && text.length < 120; s = s.previousSibling) text = (s.textContent || "") + text;
+    }
+    const m = text.slice(-120).replace(/[\t\n\f\r ]+/g, " ").match(DATE_LABEL_RE);
+    return m ? { label: capPageText(m[0].replace(/^[^\p{L}]+/u, ""), 40), role: m[2] ? "modified" : "published" } : { label: "", role: "" };
+  }
+
+  /**
+   * Whether a date sits in the site's own header (a banner), not in an article's or a section's header.
+   * A header outside them that holds an h1 is the post's own (a hero, or a theme without main or article),
+   * unless main or article has an h1 too: then it is a site header with an h1 logo.
+   * @param {() => boolean} contentHasH1 - whether main or article holds an h1, asked once per read
+   */
+  function inBanner(el, contentHasH1) {
+    const h = el.closest('header, [role="banner"]');
+    if (!h) return false;
+    if (h.getAttribute("role") === "banner") return true;
+    if (h.parentElement?.closest('article, aside, main, nav, section, [role="main"], [role="article"]')) return false;
+    return !h.querySelector("h1") || contentHasH1();
+  }
+
+  /**
+   * The dates an article shows at its top (X14), and the microdata dates readers never see: up to 3 of
+   * each, as {i, datetime, text, role, label, visible, itemprop}. i is the element's place in DATE_SEL's
+   * list, for the crosshair; itemprop: the element is itself a microdata datePublished or dateModified.
+   * Left out: hidden dates, those in the site's header, menus, sidebars, footers, comments and query
+   * loops, and those in or after the main content's first paragraph of 20 or more words (related posts).
+   * A <time> whose datetime doesn't start with a year is a duration or a time of day ("PT5M", "09:30").
+   * A <meta> or <link> has no box: visible false, text "".
+   * @param {{els: Element[]}|null} main - mainContent()
+   * @param {string} inComments - the selector of comments (analyzeOnpage's IN_COMMENTS)
+   */
+  function readVisibleDates(main, inComments) {
+    const firstLong = (main?.els || []).flatMap((m) => [...m.querySelectorAll("p")]).find((p) => countWords(cleanText(p)) >= 20) || null;
+    const out = [];
+    let shown = 0;
+    let unseen = 0;
+    let contentH1;
+    const contentHasH1 = () => (contentH1 ??= !!document.querySelector('main h1, article h1, [role="main"] h1, [role="article"] h1'));
+    const all = document.querySelectorAll(DATE_SEL);
+    for (let i = 0; i < all.length && (shown < 3 || unseen < 3); i++) {
+      const el = all[i];
+      const visible = !el.matches("meta, link");
+      if (visible ? shown >= 3 : unseen >= 3) continue;
+      if (el.closest(NOT_THE_ARTICLE) || el.closest(inComments) || inBanner(el, contentHasH1)) continue;
+      if (firstLong && (firstLong.contains(el) || firstLong.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+      if (visible && isHidden(el)) continue;
+      const datetime = dateValue(el);
+      const props = (el.getAttribute("itemprop") || "").split(/\s+/);
+      const itemprop = props.includes("datePublished") || props.includes("dateModified");
+      if (!datetime || (!itemprop && !/^\d{4}/.test(datetime))) continue;
+      const text = visible ? capPageText(cleanText(el), 60) : "";
+      const { label, role: labelRole } = visible ? dateLabel(el) : { label: "", role: "" };
+      const own = `${el.getAttribute("class") || ""} ${el.id || ""}`;
+      const ownText = text.match(OWN_LABEL_RE);
+      const parentHint = [el.parentElement, el.parentElement?.parentElement].map((p) => (p ? `${p.getAttribute("class") || ""} ${p.id || ""}` : "")).join(" ");
+      const role = props.includes("datePublished") || el.hasAttribute("pubdate") ? "published"
+        : props.includes("dateModified") ? "modified"
+        : PUBLISHED_HINT.test(own) ? "published" : MODIFIED_HINT.test(own) ? "modified"
+        : labelRole || (ownText ? (ownText[2] ? "modified" : "published") : "")
+        || (PUBLISHED_HINT.test(parentHint) ? "published" : MODIFIED_HINT.test(parentHint) ? "modified" : "unknown");
+      out.push({ i, datetime, text, role, label, visible, itemprop });
+      if (visible) shown++;
+      else unseen++;
+    }
+    return out;
+  }
+
   function findElement(target) {
     if (target?.kind === "heading") {
       // A consent banner or a re-render can add a heading above it, and the popup may show a saved
@@ -548,6 +643,14 @@
       // Classes changed since the reading (a carousel's active slide) don't matter.
       const v = Number.isInteger(target.index) ? vitalEls[target.index] || null : null;
       return v && v.el.isConnected && (target.desc == null || v.desc === target.desc) ? v.el : null;
+    }
+    if (target?.kind === "date") {
+      // The same list visibleDates counts in: check it is the same date, else look for it by its value.
+      const all = Array.from(document.querySelectorAll(DATE_SEL));
+      const same = (el) => target.datetime == null || dateValue(el) === target.datetime;
+      const el = typeof target.index === "number" ? all[target.index] : null;
+      if (el && same(el)) return el;
+      return target.datetime == null ? null : all.find(same) || null;
     }
     if (target?.kind === "link") {
       if (!pageLinks.length) collectLinks().forEach((a, i) => { pageLinks[i] = a; });
@@ -1568,6 +1671,12 @@
         || document.querySelector('time[datetime][pubdate], time[datetime][itemprop="datePublished"]')?.getAttribute("datetime") || "",
       modifiedMeta: document.querySelector('meta[property="article:modified_time"]')?.getAttribute("content")
         || document.querySelector('time[datetime][itemprop="dateModified"]')?.getAttribute("datetime") || "",
+      // X14 and X16: the dates the page shows at the top of its content, and its article: meta tags alone.
+      visibleDates: readVisibleDates(main, IN_COMMENTS),
+      metaDates: {
+        published: capPageText(document.querySelector('meta[property="article:published_time"]')?.getAttribute("content"), 60),
+        modified: capPageText(document.querySelector('meta[property="article:modified_time"]')?.getAttribute("content"), 60)
+      },
       externalLinkCount: externalInMain,
       listCount: (main ? main.els : [document.body || document.documentElement]).flatMap(m => [...m.querySelectorAll("ul, ol")])
         .filter(l => !l.closest("nav, [role=navigation], header, footer, aside")).length,

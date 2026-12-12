@@ -106,6 +106,10 @@ const homeChecked = (over = {}) => ({
 });
 /** An input whose home page check found this; robots.txt as given (else the clean one). */
 const home = (over = {}, robotsText = null) => input({ homeSignals: homeChecked(over), ...(robotsText ? { tech: { robotsTxt: robotsFile({ text: robotsText }) } } : {}) });
+/** An article page whose Article block has these dates, and the dates the page shows and its article: meta tags. */
+const dated = (dates, over = {}) => ({ og: { type: "article", title: "A clear title", image: "https://www.example.com/share.jpg" },
+  schema: [ld({ "@context": "https://schema.org", "@type": "Article", headline: "Main topic", ...dates })],
+  visibleDates: [], metaDates: { published: "", modified: "" }, ...over });
 
 /**
  * Per finding ID, one or more triggers: `note` says which case it shows (empty when there is one).
@@ -240,6 +244,12 @@ export const TRIGGERS = {
   "schema-required": [{ note: "", input: input({ onpage: { schema: [ld({ "@context": "https://schema.org", "@type": "BreadcrumbList" })] } }) }],
   "schema-faq-dupes": [{ note: "", input: input({ onpage: { schema: [ld({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: [1, 2].map(() => ({ "@type": "Question", name: "How long does it take?", acceptedAnswer: { "@type": "Answer", text: "A day." } })) })] } }) }],
   "schema-suggest": [{ note: "", input: input({ onpage: { url: "https://www.example.com/", canonical: "https://www.example.com/" }, tech: { finalUrl: "https://www.example.com/" } }) }],
+  "dates-conflict": [
+    { note: "One problem: the date the page shows is neither date in its structured data", input: input({ onpage: dated({ datePublished: "2026-10-30", dateModified: "2026-11-20" },
+      { visibleDates: [{ i: 0, datetime: "2026-11-03", text: "3 November 2026", role: "published", label: "", visible: true }] }) }) },
+    { note: "Several problems: article:published_time and datePublished differ, and datePublished lies in the future", input: input({ onpage: dated({ datePublished: "2026-12-20" },
+      { metaDates: { published: "2026-11-03", modified: "" } }) }) }
+  ],
 
   // ----- International -----
   "hreflang-body": [{ note: "", input: input({ onpage: { hreflangOutsideHead: 2 } }) }],

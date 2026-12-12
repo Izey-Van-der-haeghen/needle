@@ -83,6 +83,7 @@ In Needle, severity orders the list, from critical to low. It is Needle's judgem
 
 | Finding | ID | Severity |
 |---|---|---|
+| [Dates that disagree or lie in the future](findings/dates-conflict.md) | `dates-conflict` | Low |
 | [Repeated FAQ questions](findings/schema-faq-dupes.md) | `schema-faq-dupes` | Low |
 | [Structured data that can't be read](findings/schema-invalid.md) | `schema-invalid` | High |
 | [Required properties missing in structured data](findings/schema-required.md) | `schema-required` | Medium |

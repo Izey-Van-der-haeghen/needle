@@ -92,6 +92,7 @@ A page with fewer than 50 words in its server HTML is probably built with JavaSc
 | [Links without text](findings/a11y-link-name.md) | A link's name can come from its styles (an icon font) or a script, so it needs the page drawn in a tab. |
 | [Elements with a positive tabindex](findings/a11y-tabindex.md) | Only elements a screen reader can reach count, and hidden ones need the page drawn in a tab with its styles. |
 | [JavaScript changes the canonical](findings/canonical-js.md) | It compares the server HTML with the page after JavaScript, which the list doesn't run. |
+| [Dates that disagree or lie in the future](findings/dates-conflict.md) | The dates a page shows are read from the page drawn in a tab, where hidden ones are left out. |
 | [Trust signals missing or weak](findings/eeat.md) | Trust signals are read from the page drawn in a tab and the pages it links to. |
 | [Home page: the favicon doesn't follow Google's guidelines](findings/favicon.md) | It reads the site's home page and its favicon, which Check the home page under the Google preview does. |
 | [An H1 is hidden on the page](findings/h1-hidden.md) | Whether an H1 is hidden needs the page's stylesheets, which the server HTML check doesn't apply. |
