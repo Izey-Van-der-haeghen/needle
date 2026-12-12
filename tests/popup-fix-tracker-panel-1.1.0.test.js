@@ -88,8 +88,14 @@ describe("I've fixed it, check again, in the side panel", () => {
     await ready();
     vi.useFakeTimers(FAKE);
     const before = audits();
-    // The reload completes, then the tab is loading again (a redirect): the panel doesn't read it.
-    const again = (tabId, info) => { if (info.status === "complete") { popup.chrome.tabs.onUpdated.removeListener(again); popup.tab.status = "loading"; } };
+    // The reload completes, then the tab is loading again (a redirect to the same address, which Chrome reports with
+    // its own "loading" event) and doesn't finish: the panel doesn't read it.
+    const again = (tabId, info) => {
+      if (info.status !== "complete") return;
+      popup.chrome.tabs.onUpdated.removeListener(again);
+      popup.tab.status = "loading";
+      setTimeout(() => popup.chrome.tabs.onUpdated._all.forEach((f) => f(popup.tab.id, { status: "loading" }, { ...popup.tab })), 5);
+    };
     popup.chrome.tabs.onUpdated.addListener(again);
     $("fix-check-again").click();
     await vi.advanceTimersByTimeAsync(3000);

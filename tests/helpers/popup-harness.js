@@ -33,6 +33,8 @@ const read = (f) => readFileSync(path.join(ROOT, f), "utf8");
  *   Web Locks do (without it, withStoreLock just runs). heldLocks() names the locks held now.
  * @param {number} [opts.queryDelay] - ms before chrome.tabs.query answers: in Chrome it is a round trip, not a
  *   microtask
+ * @param {Object} [opts.tab] - fields of the active tab at the start, such as {status: "loading"}: a tab that is
+ *   still loading when the popup or side panel opens
  * @returns {Promise<{markedBeforePopupJs: boolean, storage: Object, chrome: Object, tab: Object, tabMessages: Object[],
  *   deliverChanges: () => Promise<void>, reloads: Object[], setReload: (mode: string) => void}>} whether theme-boot.js
  *   marked the side panel; the stubbed chrome.storage (to read what the popup saved) and the whole stub (its
@@ -42,7 +44,7 @@ const read = (f) => readFileSync(path.join(ROOT, f), "utf8");
  */
 export async function loadPopup({ panel = false, activeTab = null, local = {}, sync = {}, onpage = {}, unreadable = "",
   tabHandlers: moreTabHandlers = {}, runtime = {}, scripting = null, allSites = false, deferChanges = false, reload = "load",
-  locks = false, queryDelay = 0 } = {}) {
+  locks = false, queryDelay = 0, tab: startTab = {} } = {}) {
   history.replaceState(null, "", "/popup.html");
   const inner = read("popup.html").replace(/^[\s\S]*?<html[^>]*>/i, "").replace(/<\/html>[\s\S]*$/i, "").replace(/<script[\s\S]*?<\/script>/gi, "");
   document.documentElement.innerHTML = inner;
@@ -82,7 +84,7 @@ export async function loadPopup({ panel = false, activeTab = null, local = {}, s
       remove: async (ks) => { const ch = {}; [].concat(ks).forEach((k) => { if (k in data) { ch[k] = { oldValue: data[k] }; delete data[k]; } }); tell(ch); },
       clear: async () => {}, setAccessLevel: async () => {}, onChanged: own };
   };
-  const TAB = { id: 1, windowId: 1, url: FX.url, title: FX.title, active: true, status: "complete" };
+  const TAB = { id: 1, windowId: 1, url: FX.url, title: FX.title, active: true, status: "complete", ...startTab };
   // GET_VITALS (step 19): a good reading of the demo page, its hero image the largest element, nothing moved.
   const vitals = () => ({ v: 1, supported: { lcp: true, cls: true }, readyState: "complete", navType: "navigate", activationStart: 0,
     navPath: new URL(FX.url).pathname, path: new URL(FX.url).pathname, vis: [{ name: "visible", t: 0 }],

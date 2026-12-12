@@ -102,11 +102,13 @@ describe("I've fixed it, check again", () => {
     expect(said.all.filter((t) => t.startsWith("No change since"))).toEqual([]);
   });
 
-  it("a tab Chrome won't reload: says Needle couldn't, and runs no audit", async () => {
+  it("a tab Chrome won't reload: says Needle couldn't and what to do instead, and runs no audit", async () => {
     popup.setReload("fail");
     const before = audits();
     $("fix-check-again").click();
-    await vi.waitFor(() => expect($("fix-check-note")?.textContent).toBe("Needle couldn't reload the tab."), { timeout: 3000 });
+    // As when the page wasn't reloaded: the reader reloads it and presses Refresh (step 27b). Checks the press left
+    // unfinished wait for that Refresh too.
+    await vi.waitFor(() => expect($("fix-check-note")?.textContent).toBe("Needle couldn't reload the tab. Reload it yourself, then press Refresh."), { timeout: 3000 });
     expect(audits()).toBe(before);
     expect(busy()).toBe(false);
   });

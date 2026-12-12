@@ -42,7 +42,7 @@ import { datesBlockHtml } from './lib/views/dates.js';
 import { worthAddingHtml } from './lib/views/schema-starter.js';
 import { buildStarters, checkStarter, starterStatus, starterText } from './lib/schema-starter.js';
 import { readUsagePrefs } from './lib/ai-prefs.js';
-import { snapshotOf, recordSnapshot, recordFindings, hasFindingsRecord, runOf, snapText, snapshotKey, adoptOldKey, withoutClickChecks } from './lib/changes.js';
+import { snapshotOf, recordSnapshot, recordFindings, hasFindingsRecord, runOf, snapText, snapshotKey, adoptOldKey, withoutClickChecks, samePage } from './lib/changes.js';
 import { termFrequency, keywordPlacement } from './lib/terms.js';
 import { readability } from './lib/readability.js';
 import { findInSitemaps, sitemapCheckHint } from './lib/sitemap-check.js';
@@ -61,7 +61,7 @@ import { confirmClick } from './lib/confirm-button.js';
 import { handlerTable, hookList } from './lib/registry.js';
 import { ICON } from './lib/views/icons.js';
 import { findingsCardHtml } from './lib/views/findings.js';
-import { trackerLine } from './lib/views/fix-tracker.js';
+import { trackerLine, movedSentence } from './lib/views/fix-tracker.js';
 import { filterFindings, filterNote } from './lib/fix-info.js';
 import { canPrompt, buildFindingPrompt, promptUsesMainText } from './lib/finding-prompts.js';
 import { serverView, crawlerModel, crawlerTargets } from './lib/crawler-view.js';
@@ -126,9 +126,31 @@ let renderedDone = Promise.resolve();
 // (startForTab), when the reload didn't happen, and FIX_CHECK_LIMIT_MS after the reload.
 let fixCheckRequested = null;
 let fixCheckTimer = null;
-let fixCheckBusy = false;
-// Why the last check-again didn't reload, under its button until the next audit.
+// The ticket of the check-again waiting for its reload: its button is busy while that ticket is current. Another tab
+// (startForTab) or a Refresh ends it, and a wait that ends after a newer press leaves that press's ticket alone.
+let fixCheckTicket = null;
+const fixCheckBusy = () => !!fixCheckTicket && !fixCheckTicket.stale;
+// Why the last check-again didn't reload (a sentence), or where its reload ended ({movedTo}): under its button
+// until the next audit.
 let fixCheckNote = '';
+// The page on screen will be read again once it has loaded (readAgainWhenLoaded): a read of it said the page itself
+// hadn't loaded yet (its readyState; Chrome's polled tab.status can't tell, as it also counts frames that are still
+// loading), or a navigation will replace it (a pendingUrl in its tab, the side panel's reload). Such a read is
+// provisional: it is drawn, but neither saved for later nor recorded in History or the snapshots. While a navigation
+// is under way (provisionalReads), every read is, a Refresh's too. The read once the page has loaded is the audit: it
+// comes with Chrome's 'complete' for the tab (followTabs, readAgainOnceLoaded), or when the page says it has loaded
+// (probeLoad: no 'complete' comes while a frame keeps the tab loading). waitForLoad sets both.
+let readAgainWhenLoaded = false;
+let provisionalReads = false;
+// probeLoad's round, counted: each waitForLoad ends the one before.
+let loadProbe = 0;
+// The page has loaded while the reader types in "Check a keyword": the box its re-read waits on (rereadAfterTyping).
+let rereadDeferred = null;
+// Side panel: each tab's last onUpdated status ('loading' once a navigation has started its new page, 'complete' once
+// the tab has loaded). onUpdated says 'complete' once per navigation.
+const tabLoads = new Map();
+// How often a view that waits for its page to load asks the page whether it has (probeLoad).
+const LOAD_PROBE_MS = 2000;
 // "Clear history and snapshots" in this view, counted: a record that waited for its checks draws nothing after it.
 let historyClears = 0;
 let geoData = null;
@@ -585,11 +607,13 @@ async function init() {
     chrome.runtime.onMessage.addListener((msg, sender) => {
       if (msg?.type !== 'AUDIT_TAB' || sender.tab) return;
       chrome.windows.getCurrent().then(async (win) => {
-        if (win.id === msg.windowId) startForTab(await chrome.tabs.get(msg.tabId));
+        if (win.id === msg.windowId) startWithLoadWait(await chrome.tabs.get(msg.tabId));
       }).catch(() => {});
     });
+  } else {
+    readAgainOnceLoaded();
   }
-  await startForTab(tab);
+  await startWithLoadWait(tab);
 }
 
 /** Put the link from the right-click menu in the first competitor field and show Compare. */
@@ -605,15 +629,22 @@ function applyPendingCompare(p) {
   selectTab('compare');
 }
 
-/** Audit one tab. In the side panel this runs again whenever the active tab changes. */
-async function startForTab(tab) {
+/**
+ * Audit one tab. In the side panel this runs again whenever the active tab changes.
+ * @param {Object} tab
+ * @param {{reason?: string}} [opts] - why, for loadOnpageAndTechnical: 'moved', a check-again's reload ended on
+ *   this address
+ */
+async function startForTab(tab, { reason } = {}) {
   const tg = ++tabGen;
   ++auditGen;
   psiRunning = false;
   dfsRunning = false;
   currentTab = tab;
   currentFindings = [];
-  fixCheckRequested = null; // a check-again on the tab before says nothing here
+  // A check-again on the tab before says nothing here, and its button isn't busy here.
+  fixCheckRequested = null;
+  fixCheckTicket = null;
   issuesShown = false;
   findingsFilter = 'all'; // another page starts with every finding shown
   pageUrl = tab?.url || '';
@@ -668,18 +699,107 @@ async function startForTab(tab) {
   // Before the audit: added later, the note would push the results down.
   // After an update the user knows Needle already: "what's new" replaces the welcome note.
   if (!showWhatsNewIfNeeded()) showOnboardingIfNeeded();
-  await loadOnpageAndTechnical();
+  await loadOnpageAndTechnical(false, { reason });
   if (tg !== tabGen) return;
   restoreOffpageFromCache();
   autoRestoreSerpResult();
   autoRestoreCompareResult();
 }
 
+/**
+ * Whether the page on screen is to be read again once it has loaded (readAgainWhenLoaded). navigating: a navigation
+ * will replace it, so every read until then is provisional (provisionalReads); else only a read that says its page
+ * hadn't loaded is. While the view waits, probeLoad asks the page.
+ */
+function waitForLoad(on, { navigating = on } = {}) {
+  readAgainWhenLoaded = on;
+  provisionalReads = on && navigating;
+  ++loadProbe;
+  if (on) probeLoad();
+}
+
+/**
+ * While the view waits for its page to load, ask the page every LOAD_PROBE_MS whether it has, with no navigation under
+ * way in its tab: Chrome's 'complete' doesn't come while a frame keeps the tab loading, nor when it came before the
+ * read said the page was loading. Once it has, the page is read again (readAgainLoaded).
+ */
+function probeLoad() {
+  const round = loadProbe;
+  const ask = async (tab) => {
+    const now = await tabNow(tab);
+    if (!now || now.pendingUrl) return null;
+    const reply = await safeSendTabMessage(tab.id, { type: 'READY_STATE' }).catch(() => null);
+    return reply?.readyState === 'complete' ? now : null;
+  };
+  const next = () => setTimeout(async () => {
+    if (round !== loadProbe) return;
+    const loaded = await ask(currentTab);
+    if (round !== loadProbe || !readAgainWhenLoaded) return;
+    if (loaded) readAgainLoaded(loaded);
+    else next();
+  }, LOAD_PROBE_MS);
+  next();
+}
+
+/**
+ * The page on screen has loaded: read it again, and that read is the audit. now: its tab as Chrome has it. In the
+ * toolbar popup a load that ended on another address (a redirect) is an audit of that page, as a check-again's reload
+ * that ends there; the side panel follows its tab there itself (followTabs).
+ */
+function readAgainLoaded(now) {
+  if (rereadAfterTyping()) return;
+  waitForLoad(false);
+  if (now && !samePage(now.url, pageUrl)) {
+    if (!IS_PANEL) startForTab(now);
+    return;
+  }
+  loadOnpageAndTechnical(true, { reason: 'reread' });
+}
+
+/**
+ * The reader is typing in "Check a keyword": the re-read (readAgainLoaded) would redraw On-page under them, and a
+ * digit typed meanwhile would reach the tab shortcuts. It waits until they leave the box, then runs if this audit is
+ * still the one on screen and still waits for its page; the phrase and its check carry over (loadOnpageAndTechnical).
+ * Returns whether the re-read waits.
+ */
+function rereadAfterTyping() {
+  const box = $('kw-input');
+  if (!box || document.activeElement !== box) return false;
+  if (rereadDeferred === box) return true;
+  rereadDeferred = box;
+  // The page has loaded: no need to ask it again.
+  ++loadProbe;
+  const tg = tabGen;
+  const gen = auditGen;
+  const stale = () => tg !== tabGen || gen !== auditGen || !readAgainWhenLoaded;
+  box.addEventListener('blur', () => {
+    if (rereadDeferred === box) rereadDeferred = null;
+    setTimeout(async () => {
+      if (stale()) return;
+      const tab = currentTab;
+      const now = await tabNow(tab);
+      if (tab !== currentTab || stale()) return;
+      readAgainLoaded(now);
+    }, 0);
+  }, { once: true });
+  return true;
+}
+
+/**
+ * Audit a tab the view comes to: the toolbar popup's tab as it opens; the side panel's as it opens, follows its tab
+ * (followTabs) or is asked by the toolbar button or the right-click menu. A page that hasn't loaded yet is read now and
+ * again once it has (loadOnpageAndTechnical): only that second read is recorded.
+ */
+function startWithLoadWait(tab) {
+  // Only a web page is read (startForTab), so only a web page is waited for. A navigation under way (a pendingUrl)
+  // will replace the page now in the tab; else each read says whether its page had loaded.
+  waitForLoad(/^https?:/.test(tab?.url || '') && !!tab?.pendingUrl);
+  return startForTab(tab);
+}
+
 /** Side panel: follow the active tab of this window. */
 function followTabs() {
   let timer = null;
-  // The current audit read a page that was still loading (or being reloaded): read it again once it's done.
-  let readAgainWhenLoaded = false;
   const later = (delay = 400) => {
     clearTimeout(timer);
     timer = setTimeout(async () => {
@@ -687,22 +807,43 @@ function followTabs() {
       if (!tab) return;
       // A #fragment (an anchor, a scroll-spy menu) is the same page: don't restart the audit.
       if (tab.id !== currentTab?.id || pageId(tab.url || '') !== pageId(pageUrl)) {
-        readAgainWhenLoaded = tab.status === 'loading';
-        startForTab(tab);
-      } else if (tab.status === 'complete' && readAgainWhenLoaded) {
-        readAgainWhenLoaded = false;
-        loadOnpageAndTechnical(true);
+        startWithLoadWait(tab);
+      } else if (readAgainWhenLoaded && tabLoads.get(tab.id) === 'complete') {
+        // The page on screen was read before it had loaded, and its tab has loaded now.
+        readAgainLoaded(tab);
       }
     }, delay);
   };
   chrome.tabs.onActivated.addListener(() => later());
   chrome.tabs.onUpdated.addListener((tabId, info) => {
+    if (info.status) tabLoads.set(tabId, info.status);
     if (tabId !== currentTab?.id) return;
     // A reload starts loading without a new address.
-    if (info.status === 'loading' && !info.url) readAgainWhenLoaded = true;
+    if (info.status === 'loading' && !info.url) waitForLoad(true);
     if (info.status === 'complete') later();
     // A new address while the page doesn't reload (a single-page app): give its new view time to render.
     else if (info.url) later(info.status === 'loading' ? 400 : 1200);
+  });
+}
+
+/**
+ * Toolbar popup: it stays on the page it opened on, and it stays open while its tab loads. When a read of that page
+ * said it hadn't loaded yet (loadOnpageAndTechnical), the popup reads it again once Chrome says the tab has loaded, or
+ * the page says it has (probeLoad): that read is the audit (readAgainLoaded). Any other load starts nothing: a
+ * check-again waits for its own reload.
+ */
+function readAgainOnceLoaded() {
+  let timer = null;
+  chrome.tabs.onUpdated.addListener((tabId, info) => {
+    if (tabId !== currentTab?.id || info.status !== 'complete' || !readAgainWhenLoaded) return;
+    clearTimeout(timer);
+    // As the side panel does: give the loaded page's scripts a moment.
+    timer = setTimeout(async () => {
+      const tab = currentTab;
+      const now = await tabNow(tab);
+      if (tab !== currentTab || !readAgainWhenLoaded) return;
+      readAgainLoaded(now);
+    }, 400);
   });
 }
 
@@ -831,11 +972,22 @@ function attachStatePersistence() {
 // On-page and technical
 // ---------------------------------------------------------------------------
 
-async function loadOnpageAndTechnical(forceRefresh = false) {
+/**
+ * Audit the page on screen: read it, ask the server, then run the checks that follow. An audit whose read says the
+ * page itself hadn't loaded, or that starts or ends while a navigation will replace the page (provisionalReads, a
+ * pendingUrl), is drawn, never recorded: the view reads the page again once it has loaded (readAgainWhenLoaded).
+ * @param {boolean} [forceRefresh] - a fresh look: no saved page read or server answer
+ * @param {{reason?: string}} [opts] - why it runs, past forceRefresh: 'reread', the view's own read once its tab has
+ *   loaded or reloaded (no recheck the reader asked for, unless check-again reloaded the tab); 'moved', a
+ *   check-again's reload ended on this address (a fresh look at a new page, no recheck: it says where it moved)
+ */
+async function loadOnpageAndTechnical(forceRefresh = false, { reason } = {}) {
   const gen = ++auditGen;
-  const hook = { ticket: auditTicket(), refresh: forceRefresh };
-  // Refresh means a fresh look at everything, the saved link check and llms.txt answer included.
-  refreshForced = forceRefresh;
+  const hook = { ticket: auditTicket(), refresh: forceRefresh, reason };
+  // Refresh means a fresh look at everything, the saved link check and llms.txt answer included. So does the page a
+  // check-again's reload ended on: the reader asked to check it as it is now.
+  const fresh = forceRefresh || reason === 'moved';
+  refreshForced = fresh;
   issuesShown = false; // reading the page again takes the marks off it
   // A report made now must not mix the new page read with the last server check or AI checks.
   technicalData = null;
@@ -845,8 +997,13 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
   $('export-audit-header').hidden = true;
   const tab = currentTab;
   const url = pageUrl;
+  const startedProvisional = provisionalReads;
+  let loaded = true;
   techPending = true;
   onAuditStart.run(hook);
+  // "No change since your audit just now" is for a Refresh or check-again the reader asked for (onAuditStart gave
+  // the check-again its audit), not for the view's own re-read.
+  const recheck = forceRefresh && (reason !== 'reread' || fixCheckRequested?.gen === gen);
   const onpagePanel = $('panel-onpage');
   const technicalPanel = $('panel-technical');
   // A refresh keeps the reader where they were: the same cards open, at the same scroll position.
@@ -855,15 +1012,21 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
     main: document.querySelector('main')?.scrollTop || 0,
     win: window.scrollY
   } : null;
+  // The view's own re-read can come while the reader types in robots.txt "Try a change": its box stays.
+  const keptTry = reason === 'reread' ? robotsTryToKeep() : null;
+  // And the keyword typed in On-page meanwhile, with its check if it ran (rereadAfterTyping).
+  const keptKeyword = reason === 'reread' && $('kw-input')?.value.trim()
+    ? { phrase: $('kw-input').value, checked: !!$('kw-result')?.childElementCount } : null;
   rerender(onpagePanel, loading('Reading the page…'));
-  rerender(technicalPanel, loading('Checking the server…'));
+  drawTechnical(loading('Checking the server…'), keptTry, { waiting: true });
   rerender($('panel-ai'), loading('Checking AI search access…'));
   const id = pageId(url);
   const onKey = cacheKey('onpage', id);
   const techKey = cacheKey('technical', id);
 
-  const onCached = forceRefresh ? null : await getCache(onKey);
-  const techCached = forceRefresh ? null : await getCache(techKey);
+  // A tab Chrome reports as loading is read anew: only a fresh read says whether the page itself has loaded.
+  const onCached = fresh || tab?.status === 'loading' || provisionalReads ? null : await getCache(onKey);
+  const techCached = fresh ? null : await getCache(techKey);
   if (gen !== auditGen) return;
 
   const opPromise = onCached
@@ -903,7 +1066,14 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
   } else {
     onpageData = op.data;
     onpageAge = op.age;
-    if (!op.cached) setCache(onKey, op.data);
+    // The page says whether it had loaded when it was read (a saved read had). One that hadn't is read again once it
+    // has; one that had ends the wait, unless a navigation will replace it.
+    loaded = !op.data.readyState || op.data.readyState === 'complete';
+    if (!loaded) { if (!readAgainWhenLoaded) waitForLoad(true, { navigating: false }); }
+    else if (readAgainWhenLoaded && !provisionalReads) waitForLoad(false);
+    // A provisional read (the view will read the page again once it has loaded) is never saved: an audit later, after
+    // the reader left the tab and came back, would take the half-loaded page from the cache and record it.
+    if (!op.cached && loaded && !startedProvisional && !provisionalReads) setCache(onKey, op.data);
     applyImageRules(onpageData.images, imageRules);
     rerender(onpagePanel, renderOnpage(onpageData, onpageAge));
     attachOnpageHandlers();
@@ -919,6 +1089,11 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
       const main = document.querySelector('main');
       if (main) main.scrollTop = keep.main;
       window.scrollTo(0, keep.win);
+    }
+    if (keptKeyword && $('kw-input')) {
+      $('kw-input').value = keptKeyword.phrase;
+      // Checked again on the loaded page, without a word: the audit says its own sentence.
+      if (keptKeyword.checked) checkKeyword({ quiet: true });
     }
   }
 
@@ -948,7 +1123,7 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
     technicalAge = tech.age;
     // A failed page fetch is not a result worth keeping.
     if (!tech.cached && tech.data.status) setCache(techKey, tech.data);
-    rerender(technicalPanel, renderTechnical(technicalData, technicalAge));
+    drawTechnical(renderTechnical(technicalData, technicalAge), keptTry);
   }
   afterTechnical.run(hook);
 
@@ -962,14 +1137,39 @@ async function loadOnpageAndTechnical(forceRefresh = false) {
     }).finally(() => { if (gen === auditGen) $('export-audit-header').hidden = false; });
     const verdict = computeIndexability(onpageData, technicalData);
     const health = computeHealthScore(onpageData, technicalData, snippetPx());
-    // One sentence once the server check is in: the verdict and the score, as the screen shows them.
-    announce(`Page analysed: ${verdict.verdict}, score ${health.score}${tech.error ? '. The server check failed' : ''}`);
+    // One sentence once the server check is in: the verdict and the score, as the screen shows them. The page a
+    // check-again's reload ended on says where it moved in the same sentence, so neither cuts the other off.
+    announce(`Page analysed: ${verdict.verdict}, score ${health.score}${tech.error ? '. The server check failed' : ''}${reason === 'moved' ? `. ${movedSentence(url)}` : ''}`);
     // Without a server answer the score is incomplete and the headers are unknown: that is no change
     // to record ("X-Robots-Tag: noindex → (empty)"), and no score for the history.
     const serverAnswered = !!technicalData?.status;
-    saveToHistory(pageId(withoutTracking(url)), onpageData.title || '', verdict.level, serverAnswered ? health?.score ?? null : null);
-    if (serverAnswered) fixTrackerReady = showChanges(health?.score ?? null, gen, geoDone, { recheck: forceRefresh });
+    // The tab can move on while an audit runs (a redirect or a refresh after the load, a script): its read is then
+    // no audit of this address, and neither History nor the snapshots file it here.
+    const now = await tabNow(tab);
+    if (gen !== auditGen) return;
+    if (now && !samePage(now.url, url)) {
+      // The toolbar popup doesn't follow its tab: a check-again whose reload moved on only now (a redirect that was
+      // still on its way) audits the new address, as checkAgainAfterFix does when it sees the move at once.
+      if (!IS_PANEL && fixCheckRequested?.gen === gen) { startForTab(now, { reason: 'moved' }); return; }
+      titleLinkSame = { unchecked: 'other-page' };
+      renderTitleLink();
+      renderFindings();
+      return;
+    }
+    // A navigation under way will replace the page read: it is read again once that has landed and loaded.
+    if (now?.pendingUrl && !provisionalReads) waitForLoad(true);
+    // A read of a page that hadn't loaded, or one a navigation replaces, is provisional: History and the snapshots
+    // file the read made once the page has loaded.
+    const provisional = startedProvisional || provisionalReads || !loaded;
+    if (!provisional) saveToHistory(pageId(withoutTracking(url)), onpageData.title || '', verdict.level, serverAnswered ? health?.score ?? null : null);
+    if (serverAnswered) fixTrackerReady = showChanges(health?.score ?? null, gen, geoDone, { recheck, provisional });
   }
+}
+
+/** The audit's tab as Chrome has it now, to see whether it is still on the audit's address (samePage), or null for a
+ *  tab that is gone: that counts as still there, as an address Chrome doesn't give does (the page read fails then). */
+async function tabNow(tab) {
+  return tab ? chrome.tabs.get(tab.id).catch(() => null) : null;
 }
 
 /** Snippet widths of the page's title and description; the score, the findings and the report use them. */
@@ -1032,7 +1232,7 @@ function renderFindings() {
   // "Copy prompt" only where the prompt has the data it needs (X20).
   const prompts = new Set(f.filter((x) => canPrompt(x, onpageData)).map((x) => x.id));
   rerender(slot, findingsCardHtml({ findings: f, open, showAll: showAllFindings, openWhy, issuesShown, filter: findingsFilter, prompts,
-    tracker: { ...(fixTracker || { state: 'none' }), note: fixCheckNote, busy: fixCheckBusy } }));
+    tracker: { ...(fixTracker || { state: 'none' }), note: fixCheckNote, busy: fixCheckBusy() } }));
 }
 
 /** Press a Fix this first filter: draw the card again (focus stays on the button), say the line under it
@@ -1174,8 +1374,11 @@ async function checkHomePage() {
  *  records it. The fix tracker (X3) holds its place meanwhile and records this audit's findings once the page
  *  after JavaScript and the AI checks are in
  *  (checksDone): from the same read when nothing moved (one read and one write per audit, as before), else in
- *  a second short write. The Web Lock is never held while it waits. recheck: a Refresh or a check-again. */
-async function showChanges(score, gen = auditGen, checksDone = Promise.resolve(), { recheck = false } = {}) {
+ *  a second short write. The Web Lock is never held while it waits. recheck: a Refresh or a check-again the reader
+ *  asked for. provisional: a read made while the view will read its tab again once it has loaded, compared and
+ *  drawn but never written (the read once the tab has loaded is the audit). loadOnpageAndTechnical calls it only
+ *  while the tab is on pageUrl. */
+async function showChanges(score, gen = auditGen, checksDone = Promise.resolve(), { recheck = false, provisional = false } = {}) {
   if (!$('changes-slot') || !onpageData || pageRecordedGen === gen) return;
   pageRecordedGen = gen;
   // The page without tracking parameters, as History keys it: an ad or campaign click is the same page.
@@ -1200,7 +1403,7 @@ async function showChanges(score, gen = auditGen, checksDone = Promise.resolve()
       same = sameTitlePages(snapshots, page);
       pending = hasFindingsRecord(snapshots, id);
       const r = recordSnapshot(snapshots, id, snap, now);
-      await chrome.storage.local.set({ snapshots: r.store });
+      if (!provisional) await chrome.storage.local.set({ snapshots: r.store });
       return r;
     });
   } catch (e) {
@@ -1220,7 +1423,7 @@ async function showChanges(score, gen = auditGen, checksDone = Promise.resolve()
   const key = snapText(id);
   const run = findingsRun(now);
   let rec = recordFindings({ [key]: res.store[key] }, id, run, now, { lastAt: res.lastAt });
-  if (rec.changed) {
+  if (rec.changed && !provisional) {
     try {
       rec = await withStoreLock('snapshots', async () => {
         // An audit that is over, or a history cleared meanwhile, records nothing; another view may have
@@ -1267,7 +1470,7 @@ const FIX_TELL_MS = 2500;
 // A check-again whose audit never started (the side panel didn't read the reloaded tab) waits no longer than this.
 const FIX_CHECK_LIMIT_MS = 90000;
 const FIX_CHECK_NOTES = {
-  failed: "Needle couldn't reload the tab.",
+  failed: "Needle couldn't reload the tab. Reload it yourself, then press Refresh.",
   'not-reloaded': "The page wasn't reloaded. Reload it yourself, then press Refresh.",
   timeout: "The page hasn't finished loading. When it has, press Refresh."
 };
@@ -1311,15 +1514,23 @@ function awaitFixCheckAudit() {
 
 /** "I've fixed it, check again": reload the tab past the browser cache, then audit it as Refresh does. */
 async function checkAgainAfterFix(btn) {
-  if (!currentTab || fixCheckBusy) return;
-  const ticket = auditTicket();
+  if (!currentTab || fixCheckBusy()) return;
   const tab = currentTab;
-  fixCheckBusy = true;
+  const url = pageUrl;
+  // The reload ends the audit on screen: a check still running for it drops its answer (an in-tab request dies with
+  // the page, and that failure is no answer of the site's). The check's own ticket comes after, so a Refresh or
+  // another tab meanwhile still ends it; its button is busy while that ticket is current.
+  ++auditGen;
+  const ticket = auditTicket();
+  fixCheckTicket = ticket;
   setBusy(btn, true);
   fixCheckNote = '';
   // A check-again before this one says nothing now: this one's audit will.
   fixCheckRequested = null;
   clearTimeout(fixCheckTimer);
+  // The toolbar popup opened while its page was loading waits for that load no more (readAgainOnceLoaded): the
+  // check's reload is the page's next load, and its audit the page's audit.
+  if (!IS_PANEL) waitForLoad(false);
   renderFindings(); // busy, and without the last note
   announce('Reloading the page to check it again');
   let result;
@@ -1328,14 +1539,16 @@ async function checkAgainAfterFix(btn) {
   } catch {
     result = 'failed';
   }
-  fixCheckBusy = false;
+  // The wait is over for this press only: a newer one keeps its busy state.
+  if (fixCheckTicket === ticket) fixCheckTicket = null;
   // Refresh or another tab took over meanwhile: only the button is ours to put back. That audit isn't the
   // check's, so it says nothing of it.
   if (ticket.stale) { renderFindings(); return; }
   if (result === 'complete') {
     // The redraw removes the button: keep keyboard focus in the panel (it is not replaced), as Refresh does.
     if (document.activeElement?.id === 'fix-check-again') $('panel-onpage').focus();
-    // The side panel audits a reloaded tab itself (followTabs): one audit, not two.
+    // The side panel audits a reloaded tab itself (followTabs): one audit, not two. A reload that ended on
+    // another address is a new page there, as any page the tab moves on to.
     if (IS_PANEL) {
       setBusy($('fix-check-again'), false);
       awaitFixCheckAudit();
@@ -1343,6 +1556,14 @@ async function checkAgainAfterFix(btn) {
     }
     await new Promise((r) => setTimeout(r, 400));
     if (ticket.stale) return;
+    // The reload can end on another address (a redirect, an instant refresh, a script): that is another page.
+    // The popup audits it as a new one, as the side panel does when its tab moves on, and says why ('moved').
+    const now = await tabNow(tab);
+    if (ticket.stale) return;
+    if (now && !samePage(now.url, url)) {
+      startForTab(now, { reason: 'moved' });
+      return;
+    }
     awaitFixCheckAudit();
     loadOnpageAndTechnical(true);
     return;
@@ -2934,11 +3155,13 @@ function redrawImages() {
   renderVerdict();
 }
 
-/** Draw Accessibility basics again in place, after "Check again" read the page anew: its rows count the page's images too. */
+/** Draw Accessibility basics again in place, after "Check again" read the page anew: its rows count the page's images
+ *  too. The row lists the reader opened stay open, as Fix this first keeps its open folds. */
 function renderA11yCard() {
   const card = $('a11y-card');
   if (!card) return;
-  const inner = a11yCardInnerHtml(onpageData);
+  const open = new Set([...card.querySelectorAll('details.sub[open][data-row]')].map((d) => d.dataset.row));
+  const inner = a11yCardInnerHtml(onpageData, { open });
   card.hidden = !inner;
   rerender(card, inner);
 }
@@ -3325,7 +3548,8 @@ async function loadTextAnalysis() {
   }
 }
 
-async function checkKeyword() {
+/** @param {{quiet?: boolean}} [opts] - quiet: no announcement (the re-read's check, rereadAfterTyping) */
+async function checkKeyword({ quiet = false } = {}) {
   const phrase = $('kw-input')?.value.trim();
   if (!phrase || !onpageData) return;
   const gen = auditGen;
@@ -3333,7 +3557,7 @@ async function checkKeyword() {
   if (gen !== auditGen) return;
   const rows = keywordPlacement(phrase, onpageData, mainText || '');
   const found = rows.filter((r) => r.found).length;
-  announce(`"${phrase}" appears in ${found} of ${rows.length} places`);
+  if (!quiet) announce(`"${phrase}" appears in ${found} of ${rows.length} places`);
   rerender($('kw-result'), `<p>"${escapeHtml(phrase)}" appears in ${found} of ${rows.length} places.</p>
     ${rows.map((r) => row(escapeHtml(r.place), `${r.found ? tag('yes', 'good') : tag('no', 'warn')} <span class="muted">${escapeHtml(r.detail)}</span>`)).join('')}
     <p class="muted">Plural forms count too. Use the phrase where it reads naturally; repeating it more doesn't help.</p>`);
@@ -3416,11 +3640,12 @@ function attachOnpageHandlers() {
 
 // The fix tracker (X3): each audit starts without the last one's comparison and note; showChanges draws them.
 // The first Refresh-like audit after a check-again's reload is the check's own.
-onAuditStart.add(({ ticket, refresh }) => {
+onAuditStart.add(({ ticket, refresh, reason }) => {
   fixTracker = null;
   fixTrackerReady = Promise.resolve();
   renderedDone = Promise.resolve();
-  fixCheckNote = '';
+  // A check-again whose reload ended on this address says so under its button (startForTab, 'moved').
+  fixCheckNote = reason === 'moved' ? { movedTo: pageUrl } : '';
   if (refresh && fixCheckRequested?.gen === null) fixCheckRequested.gen = ticket.gen;
 });
 
@@ -3896,6 +4121,56 @@ afterTechnical.add(() => {
   }
   robotsTryFocus = null;
 });
+/** The tester's box when it is open with focus in it, for the view's own re-read to keep (drawTechnical); else null. */
+function robotsTryToKeep() {
+  const box = $('robots-try-box');
+  return box && !box.hidden && box.contains(document.activeElement) ? box : null;
+}
+
+/** The kept box takes the new box's note on the live file (initialDraft's, from this server check) and the editor's description with it. */
+function takeLiveHint(kept, fresh) {
+  kept.querySelector('#robots-try-live-hint')?.remove();
+  const hint = fresh.querySelector('#robots-try-live-hint');
+  if (hint) kept.querySelector('#robots-try-hint')?.after(hint);
+  const describedBy = fresh.querySelector('#robots-try-text')?.getAttribute('aria-describedby');
+  if (describedBy) kept.querySelector('#robots-try-text')?.setAttribute('aria-describedby', describedBy);
+}
+
+/**
+ * Draw the Technical tab. kept: the tester's box when the side panel reads the page again on its own while the
+ * reader is in it (robotsTryToKeep). It stays the node it is, so keys typed meanwhile go on into it (never to the
+ * 1–6 tab shortcuts) and focus and caret stay put: under the loading line while the server check runs (waiting,
+ * its Test button busy: a test needs that check's robots.txt), then in the new box's place. Without a new box (the
+ * server check failed) it goes with the rest. A test's result goes too: it was for the last server check.
+ * @param {string} html
+ * @param {HTMLElement|null} [kept]
+ * @param {{waiting?: boolean}} [opts]
+ */
+function drawTechnical(html, kept = null, { waiting = false } = {}) {
+  const focused = kept?.contains(document.activeElement) ? document.activeElement : null;
+  const caret = typeof focused?.selectionStart === 'number' ? [focused.selectionStart, focused.selectionEnd, focused.selectionDirection] : null;
+  rerender($('panel-technical'), html);
+  if (!kept) return;
+  const fresh = $('robots-try-box');
+  if (fresh) {
+    takeLiveHint(kept, fresh);
+    fresh.replaceWith(kept);
+  } else if (waiting) {
+    $('panel-technical').append(kept);
+  }
+  if (!kept.isConnected) return;
+  kept.querySelector('#robots-try-result')?.replaceChildren();
+  setBusy(kept.querySelector('#robots-try-run'), waiting);
+  // The box never left: where focus is now is the reader's doing, and afterTechnical gives nothing back.
+  robotsTryFocus = null;
+  // In one go with the redraw: no key typed meanwhile can reach the page's shortcuts. Setting the selection again is
+  // a guard only: a field keeps its selection when it is moved (jsdom does, so the tests can't show it matters).
+  if (focused) {
+    focused.focus({ preventScroll: true });
+    if (caret) focused.setSelectionRange(...caret);
+  }
+}
+
 registerCopy('robotsDraft', () => {
   const text = $('robots-try-text')?.value || '';
   // An empty editor: say so, instead of a button that does nothing.

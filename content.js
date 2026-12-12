@@ -19,6 +19,8 @@
         case "HIGHLIGHT_ISSUES": sendResponse(highlightIssues(msg.items || [])); break;
         case "UNHIGHLIGHT_ISSUES": sendResponse(unhighlightIssues()); break;
         case "GET_VITALS": sendResponse(readVitals()); break;
+        // Whether the page itself has loaded, for a view that waits for it (frames don't count).
+        case "READY_STATE": sendResponse({ readyState: document.readyState }); break;
         default: return false;
       }
     } catch (e) {
@@ -1436,6 +1438,9 @@
   // ---------------------------------------------------------------------------
 
   function analyzeOnpage() {
+    // Whether the page itself had loaded when it was read: a read made before then is drawn, not recorded. Chrome's
+    // tab status can't tell, as it also counts frames that are still loading.
+    const readyState = document.readyState;
     // Analyse the page as served; the popup turns its overlay buttons off after this.
     unhighlightHeadings();
     unhighlightLinks();
@@ -1785,6 +1790,7 @@
 
     return {
       url: location.href,
+      readyState,
       // text/plain, XML or an image opened in a tab: the popup shows "not an HTML page" instead of an audit.
       contentType: document.contentType || "",
       title: document.title || "",
