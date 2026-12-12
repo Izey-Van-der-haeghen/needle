@@ -205,6 +205,8 @@ details.sub > summary { color: var(--ink-2); font-size: 13px; overflow-wrap: any
 .serp-pos { font-weight: 800; color: var(--ink); }
 .serp-title { display: block; font-weight: 700; margin: 2px 0; }
 .serp-snippet { font-size: 13px; color: var(--ink-2); }
+/* "Compare" on a result (C4), at the end of its line. The label is the target: 24 px high, wider with its word. */
+.serp-pick { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; margin-left: auto; font-size: 13px; color: var(--ink); }
 
 /* ----- Compare ----- */
 .compare-scroll { overflow-x: auto; }

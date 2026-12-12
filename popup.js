@@ -58,6 +58,7 @@ import { filterFindings, filterNote } from './lib/fix-info.js';
 import { canPrompt, buildFindingPrompt, promptUsesMainText } from './lib/finding-prompts.js';
 import { serverView, crawlerModel, crawlerTargets } from './lib/crawler-view.js';
 import { crawlerViewHtml, crawlerShowLabel } from './lib/views/crawler-view.js';
+import { boxIndexes, topOtherPicks, pickStatus, splitPicks, leftOutNote, sameSearch, searchMarket, fromSearchLine, MAX_PICKS } from './lib/serp-picks.js';
 
 const DFS_LOOKUP_COST = DFS_COST.rankedKeywords + DFS_COST.domainOverview;
 /** Dollar amount with at most 3 decimals and no trailing zeros, e.g. $0.025. */
@@ -1609,7 +1610,14 @@ async function autoRestoreSerpResult() {
 }
 
 $('run-serp').addEventListener('click', () => loadSerp(false));
+// The search on screen, with fetchedAt: when it was made (a saved answer is `age` old), for Compare's
+// "From your Google search: …, 12 min ago" (C4, review correction 12).
 let lastSerp = null;
+// C4: the results ticked for Compare, by address. Drawing the same search again keeps them (the side panel
+// draws the saved search for every tab it follows); another search starts with none.
+let serpPicks = new Set();
+// "Find my site" as the search was drawn: "Pick the top 3 other sites" leaves that domain out.
+let serpMe = '';
 registerCopy('serpTsv', () => (lastSerp ? tsv(['Position', 'Title', 'URL', 'Domain', 'Snippet', 'Featured snippet'],
   lastSerp.organic.map((o) => [o.position, o.title, o.url, o.domain, o.snippet, o.isFeaturedSnippet ? 'yes' : ''])) : ''), 'Results copied: paste into a spreadsheet');
 $('serp-keyword').addEventListener('keydown', (e) => { if (e.key === 'Enter') loadSerp(false); });
@@ -1626,8 +1634,13 @@ function renderAiOverview(ai, me) {
 
 function renderSerp(d, myDomain, age) {
   if (!d) return '';
-  lastSerp = d;
+  // A box for each result Compare can load, one per page: Google can list a page twice.
+  const boxed = boxIndexes(d.organic);
+  const pickable = new Set([...boxed].map((i) => d.organic[i].url));
+  serpPicks = new Set(sameSearch(lastSerp, d) ? [...serpPicks].filter((u) => pickable.has(u)).slice(0, MAX_PICKS) : []);
+  lastSerp = { ...d, fetchedAt: Date.now() - (age || 0) };
   const me = (myDomain || '').replace(/^www\./, '');
+  serpMe = me;
   const mine = d.organic.filter((o) => (o.domain || '').replace(/^www\./, '') === me);
   const top = mine[0];
   const features = Object.entries(d.features || {}).map(([type, info]) => `${FEATURE_LABELS[type] || type.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())}${info.count > 1 ? ` (${info.count})` : ''}`);
@@ -1649,14 +1662,17 @@ function renderSerp(d, myDomain, age) {
     ${renderAiOverview(d.aiOverview, me)}
     <div class="card">
       <h2>Top ${plural(d.organic.length, 'result')}</h2>
-      <div class="actions"><button type="button" class="secondary-btn" data-copy-fn="serpTsv">Copy results as table</button></div>
+      <div class="actions"><button type="button" class="secondary-btn" data-copy-fn="serpTsv">Copy results as table</button>
+        ${boxed.size ? `<button type="button" class="secondary-btn" id="serp-top3">Pick the top 3 other sites</button>
+        <button type="button" class="secondary-btn" id="serp-compare" aria-describedby="serp-pick-status">Compare with this page</button>
+        <span id="serp-pick-status" class="muted" role="status">${escapeHtml(pickStatus(serpPicks.size))}</span>` : ''}</div>
       <ol class="serp-list">
-        ${d.organic.map((o) => {
+        ${d.organic.map((o, i) => {
           const isMe = me && (o.domain || '').replace(/^www\./, '') === me;
           const safe = isSafeHttpUrl(o.url) ? o.url : '';
           return `<li class="serp-item${isMe ? ' is-me' : ''}">
             <div class="serp-head"><span class="serp-pos">#${o.position}</span> <span class="serp-domain">${escapeHtml(o.domain)}</span>
-              ${isMe ? tag('your site', 'good') : ''}${o.isFeaturedSnippet ? tag('featured snippet', 'info') : ''}</div>
+              ${isMe ? tag('your site', 'good') : ''}${o.isFeaturedSnippet ? tag('featured snippet', 'info') : ''}${boxed.has(i) ? serpPickBox(o, i) : ''}</div>
             ${safe ? `<a class="serp-title" href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${escapeHtml(o.title || o.url || o.domain || 'Untitled result')}</a>` : `<div class="serp-title">${escapeHtml(o.title)}</div>`}
             <div class="serp-snippet">${escapeHtml(o.snippet)}</div>
             ${o.rating ? `<div class="muted">Rating ${escapeHtml(o.rating.value)} (${plural(o.rating.count, 'review')})</div>` : ''}
@@ -1664,6 +1680,84 @@ function renderSerp(d, myDomain, age) {
         }).join('') || '<li class="muted">No organic results.</li>'}
       </ol>
     </div>`;
+}
+
+// ---------------------------------------------------------------------------
+// SERP results to Compare (C4): tick up to 3 results, compare them with this page on the search in hand
+// ---------------------------------------------------------------------------
+
+/** A result's Compare box: its label is the target, and its id keeps keyboard focus through a redraw. */
+function serpPickBox(o, i) {
+  const on = serpPicks.has(o.url);
+  const off = !on && serpPicks.size >= MAX_PICKS;
+  return `<label class="serp-pick"><input type="checkbox" id="serp-pick-${i}" data-serp-pick="${i}"${on ? ' checked' : ''}${off ? ' disabled' : ''}> Compare<span class="visually-hidden"> #${escapeHtml(String(o.position ?? i + 1))} ${escapeHtml(o.domain || hostOf(o.url))}</span></label>`;
+}
+
+const serpPickBoxes = () => [...document.querySelectorAll('#serp-result [data-serp-pick]')];
+const setSerpPickStatus = (text) => { const el = $('serp-pick-status'); if (el) el.textContent = text; };
+
+/** Take the ticks from the boxes; at three the other boxes go off, and the status line says why. */
+function syncSerpPicks() {
+  const boxes = serpPickBoxes();
+  serpPicks = new Set(boxes.filter((b) => b.checked).map((b) => lastSerp?.organic[Number(b.dataset.serpPick)]?.url).filter(Boolean));
+  const full = serpPicks.size >= MAX_PICKS;
+  boxes.forEach((b) => { b.disabled = full && !b.checked; });
+  setSerpPickStatus(pickStatus(serpPicks.size));
+}
+
+$('serp-result').addEventListener('change', (e) => { if (e.target.matches?.('[data-serp-pick]')) syncSerpPicks(); });
+onAction('serp-top3', () => {
+  const top = new Set(topOtherPicks(lastSerp?.organic, serpMe));
+  serpPickBoxes().forEach((b) => { b.checked = top.has(Number(b.dataset.serpPick)); });
+  syncSerpPicks();
+});
+onAction('serp-compare', () => sendSerpToCompare());
+
+// The search handed to Compare ({keyword, data, note, pages}): Compare takes its Google positions from it while
+// its keyword is the same, without a second paid search. Kept for the "Allow access" retry; Clear and another
+// page forget it. note: the picks left out as this page, shown while Compare holds the pages handed over.
+let serpForCompare = null;
+onAuditStart.add(({ refresh }) => { if (!refresh) serpForCompare = null; });
+
+/** "Compare with this page": the ticked results go to Compare's competitor mode, with the search's keyword. */
+function sendSerpToCompare() {
+  if (!lastSerp) return;
+  // Compare ignores a press while it runs: filling its fields now would leave them out of step with its result.
+  if (compareRunning) { setSerpPickStatus("A comparison is still running. Try again when it's done."); return; }
+  const picks = serpPickBoxes().filter((b) => b.checked).map((b) => {
+    const i = Number(b.dataset.serpPick);
+    const o = lastSerp.organic[i];
+    return o && { url: o.url, position: o.position ?? i + 1 };
+  }).filter(Boolean).slice(0, MAX_PICKS);
+  if (!picks.length) { setSerpPickStatus('Pick 1 to 3 results first'); return; }
+  // "This page" is this tab. On a tab that isn't a web page there is none, and Compare's "Your page" stays You.
+  const webTab = /^https?:/.test(pageUrl);
+  const { kept, leftOut } = splitPicks(picks, webTab ? pageUrl : $('compare-self').value.trim());
+  const note = leftOutNote(leftOut);
+  if (!kept.length) { setSerpPickStatus(`${note}. Pick another result.`); return; }
+  setSerpPickStatus(note || pickStatus(picks.length));
+  // "Your page", typed in Compare earlier and kept until Clear, gives way to this tab, as the competitor fields do.
+  if (webTab) { $('compare-self').value = ''; setStatePath('compare.selfUrl', ''); }
+
+  // As "Compare this link's page" does, for up to three fields: what was typed there is replaced.
+  const fields = [...document.querySelectorAll('.competitor-url')];
+  fields.forEach((inp, i) => { inp.value = kept[i]?.url || ''; });
+  visibleComps = Math.max(1, Math.min(MAX_PICKS, kept.length));
+  updateCompSlots();
+  const keyword = String(lastSerp.keyword || '').trim();
+  $('compare-keyword').value = keyword;
+  setStatePath('compare.competitorUrls', fields.map((inp) => inp.value));
+  setStatePath('compare.keyword', keyword);
+  setStatePath('compare.visibleComps', visibleComps);
+  // pages: "Your page" and the competitor fields, as loadCompare reads them.
+  serpForCompare = { keyword, data: lastSerp, note, pages: JSON.stringify([$('compare-self').value.trim(), ...fields.map((inp) => inp.value.trim()).filter(Boolean)]) };
+
+  showCompareMode('competitors');
+  selectTab('compare');
+  $('run-compare').focus();
+  // The SERP tab's status line is out of sight now: the sentence says the note too.
+  announce(`Comparing ${plural(kept.length, 'result')} with this page${note ? `. ${note}` : ''}`);
+  loadCompare(false, { serp: serpForCompare });
 }
 
 // ---------------------------------------------------------------------------
@@ -1690,6 +1784,7 @@ let compareGen = 0;
 
 $('clear-compare').addEventListener('click', () => {
   compareGen++;
+  serpForCompare = null;
   $('compare-self').value = '';
   $('compare-keyword').value = '';
   document.querySelectorAll('.competitor-url').forEach((inp) => { inp.value = ''; });
@@ -1712,9 +1807,10 @@ async function snapshotCurrentTab() {
 
 const normUrl = (u) => urlKey(u) || u;
 
-function serpPositionFor(url, serpData) {
+/** asked: the address Compare loaded, when the page answered from another (a redirect): Google listed that one. */
+function serpPositionFor(url, serpData, asked = '') {
   if (!serpData?.organic) return null;
-  const exact = serpData.organic.find((o) => normUrl(o.url) === normUrl(url));
+  const exact = serpData.organic.find((o) => normUrl(o.url) === normUrl(url)) || (asked ? serpData.organic.find((o) => normUrl(o.url) === normUrl(asked)) : null);
   if (exact) return { position: exact.position, exact: true };
   const host = bareHost(url);
   const sameSite = serpData.organic.find((o) => (o.domain || '').replace(/^www\./, '') === host);
@@ -1731,7 +1827,8 @@ function serpNoticeTitle(serpError, keyword) {
 }
 
 let compareRunning = false;
-async function loadCompare(force = false) {
+/** serp: the SERP tab's search, handed over with "Compare with this page" (C4); without it, the one handed earlier. */
+async function loadCompare(force = false, { serp } = {}) {
   if (compareRunning) return;
   compareGen++;
   const result = $('compare-result');
@@ -1764,15 +1861,22 @@ async function loadCompare(force = false) {
 
     const settled = await Promise.allSettled(competitorUrls.map(fetchOne));
     const failures = [];
-    const sources = [{ label: 'You', data: meData, isMe: true }];
+    const sources = [{ label: 'You', data: meData, isMe: true, asked: selfUrl || pageUrl }];
     settled.forEach((r, i) => {
-      if (r.status === 'fulfilled') sources.push({ label: `Competitor ${i + 1}`, data: r.value, isMe: false });
+      if (r.status === 'fulfilled') sources.push({ label: `Competitor ${i + 1}`, data: r.value, isMe: false, asked: competitorUrls[i] });
       else failures.push(`${competitorUrls[i]}: ${readableError(r.reason, { network: 'could not connect: the address may be wrong, or the site refuses automated requests. Open it in a tab to check.' })}`);
     });
 
     let serpData = null;
     let serpError = null;
-    if (keyword) {
+    // The search the SERP tab handed over, for this keyword: its positions, and no second paid search (C4).
+    // Refresh reloads the pages only: the positions stay that search's, and its line under "Google for …" says so.
+    const handed = serp || serpForCompare;
+    const fromSearch = keyword && handed?.keyword === keyword ? handed.data : null;
+    // The picks left out as this page, said again in Compare while it holds the pages the handoff filled in.
+    const leftOutLine = fromSearch && handed.note && handed.pages === JSON.stringify([selfUrl, ...competitorUrls]) ? handed.note : '';
+    if (fromSearch) serpData = fromSearch;
+    else if (keyword) {
       // Without a login there is nothing to ask DataForSEO: say so, as Search Google does.
       const { dfsLogin, dfsPassword } = await getSecrets();
       if (!dfsLogin || !dfsPassword) serpError = NEEDS_LOGIN;
@@ -1780,19 +1884,19 @@ async function loadCompare(force = false) {
         const market = marketFor(meData.url || pageUrl, meData.lang);
         try {
           serpData = (await sendWithRetry({ type: 'FETCH_SERP', params: { keyword, locationCode: market.code, languageCode: market.lang, device: 'desktop' }, force })).data;
-          sources.forEach((s) => { s.serp = serpPositionFor(s.data.url, serpData); s.serpPosition = s.serp?.exact ? s.serp.position : null; });
         } catch (e) {
           serpError = e.message;
         }
       }
     }
+    if (serpData) sources.forEach((s) => { s.serp = serpPositionFor(s.data.url, serpData, s.asked); s.serpPosition = s.serp?.exact ? s.serp.position : null; });
 
     // The notices don't announce themselves: one sentence says them all, in the order they show.
     const failTitle = failures.length ? `${plural(failures.length, 'page')} could not be loaded` : '';
     const failHtml = failTitle ? errorBox(failTitle, failures.join(' · '), '', { announce: false }) : '';
     const compared = sources.filter((s) => s.data).length >= 2;
-    rerender(result, failHtml + cachedBanner(oldest, 'compare') + renderCompareMulti(sources, serpData, keyword, serpError));
-    attachCompareExportHandlers(sources, serpData, keyword);
+    rerender(result, failHtml + cachedBanner(oldest, 'compare') + renderCompareMulti(sources, serpData, keyword, serpError, fromSearch, leftOutLine));
+    attachCompareExportHandlers(sources, serpData, keyword, fromSearch ? searchMarket(fromSearch) : '');
     announce([
       compared ? 'Comparison ready' : 'Nothing to compare: at least two pages must load',
       failTitle,
@@ -1824,8 +1928,12 @@ async function autoRestoreCompareResult() {
   attachCompareExportHandlers(sources, null, '');
 }
 
-/** The comparison. Its notices don't announce: loadCompare says one sentence for all of them. */
-function renderCompareMulti(sources, serpData, keyword, serpError) {
+/**
+ * The comparison. Its notices don't announce: loadCompare says one sentence for all of them.
+ * fromSearch: the SERP tab's search when the positions come from it (C4), named under "Google for …", with
+ * leftOut: "#2 is this page: left out" when the handoff left a pick out.
+ */
+function renderCompareMulti(sources, serpData, keyword, serpError, fromSearch = null, leftOut = '') {
   const active = sources.filter((s) => s.data);
   if (active.length < 2) return errorBox('Nothing to compare', 'At least two pages must load.', '', { announce: false });
 
@@ -1867,6 +1975,8 @@ function renderCompareMulti(sources, serpData, keyword, serpError) {
       return `<td>${hit ? tag(normUrl(hit.url) === normUrl(s.data.url) ? 'this page' : 'same site', 'good') : '<span class="muted">no</span>'}</td>`;
     }).join('')}</tr>` : '';
     serpBlock = `<div class="card compare-scroll"><h2>Google for "${escapeHtml(keyword)}"</h2>
+      ${fromSearch ? `<p class="muted">${escapeHtml(fromSearchLine(fromSearch))}</p>` : ''}
+      ${fromSearch && leftOut ? `<p class="muted">${escapeHtml(leftOut)}.</p>` : ''}
       ${intent ? `<p>Search intent: ${tag(intent.label, 'info')}</p>` : ''}
       ${ai ? `<p class="muted">${ai.present ? 'Google shows an AI Overview for this search.' : 'No AI Overview for this search.'}</p>` : ''}
       <table class="compare-table"><thead><tr><th scope="col"><span class="visually-hidden">Metric</span></th>${headers}</tr></thead><tbody>${posRow}${aiRow}</tbody></table></div>`;
@@ -1923,18 +2033,19 @@ function renderCompareMulti(sources, serpData, keyword, serpError) {
     </div>`;
 }
 
-function attachCompareExportHandlers(sources, serpData, keyword) {
+/** search: the SERP tab's search the positions come from (C4), named in the export's position row. */
+function attachCompareExportHandlers(sources, serpData, keyword, search = '') {
   const active = sources.filter((s) => s.data);
   document.querySelectorAll('[data-compare-export]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const kind = btn.dataset.compareExport;
       const isCsv = kind.endsWith('csv');
       if (kind.startsWith('copy')) {
-        copyWithFeedback(btn, isCsv ? buildCompareCsv(active, serpData, keyword) : buildCompareMd(active, serpData, keyword));
+        copyWithFeedback(btn, isCsv ? buildCompareCsv(active, serpData, keyword, { search }) : buildCompareMd(active, serpData, keyword, { search }));
       } else {
         const text = isCsv
-          ? buildCompareCsv(active, serpData, keyword, { forExcel: true, separator: csvSeparator })
-          : buildCompareMd(active, serpData, keyword);
+          ? buildCompareCsv(active, serpData, keyword, { forExcel: true, separator: csvSeparator, search })
+          : buildCompareMd(active, serpData, keyword, { search });
         download(compareExportFilename(active, keyword, isCsv ? 'csv' : 'md'), text, isCsv ? 'text/csv;charset=utf-8' : 'text/markdown;charset=utf-8');
         showToast('Downloaded');
       }

@@ -16,7 +16,9 @@
  * A parameter the stub doesn't know throws, so a misspelt state can't draw the plain demo unnoticed.
  *
  * The preview never fabricates PageSpeed or DataForSEO results: those buttons
- * answer the way the real extension does without an API key or login.
+ * answer the way the real extension does without an API key or login. The one
+ * exception is serp=1, which stands for a reader's own DataForSEO login and
+ * answers Search Google with a made-up result on .example hosts.
  */
 (() => {
   const q = new URLSearchParams(location.search);
@@ -30,6 +32,7 @@
     release: "release=1: Compare's release check against a staging copy of the demo page, with one problem on live; needs access=1 (step 23)",
     starters: "starters=1: the JSON-LD starters (step 24)",
     list: "list=1: many pages of one site, 50 rows (step 25)",
+    serp: "serp=1: the SERP tab with a made-up Google result for the demo page, as with the reader's own DataForSEO login, and the top 3 other sites picked for Compare (step 15)",
     skip: "skip=1: the Links card open, so the Tab walk reaches the skip button before its 13 links (step 3)"
   };
   const KNOWN = new Set(["theme", "access", "panel", "welcome", "whatsnew", "delay", "tab", ...Object.keys(STATES)]);
@@ -79,7 +82,13 @@
   // ?tab=ai opens that tab, as a saved popupState would (the check pages use it). release=1 opens Compare
   // on "This page on another host" with the staging host typed, as a reader left it.
   const releaseState = release ? { activeTab: "compare", compareMode: "release", release: { role: "live", host: STAGING_HOST } } : {};
-  const local = area("local", { popupState: { onboardingDismissed: q.get("welcome") !== "1", ...releaseState, ...(q.get("tab") ? { activeTab: q.get("tab") } : {}) }, ...(q.get("whatsnew") === "1" ? { whatsNew: { from: "1.0.0", at: Date.now() } } : {}) });
+  // serp=1: the SERP tab with a keyword typed, and a DataForSEO login saved (a made-up one: nothing is sent).
+  const serp = q.has("serp");
+  const SERP_KEYWORD = "bike repairs riverside";
+  const serpState = serp ? { activeTab: "serp", serp: { "serp-keyword": SERP_KEYWORD } } : {};
+  const local = area("local", { popupState: { onboardingDismissed: q.get("welcome") !== "1", ...releaseState, ...serpState, ...(q.get("tab") ? { activeTab: q.get("tab") } : {}) },
+    ...(q.get("whatsnew") === "1" ? { whatsNew: { from: "1.0.0", at: Date.now() } } : {}),
+    ...(serp ? { dfsLogin: "preview@example.com", dfsPassword: "preview" } : {}) });
   const sync = area("sync", { theme: q.get("theme") || "light" });
 
   // ----- the demo page as the active tab -----
@@ -126,10 +135,25 @@
     UNHIGHLIGHT_ISSUES: () => ({ ok: true })
   };
 
+  // serp=1: Google's top results for the demo keyword, made up on .example hosts, with the demo page at #2.
+  // The shape is lib/serp.js fetchSerp's answer; the search's own country, language and device come back.
+  const serpResult = (params) => {
+    const result = (position, url, title, snippet) => ({ position, url, domain: new URL(url).hostname, title, snippet, breadcrumb: "", isFeaturedSnippet: false, rating: null, isAmp: false, hasSitelinks: false });
+    return { ...params, aiOverview: { present: false, references: [] }, features: {}, cost: null, organic: [
+      result(1, "https://www.wheelhouse-cycles.example/repairs/", "Bike repairs in Riverside | Wheelhouse Cycles", "Repairs for every kind of bike, most done the same week. Book online or drop in."),
+      result(2, FX.url, FX.title, FX.onpage.description),
+      result(3, "https://www.wheelhouse-cycles.example/servicing/", "Bike servicing | Wheelhouse Cycles", "Three service levels, from a safety check to a full strip-down."),
+      result(4, "https://cycle-doctor.example/riverside/", "Mobile bike repair in Riverside | Cycle Doctor", "We come to your home or work and fix your bike on the spot."),
+      result(5, "https://www.riverside-guide.example/shops/bike-repair/", "The best bike repair shops in Riverside", "Six local workshops compared: prices, waiting times and what people say."),
+      result(6, "https://www.spokes-and-chains.example/", "Spokes & Chains: bike shop and workshop", "New and used bikes, parts and a repair workshop by the river."),
+      result(7, "https://forum.cyclists.example/t/riverside-repairs/", "Where do you get your bike fixed in Riverside?", "Local riders share the workshops they trust.")
+    ] };
+  };
+
   const runtimeHandlers = {
     RUN_PSI: () => ({ error: "PageSpeed Insights needs a free API key. Add one in Settings." }),
     RUN_DFS: () => ({ error: "Add your DataForSEO login in Settings first." }),
-    FETCH_SERP: () => ({ error: "Add your DataForSEO login in Settings first." }),
+    FETCH_SERP: (msg) => (serp ? { data: serpResult(msg?.params || {}) } : { error: "Add your DataForSEO login in Settings first." }),
     CHECK_LINKS: () => (access ? { data: FX.onpage.links.details.filter((l) => /^https?:/.test(l.href)).map((l) => ({ url: l.href, status: 200, kind: "ok", finalUrl: l.href, ms: 80 })) } : { error: "needs-permission" }),
     FETCH_IMAGE_SIZES: () => (access ? { data: {} } : { error: "needs-permission" }),
     POPUP_CLOSING: () => ({ ok: true })
@@ -214,6 +238,26 @@
       if (!btn || !document.getElementById("verdict-slot")) return;
       watch.disconnect();
       btn.click();
+    });
+    watch.observe(document.documentElement, { childList: true, subtree: true });
+  }
+
+  // serp=1: once the audit has drawn the page, press Search Google once, then "Pick the top 3 other sites"
+  // once, the way a reader would: the results show their Compare boxes, three ticked and the rest off.
+  if (serp) {
+    let searched = false;
+    const watch = new MutationObserver(() => {
+      if (!searched) {
+        const run = document.getElementById("run-serp");
+        if (!run || !document.getElementById("verdict-slot")) return;
+        searched = true;
+        run.click();
+        return;
+      }
+      const top3 = document.getElementById("serp-top3");
+      if (!top3) return;
+      watch.disconnect();
+      top3.click();
     });
     watch.observe(document.documentElement, { childList: true, subtree: true });
   }
