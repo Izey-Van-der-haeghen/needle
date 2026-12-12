@@ -100,6 +100,9 @@
   const listState = list ? { activeTab: "compare", compareMode: "list", urlList: { text: LIST_PATHS.map((p) => `${new URL(FX.url).origin}${p}`).join("\n") } } : {};
   // missing=1 and robots=1 open the Technical tab, where the missing-page check and robots.txt's tester are.
   const missingState = q.has("missing") || q.has("robots") ? { activeTab: "technical" } : {};
+  // missing=1: the made-up address is the same in every render (/needle-404-check-000000000000), so the
+  // snapshots and the spelling check see one text, not a new random word each time.
+  if (q.has("missing")) crypto.getRandomValues = (bytes) => bytes.fill(0);
   // fx=1: the demo page was audited two days ago, as lib/changes.js keeps an audit: its snapshot then had no
   // H1 and three images without alt text, and its findings the same (no H1, three images without alt) and no
   // link with an empty href. The audit now finds 1 fixed, 1 new and 6 still open, one of them with fewer images.

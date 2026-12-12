@@ -97,18 +97,18 @@ describe("rowCells: the matrix's words, each with its kind", () => {
 
   it("the H1 cell: none, several, one, not judged; an H1 hidden in the HTML is information, as no rule here judges it", () => {
     const h1 = (over) => rowCells(row("/p", over), NONE).h1;
-    expect(h1({ h1Count: 0, findings: [f("h1-missing", "high")] })).toEqual(["None", "bad"]);
+    expect(h1({ h1Count: 0, findings: [f("h1-missing", "high")] })).toEqual(["Missing", "bad"]);
     expect(h1({ h1Count: 2 })).toEqual(["2 H1s", "warn"]);
     expect(h1({ h1Count: 1 })).toEqual(["One", "good"]);
     expect(h1({ lowText: true })).toEqual(["Not judged", "info"]);
     // Its only H1 is [hidden]: no finding, so the row's Problems says None, and the cell doesn't contradict it.
     const hidden = rowCells(row("/p", { h1Count: 0, h1s: [] }), NONE);
-    expect([hidden.h1, hidden.problems]).toEqual([["Hidden", "info"], ["None", "good"]]);
+    expect([hidden.h1, hidden.problems]).toEqual([["Hidden", "info"], ["No problems", "good"]]);
   });
 
   it("the Problems cell: the count and the worst severity, with Needle's severity kinds (low has no symbol, review minor 10)", () => {
     const problems = (findings, cross = NONE) => rowCells(row("/p", { findings }), cross).problems;
-    expect(problems([])).toEqual(["None", "good"]);
+    expect(problems([])).toEqual(["No problems", "good"]);
     expect(problems([f("og-image", "low")])).toEqual(["1 · Low", "neutral"]);
     expect(problems([f("og-image", "low"), f("lang")])).toEqual(["2 · Medium", "warn"]);
     expect(problems([f("og-image", "low"), f("title-missing", "critical"), f("lang")])).toEqual(["3 · Critical", "bad"]);
