@@ -60,7 +60,8 @@ describe("recordFindings: the findings, in the entry recordSnapshot wrote", () =
     const r = audit({}, URL1, snap(), run([f("h1-missing")], T0), T0);
     expect(r.tracker).toBeNull();
     // The flat shape (PLAN 2.5): the format's version, this audit and the one before, nothing else.
-    expect(r.store[URL1].fx).toEqual({ v: FX_VERSION, cur: { at: T0, nv: "1.1.0", cfg: expect.any(String), ran: ALL, ids: { "h1-missing": 1 } }, prev: null });
+    // ran: the checks that ran, and that the server sent the page itself (step 27a).
+    expect(r.store[URL1].fx).toEqual({ v: FX_VERSION, cur: { at: T0, nv: "1.1.0", cfg: expect.any(String), ran: [...ALL, "server"], ids: { "h1-missing": 1 } }, prev: null });
     expect(r.store[URL1].snap).toEqual(snap());
   });
 
@@ -212,9 +213,10 @@ describe("the size of the store with the tracker's records", () => {
   it("the worst case (200 URLs, worst-case text, every compared ID at 99999 in cur and prev) stays under 5.1 MB as Chrome counts it", () => {
     // tests/aikido-data-snapshots.test.js builds the store without fx (under 4.2 MB). Here each entry also
     // has fx with every ID the tracker compares, at the highest count, twice, real times (13 digits) and
-    // `seen`. Measured on 12 December 2026 with 69 compared IDs (the six of Accessibility basics, step 20,
-    // included): 4,810,810 bytes (4,177,610 without fx), and 3,161 bytes of fx per URL. The bound leaves room
-    // for about 30 more compared IDs (about 46 bytes per ID and URL, both records).
+    // `seen`. Measured on 12 December 2026 with 71 compared IDs (the six of Accessibility basics, step 20,
+    // included) and the six inputs of `ran` (step 27a adds "verdicts-google", "verdicts-bing", "verdicts-ai" and
+    // "server": 114 bytes per URL): 4,853,610 bytes (4,177,610 without fx), and 3,375 bytes of fx per URL. The
+    // bound leaves room for about 26 more compared IDs (about 46 bytes per ID and URL, both records).
     const lt = "<".repeat(200);
     const big = { title: lt, description: lt, canonical: lt, robots: lt, lang: lt, headings: [{ level: 1, text: lt }], schema: [{ type: lt }] };
     const robotsTxt = { ok: true, status: 200, text: "", pathAllowed: { allowed: true, rule: null } };
@@ -233,7 +235,7 @@ describe("the size of the store with the tracker's records", () => {
       store = recordSnapshot(store, url, snapshotOf(big, bigTech, 50), at(2)).store;
     }
     expect(Object.values(store).every((e) => e.prev && e.seen && e.fx.prev && Object.keys(e.fx.cur.ids).length === compared.length)).toBe(true);
-    expect(Object.values(store)[0].fx.cur.ran).toEqual([...ALL, "robots", "sitemap"]);
+    expect(Object.values(store)[0].fx.cur.ran).toEqual([...ALL, "robots", "verdicts-google", "verdicts-bing", "verdicts-ai", "sitemap", "server"]);
     const bytes = storedBytes("snapshots", store);
     expect(bytes).toBeLessThan(5.1e6);
     // Per URL, the tracker adds about 40 bytes for each compared ID (both records) and its keys.

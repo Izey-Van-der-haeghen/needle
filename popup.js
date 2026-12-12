@@ -42,7 +42,7 @@ import { datesBlockHtml } from './lib/views/dates.js';
 import { worthAddingHtml } from './lib/views/schema-starter.js';
 import { buildStarters, checkStarter, starterStatus, starterText } from './lib/schema-starter.js';
 import { readUsagePrefs } from './lib/ai-prefs.js';
-import { snapshotOf, recordSnapshot, recordFindings, hasFindingsRecord, runOf, snapText } from './lib/changes.js';
+import { snapshotOf, recordSnapshot, recordFindings, hasFindingsRecord, runOf, snapText, snapshotKey, adoptOldKey, withoutClickChecks } from './lib/changes.js';
 import { termFrequency, keywordPlacement } from './lib/terms.js';
 import { readability } from './lib/readability.js';
 import { findInSitemaps, sitemapCheckHint } from './lib/sitemap-check.js';
@@ -1169,28 +1169,34 @@ async function checkHomePage() {
   announce(homeHeadline(m.issues).text);
 }
 
-/** Compare with the last audit of this URL on this device and show what changed, as soon as the server check
- *  is in: the snapshot is written then, so a popup closed early still records it. The fix tracker (X3) holds its
- *  place meanwhile and records this audit's findings once the page after JavaScript and the AI checks are in
+/** Compare with the last audit of this page on this device (its address without tracking parameters) and show
+ *  what changed, as soon as the server check is in: the snapshot is written then, so a popup closed early still
+ *  records it. The fix tracker (X3) holds its place meanwhile and records this audit's findings once the page
+ *  after JavaScript and the AI checks are in
  *  (checksDone): from the same read when nothing moved (one read and one write per audit, as before), else in
  *  a second short write. The Web Lock is never held while it waits. recheck: a Refresh or a check-again. */
 async function showChanges(score, gen = auditGen, checksDone = Promise.resolve(), { recheck = false } = {}) {
   if (!$('changes-slot') || !onpageData || pageRecordedGen === gen) return;
   pageRecordedGen = gen;
-  const id = pageId(pageUrl);
+  // The page without tracking parameters, as History keys it: an ad or campaign click is the same page.
+  const id = snapshotKey(pageUrl);
   const snap = snapshotOf(onpageData, technicalData?.status ? technicalData : null, score);
   const now = Date.now();
   const rendered = renderedDone;
   const cleared = historyClears;
   // Title in Google counts the other pages with this title from the same read: the store (up to 4 MB) is
-  // read once per audit.
-  const page = { url: id, title: onpageData.title, canonical: onpageData.canonical || canonicalFromLinkHeader(technicalData?.headers?.link || ''), now };
+  // read once per audit. It gets the address as opened: a 1.0.3 key of this page, cut short inside a
+  // parameter's name, is told apart as this page only by that address starting with it.
+  const page = { url: pageId(pageUrl), title: onpageData.title, canonical: onpageData.canonical || canonicalFromLinkHeader(technicalData?.headers?.link || ''), now };
   let same = null;
   let res = null;
   let pending = false;
   try {
     res = await withStoreLock('snapshots', async () => {
-      const { snapshots = {} } = await chrome.storage.local.get('snapshots');
+      const { snapshots: stored = {} } = await chrome.storage.local.get('snapshots');
+      // 1.0.3 kept a page under the address as opened: read that entry once, as this page's (or drop it when the
+      // page has its own).
+      const snapshots = adoptOldKey(stored, id, pageId(pageUrl));
       same = sameTitlePages(snapshots, page);
       pending = hasFindingsRecord(snapshots, id);
       const r = recordSnapshot(snapshots, id, snap, now);
@@ -1246,7 +1252,7 @@ function drawChanges(res) {
     <summary><h2 class="card-title">Changed since your audit ${escapeHtml(timeAgo(res.since))}</h2> ${tag(plural(res.changes.length, 'change'), 'info')}</summary>
     <div class="card-body"><table class="data-table"><thead><tr><th scope="col">What</th><th scope="col">Before</th><th scope="col">Now</th></tr></thead><tbody>
       ${res.changes.map((c) => `<tr><th scope="row">${escapeHtml(c.label)}</th><td>${escapeHtml(fmt(c.before))}</td><td>${escapeHtml(fmt(c.after))}</td></tr>`).join('')}
-    </tbody></table><p class="muted">Compared with your previous audit of this URL in this browser.</p></div>
+    </tbody></table><p class="muted">Compared with your previous audit of this page in this browser.</p></div>
   </details>`);
 }
 
@@ -1272,11 +1278,13 @@ function settledOrLimit(promises, ms) {
   return Promise.race([Promise.allSettled(promises), new Promise((r) => { timer = setTimeout(r, ms); })]).finally(() => clearTimeout(timer));
 }
 
-/** This audit's findings as the tracker records them: IDs and counts of the checks that ran. */
+/** This audit's findings as the tracker records them: IDs and counts of the checks that ran, made without the
+ *  checks that run on a click, with what the server check and the AI checks read (lib/changes.js runOf). */
 function findingsRun(now) {
   const ran = ['page', ...(renderedData ? ['rendered'] : []), ...(geoData ? ['ai'] : [])];
   const r = imageRules;
-  return runOf(collectFindings(findingInputs()), { at: now, ran, cfg: `${r.maxKB}|${r.width}x${r.height}|${r.mode}`, nv: chrome.runtime.getManifest().version, tech: technicalData });
+  return runOf(collectFindings(withoutClickChecks(findingInputs())), { at: now, ran, cfg: `${r.maxKB}|${r.width}x${r.height}|${r.mode}`,
+    nv: chrome.runtime.getManifest().version, tech: technicalData, geo: geoData });
 }
 
 /** After a check-again: focus to the line when the redraw left focus nowhere, else say it. Never both. Without

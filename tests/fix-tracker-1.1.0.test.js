@@ -35,7 +35,8 @@ describe("runOf: what one audit records", () => {
     const list = [f("img-alt", 5), f("h1-missing"), f("heading-skips", 0, { targets: [{ kind: "heading", index: 1 }, { kind: "heading", index: 2 }] })];
     list.leftOut = [f("desc-missing")];
     const run = runOf(list, { at: T0, ran: ALL, cfg: "100|0x0|ratio", nv: "1.1.0", tech: tech() });
-    expect(run).toEqual({ at: T0, nv: "1.1.0", cfg: expect.any(String), ran: ALL, ids: { "img-alt": 5, "h1-missing": 1, "heading-skips": 2, "desc-missing": 1 } });
+    // The server sent the page itself (step 27a): its HTML counts.
+    expect(run).toEqual({ at: T0, nv: "1.1.0", cfg: expect.any(String), ran: [...ALL, "server"], ids: { "img-alt": 5, "h1-missing": 1, "heading-skips": 2, "desc-missing": 1 } });
     // No titles, examples or page text: only the five keys of the flat shape (PLAN 2.5).
     expect(Object.keys(run).sort()).toEqual(["at", "cfg", "ids", "nv", "ran"]);
     expect(JSON.stringify(run)).not.toMatch(/e0|On-page/);
@@ -53,18 +54,20 @@ describe("runOf: what one audit records", () => {
   it("names the files it read besides the page: robots.txt (an answer, or a 4xx that means no rules) and the sitemap", () => {
     const ran = (t) => runOf([], { at: T0, ran: ALL, cfg: "", nv: "1.1.0", tech: tech(t) }).ran;
     const read = { robotsTxt: { ok: true, status: 200, pathAllowed: { allowed: true, rule: null } }, sitemap: { ok: true } };
-    expect(ran(read)).toEqual([...ALL, "robots", "sitemap"]);
-    expect(ran({ ...read, robotsTxt: { ok: false, status: 404, pathAllowed: { allowed: true, rule: null } } })).toEqual([...ALL, "robots", "sitemap"]);
-    expect(ran({ ...read, sitemap: { ok: false, unchecked: true } })).toEqual([...ALL, "robots"]);
+    // Each crawler's verdict came in time (Googlebot, Bingbot, the AI bots), and the server sent the page itself (step 27a).
+    const verdicts = ["verdicts-google", "verdicts-bing", "verdicts-ai"];
+    expect(ran(read)).toEqual([...ALL, "robots", ...verdicts, "sitemap", "server"]);
+    expect(ran({ ...read, robotsTxt: { ok: false, status: 404, pathAllowed: { allowed: true, rule: null } } })).toEqual([...ALL, "robots", ...verdicts, "sitemap", "server"]);
+    expect(ran({ ...read, sitemap: { ok: false, unchecked: true } })).toEqual([...ALL, "robots", ...verdicts, "server"]);
     // 503, 429 or no answer: pathAllowed is null, and the sitemap was looked for without robots.txt's line.
-    expect(ran({ ...read, robotsTxt: { ok: false, status: 503, pathAllowed: null } })).toEqual(ALL);
-    expect(ran({})).toEqual(ALL);
+    expect(ran({ ...read, robotsTxt: { ok: false, status: 503, pathAllowed: null } })).toEqual([...ALL, "server"]);
+    expect(ran({})).toEqual([...ALL, "server"]);
   });
 
   it("leaves out the findings of a check that didn't run this time", () => {
     const run = runOf([f("js-content"), f("ai-blocked"), f("h1-missing")], { at: T0, ran: ["page"], cfg: "", nv: "1.1.0", tech: tech() });
     expect(run.ids).toEqual({ "h1-missing": 1 });
-    expect(run.ran).toEqual(["page"]);
+    expect(run.ran).toEqual(["page", "server"]);
   });
 
   it("drops an ID Needle doesn't know and keeps a count between 1 and 99999", () => {
@@ -233,11 +236,12 @@ describe("robots.txt and the sitemap: compared only when both audits read them",
     for (const robots of rules) {
       const read = await demoAudit(robots, T0);
       const gone = Object.keys(read.ids).filter((id) => !Object.hasOwn(down.ids, id));
-      for (const id of gone) expect(FX_NEEDS[id], `${id} disappears when robots.txt can't be read`).toBe("robots");
+      for (const id of gone) expect(FX_NEEDS[id], `${id} disappears when robots.txt can't be read`).toContain("robots");
     }
+    // Step 27a: what a finding needs is a list, of FX_INPUTS and the AI checks (robots-too-complex names AI bots).
     for (const [id, needs] of Object.entries(FX_NEEDS)) {
       expect(Object.hasOwn(FINDING_INFO, id), id).toBe(true);
-      expect(FX_INPUTS).toContain(needs);
+      for (const n of needs) expect([...FX_INPUTS, "ai"], id).toContain(n);
     }
   });
 
