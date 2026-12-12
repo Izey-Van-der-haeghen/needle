@@ -969,8 +969,8 @@
    * text (not in aria-hidden, script, style, noscript or template; an svg's <title> is text too), an
    * image's alt or title, a descendant's title, aria-label or aria-labelledby. Private Use Area glyphs are
    * no name. "custom": nothing found, but a custom element or a shadow root may hold one. Also returns the
-   * elements walked (at most 50), for their generated content, and, for a link with only images, the
-   * images without an alt attribute.
+   * elements walked (at most 50), for their generated content, and, for a link or button with only images,
+   * the images without an alt attribute.
    */
   function contentName(root, refText) {
     const els = [];
@@ -1038,7 +1038,7 @@
    * tabindex, and aria-labelledby or aria-describedby naming an id that isn't on the page. Fills a11yEls.
    * Never reads a field's value or state.
    * @param {(el: Element) => string} [categorize] - where an item sits; left out when only a11yEls is needed
-   * @param {Element[]} [images] - the page's <img> elements by index (pageImages), for image-only links
+   * @param {Element[]} [images] - the page's <img> elements by index (pageImages), for image-only links and buttons
    */
   function collectA11y(categorize = null, images = null) {
     a11yEls.length = 0;
@@ -1047,7 +1047,10 @@
     const items = { fieldsNoLabel: [], linksNoName: [], buttonsNoName: [], positiveTabindex: [], ariaMissingRefs: [] };
     const capped = { fields: false, links: false, buttons: false, tabindex: false, aria: false };
     const imageLinks = [];
+    const imageButtons = [];
     const imgIndex = images ? new Map(images.map((img, i) => [img, i])) : null;
+    // The images inside a nameless link or button (their indexes in `images`, at most 5): their alt text would be its name.
+    const imagesOf = (c) => (imgIndex && c.imgs.length ? c.imgs.map((img) => imgIndex.get(img)).filter((i) => i != null).slice(0, 5) : []);
     const textOf = new Map();
     // An aria-labelledby target with text gives a name, hidden or not (accname 2B), and so does an
     // aria-label or an image's alt on it or inside it. Followed one step only, as accname does.
@@ -1114,7 +1117,7 @@
       const raw = a.getAttribute("href") || "";
       let href;
       try { href = new URL(raw, document.baseURI).href; } catch { href = raw; }
-      const imgs = imgIndex && c.imgs.length ? c.imgs.map((img) => imgIndex.get(img)).filter((i) => i != null).slice(0, 5) : [];
+      const imgs = imagesOf(c);
       if (imgs.length) imageLinks.push(imgs);
       add("linksNoName", a, { href: a11yCut(href, 300), ...(imgs.length ? { imgs } : {}) });
     });
@@ -1135,7 +1138,10 @@
       const c = nameless(el);
       if (!c || a11yHidden(el)) return;
       if (c.custom) { counts.notChecked++; return; }
-      add("buttonsNoName", el);
+      // An image button: lib/a11y.js counts it under img-alt when its images are content images without alt.
+      const imgs = imagesOf(c);
+      if (imgs.length) imageButtons.push(imgs);
+      add("buttonsNoName", el, imgs.length ? { imgs } : {});
     });
 
     // Positive tabindex: aria-hidden leaves an element in the keyboard order, so only what can't be focused is skipped.
@@ -1159,7 +1165,7 @@
       }
     });
 
-    return { v: 1, checked, counts, items, imageLinks, capped };
+    return { v: 1, checked, counts, items, imageLinks, imageButtons, capped };
   }
 
   /**
@@ -1801,7 +1807,8 @@
         ...$$('meta[name="bingbot" i], meta[name="msnbot" i]').map(m => [m.getAttribute("name").toLowerCase(), m.getAttribute("content")?.trim()])
           .filter(([, c]) => c).map(([n, c]) => `${n}: ${c}`)
       ].filter(Boolean).join(", "),
-      lang: document.documentElement.getAttribute("lang") || "",
+      // A lang of only spaces names no language (the lang finding and Accessibility basics agree).
+      lang: (document.documentElement.getAttribute("lang") || "").trim(),
       viewport: getMeta("viewport"),
       publisherMeta: getMeta("publisher"),
       og: {
@@ -2101,7 +2108,7 @@
   function getMainText() {
     return withoutMarks(() => {
       const main = mainContent();
-      return { text: (main ? main.text : readableText(document.body)).slice(0, 200000), lang: document.documentElement.getAttribute("lang") || "" };
+      return { text: (main ? main.text : readableText(document.body)).slice(0, 200000), lang: (document.documentElement.getAttribute("lang") || "").trim() };
     });
   }
 

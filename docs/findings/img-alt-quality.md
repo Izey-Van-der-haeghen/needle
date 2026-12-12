@@ -9,7 +9,7 @@ As Needle shows it:
 >
 > A file name or a placeholder word tells screen reader users nothing about the image. Google also reads alt text to understand images.
 >
-> **Fix:** Say what the image shows or does, in a few words. Use alt="" for pure decoration.
+> **Fix:** Say what the image shows or does, in a few words. Use alt="" for pure decoration, never for an image that is all a link or button holds.
 
 <!-- /generated -->
 
@@ -43,7 +43,7 @@ After:
 <img src="IMG_4512.jpg" alt="A mechanic truing a wheel in the workshop">
 ```
 
-Use `alt=""` for pure decoration. Many CMSs fill the alt text with the file name on upload: change it in the media library, or turn that setting off.
+Use `alt=""` for pure decoration, never for an image that is all a link or button holds: there, the alt text is its name and says where the link goes or what the button does. Many CMSs fill the alt text with the file name on upload: change it in the media library, or turn that setting off.
 
 ## Sources
 

@@ -58,7 +58,7 @@ describe("an answer for an audit that is over is dropped", () => {
     await settle();
     expect(card()).not.toContain("old-audit.jpg");
     expect(card()).toContain("current.jpg");
-    expect(said()).not.toMatch(/^Speed from this visit/);
+    expect(said()).not.toMatch(/^Core Web Vitals from this visit/);
     expect($("vitals-measure").getAttribute("aria-disabled")).not.toBe("true");
   });
 
@@ -98,7 +98,7 @@ describe("an answer for an audit that is over is dropped", () => {
     await settle();
     expect(card()).toContain("current.jpg");
     expect(card()).not.toContain("could not be read");
-    expect(said()).not.toMatch(/Speed from this visit|could not be read/);
+    expect(said()).not.toMatch(/Core Web Vitals from this visit|could not be read/);
     expect($("vitals-measure").getAttribute("aria-disabled")).not.toBe("true");
   });
 

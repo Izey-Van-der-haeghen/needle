@@ -42,6 +42,8 @@ Needle reads every button on the page: `<button>`, `<input>` of type button, sub
 
 Hidden buttons are left out. A button whose content sits in a custom element or a shadow root can't be read: the card counts it as not checked.
 
+A button whose only content is a content image without an `alt` attribute is counted once, under [Images without an alt attribute](img-alt.md): adding the alt text fixes both. Other image buttons without a name, such as a small icon, stay in this finding.
+
 ## How to fix it
 
 Give each button text that says what it does. For an icon-only button, add an `aria-label` and hide the icon:
@@ -61,3 +63,4 @@ For an image button, write the action in its `alt` text:
 - web.dev, [Labels and text alternatives](https://web.dev/articles/labels-and-text-alternatives): “If a name is not present, then a screen reader only announces the element's role.” Checked 12 December 2026.
 - web.dev, [Labels and text alternatives](https://web.dev/articles/labels-and-text-alternatives): “When working with icon buttons, it can be helpful to give them an explicit accessible name using the aria-label attribute.” Checked 12 December 2026.
 - web.dev, [Labels and text alternatives](https://web.dev/articles/labels-and-text-alternatives): “Similarly, if an `<input type="image">` element is used to create an image button, it should contain alt text that describes the action that occurs when the user clicks on the button” Checked 12 December 2026.
+- Needle's own rule: a button whose only content is a content image without an `alt` attribute is counted under Images without an alt attribute, not here, so one problem isn't shown twice.

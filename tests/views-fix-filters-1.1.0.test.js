@@ -59,7 +59,7 @@ describe("the filter row", () => {
     // Status as word and symbol: each count is a tag, its symbol hidden from screen readers.
     expect([...hidden.querySelectorAll(".tag")].map((t) => [t.className, t.querySelector('[aria-hidden="true"]')?.textContent])).toEqual([["tag bad", "✗"], ["tag bad", "✗"]]);
     expect(hidden.querySelector("button#findings-unfilter.link-btn").type).toBe("button");
-    expect(under(card({ filter: "quick" }))[0].textContent).toBe("Findings that usually take a quick edit: one field, tag or setting, or up to 3 images, links or headings.");
+    expect(under(card({ filter: "quick" }))[0].textContent).toBe("Findings that usually take a quick edit: one field, tag or setting, or the same edit on up to 3 items, such as images, links, headings or buttons.");
     // All: no hint, nothing hidden.
     expect(under(card({ filter: "all" }))).toHaveLength(0);
     expect(card({ filter: "all" }).querySelector("#findings-unfilter")).toBeNull();
@@ -70,7 +70,7 @@ describe("the filter row", () => {
     const root = card({ findings: devOnly, filter: "quick" });
     expect(root.querySelector("#finding-items")).toBeNull();
     const lines = under(root).map((p) => p.textContent);
-    expect(lines).toEqual(["Findings that usually take a quick edit: one field, tag or setting, or up to 3 images, links or headings.", `None of the ${devOnly.length} findings is a quick edit. Show all findings`]);
+    expect(lines).toEqual(["Findings that usually take a quick edit: one field, tag or setting, or the same edit on up to 3 items, such as images, links, headings or buttons.", `None of the ${devOnly.length} findings is a quick edit. Show all findings`]);
     expect(root.querySelector("#findings-unfilter")).not.toBeNull();
     expect(root.textContent).not.toMatch(/found nothing to fix/);
     // The summary still counts every finding.

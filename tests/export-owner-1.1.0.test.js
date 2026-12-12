@@ -34,7 +34,7 @@ describe("the report shows who usually fixes each finding, its size and the lege
     const doc = report(collectFindings({ onpage, tech: null, now: NOW }));
     const legend = doc.querySelector("#fix-first h2").nextElementSibling;
     expect(legend.matches("p.muted")).toBe(true);
-    expect(legend.textContent).toBe("Who usually fixes each finding, and its rough size, are Needle's own estimate: Quick edit is one field, tag or setting; Some work is several items or a template; Needs a release is a code or server change. When a finding is the same edit on several images, links or headings, up to 3 of them count as a quick edit.");
+    expect(legend.textContent).toBe("Who usually fixes each finding, and its rough size, are Needle's own estimate: Quick edit is one field, tag or setting; Some work is several items or a template; Needs a release is a code or server change. When a finding is the same edit on several items, such as images, links, headings or buttons, up to 3 of them count as a quick edit.");
     expect(doc.querySelectorAll("#fix-first p").length - doc.querySelectorAll("#fix-first li p").length).toBe(1);
   });
 

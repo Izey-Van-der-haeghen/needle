@@ -36,14 +36,14 @@ describe("the automatic read says nothing", () => {
     await startNewAudit();
     await settle();
     expect($("vitals-result").querySelector(".row")).not.toBeNull();
-    expect(l.stop().filter((t) => /Speed from this visit|speed measurements/i.test(t))).toEqual([]);
+    expect(l.stop().filter((t) => /Core Web Vitals from this visit|speed measurements/i.test(t))).toEqual([]);
 
     answer = () => ({ __error: "The page stopped answering." });
     l = listen();
     await startNewAudit();
     await vi.waitFor(() => expect($("vitals-result").querySelector(".notice-bad")).not.toBeNull());
     await settle();
-    expect(l.stop().filter((t) => /Speed from this visit|speed measurements/i.test(t))).toEqual([]);
+    expect(l.stop().filter((t) => /Core Web Vitals from this visit|speed measurements/i.test(t))).toEqual([]);
     expect(said()).toMatch(/^Page analysed/);
   });
 });
@@ -53,9 +53,9 @@ describe("Measure again says what the rows show, once", () => {
     answer = () => reading(4200, 0.18);
     const l = listen();
     $("vitals-measure").click();
-    const sentence = await wait(/^Speed from this visit:/);
+    const sentence = await wait(/^Core Web Vitals from this visit:/);
     await settle();
-    expect(sentence).toBe("Speed from this visit: LCP 4.20 s, poor; CLS 0.18, needs work.");
+    expect(sentence).toBe("Core Web Vitals from this visit: LCP 4.20 s, poor; CLS 0.18, needs work.");
     expect(valueOf("Largest Contentful Paint (LCP)")).toMatch(/^4\.20 s poor/);
     expect(valueOf("Cumulative Layout Shift (CLS)")).toMatch(/^0\.18 needs work/);
     expect(l.stop().filter((t) => t === sentence)).toHaveLength(1);
@@ -64,7 +64,7 @@ describe("Measure again says what the rows show, once", () => {
   it("its error: the error's title", async () => {
     answer = () => ({ __error: "The page stopped answering." });
     $("vitals-measure").click();
-    await wait("Speed from this visit could not be read");
+    await wait("Core Web Vitals from this visit could not be read");
     expect($("vitals-result").querySelector(".notice-bad strong").textContent).toBe(said());
   });
 });

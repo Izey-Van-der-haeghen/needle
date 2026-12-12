@@ -90,10 +90,10 @@ A page that moves on at once, with a meta refresh or Refresh header at 0 seconds
 | Finding | Why the list leaves it out |
 |---|---|
 | [ARIA references to a missing ID](findings/a11y-aria-ref.md) | Scripts often add the elements ARIA references name, so a missing ID needs the page drawn in a tab. |
-| [Buttons without a name](findings/a11y-button-name.md) | A button's name can come from its styles (an icon font) or a script, so it needs the page drawn in a tab. |
+| [Buttons without a name](findings/a11y-button-name.md) | A button's name can come from text that CSS adds (::before or ::after) or from a script, so it needs the page drawn in a tab. |
 | [Form fields without a label](findings/a11y-field-label.md) | Whether a field has a label or is hidden needs the page drawn in a tab, with its styles and the elements scripts add. |
-| [Links without text](findings/a11y-link-name.md) | A link's name can come from its styles (an icon font) or a script, so it needs the page drawn in a tab. |
-| [Elements with a positive tabindex](findings/a11y-tabindex.md) | Only elements a screen reader can reach count, and hidden ones need the page drawn in a tab with its styles. |
+| [Links without text](findings/a11y-link-name.md) | A link's name can come from text that CSS adds (::before or ::after) or from a script, so it needs the page drawn in a tab. |
+| [Elements with a positive tabindex](findings/a11y-tabindex.md) | Only elements the keyboard can reach count, and whether one is hidden needs the page drawn in a tab with its styles. |
 | [JavaScript changes the canonical](findings/canonical-js.md) | It compares the server HTML with the page after JavaScript, which the list doesn't run. |
 | [Dates that disagree or lie in the future](findings/dates-conflict.md) | The dates a page shows are read from the page drawn in a tab, where hidden ones are left out. |
 | [Trust signals missing or weak](findings/eeat.md) | Trust signals are read from the page drawn in a tab and the pages it links to. |

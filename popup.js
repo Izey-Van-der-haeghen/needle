@@ -71,7 +71,7 @@ import { titleRewriteRisk, sameTitlePages } from './lib/title-link.js';
 import { titleLinkHtml } from './lib/views/title-link.js';
 import { siteModel, isHomePage, homeFromPage, readHomePage, faviconFacts, homeHeadline, homeProblems } from './lib/site-name.js';
 import { serpPreviewHtml, serpSiteHtml, siteBlockHtml } from './lib/views/serp-preview.js';
-import { summariseVitals, vitalsAnnouncement } from './lib/vitals.js';
+import { summariseVitals, vitalsAnnouncement, VITALS_NAME } from './lib/vitals.js';
 import { vitalsHtml } from './lib/views/vitals.js';
 import { checkMissingPage } from './lib/missing-page.js';
 import { missingPageHtml } from './lib/views/missing-page.js';
@@ -1719,7 +1719,7 @@ async function loadVitals(ticket, { say = false } = {}) {
   } catch (e) {
     if (ticket.stale) return;
     vitalsData = null;
-    rerender(box, errorBox('Speed from this visit could not be read', e?.message || '', '', { announce: say }));
+    rerender(box, errorBox(`${VITALS_NAME} could not be read`, e?.message || '', '', { announce: say }));
   } finally {
     if (!ticket.stale) setBusy(btn, false);
   }

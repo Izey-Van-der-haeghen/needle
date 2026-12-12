@@ -71,7 +71,7 @@ describe("Measure again", () => {
   it("when the page can't answer, the card says so; Measure again then works", async () => {
     answer = () => ({ __error: "Cannot read properties of null (reading 'startTime')" });
     $("vitals-measure").click();
-    await vi.waitFor(() => expect($("vitals-result").querySelector(".notice-bad strong")?.textContent).toBe("Speed from this visit could not be read"));
+    await vi.waitFor(() => expect($("vitals-result").querySelector(".notice-bad strong")?.textContent).toBe("Core Web Vitals from this visit could not be read"));
     expect($("vitals-result").querySelector(".notice-bad").textContent).toContain("Cannot read properties of null");
     expect($("vitals-measure").getAttribute("aria-disabled")).toBe("false");
     answer = () => reading(900, 0);
@@ -83,7 +83,7 @@ describe("Measure again", () => {
   it("an answer that isn't a reading (an old content script) is an error too, never an empty card", async () => {
     answer = () => undefined;
     $("vitals-measure").click();
-    await vi.waitFor(() => expect($("vitals-result").querySelector(".notice-bad strong")?.textContent).toBe("Speed from this visit could not be read"));
+    await vi.waitFor(() => expect($("vitals-result").querySelector(".notice-bad strong")?.textContent).toBe("Core Web Vitals from this visit could not be read"));
   });
 });
 

@@ -67,7 +67,7 @@ describe("who usually fixes a finding, and how big the fix is (fixInfo)", () => 
     expect(Object.values(OWNER_TEXT).every((t) => /^Usually /.test(t))).toBe(true);
     expect(SIZE_LEGEND).toMatch(/Needle's own estimate/);
     // The count rule is for the counted findings only: one image without width and height is still some work.
-    expect(SIZE_LEGEND).toMatch(/When a finding is the same edit on several images, links or headings, up to 3 of them count as a quick edit\.$/);
+    expect(SIZE_LEGEND).toMatch(/When a finding is the same edit on several items, such as images, links, headings or buttons, up to 3 of them count as a quick edit\.$/);
     expect(fixInfo({ id: "img-dims", targets: [{ kind: "image", index: 0 }] }).size).toBe("some");
     // No times anywhere: no invented minutes.
     expect(`${Object.values(SIZE_LABEL).join(" ")} ${SIZE_LEGEND}`).not.toMatch(/minute|hour|\bday/i);
@@ -125,6 +125,6 @@ describe("the filters: All, What I can fix myself, Quick wins", () => {
     expect(filterNote(lows.slice(1), "self")).toBe("The one finding isn't usually fixed without a developer.");
     expect(filterNote(lows, "self")).toBe("");
     expect(FINDING_FILTERS.self.hint).toBe("Findings usually fixed in the page editor or the CMS's settings, without a developer.");
-    expect(FINDING_FILTERS.quick.hint).toBe("Findings that usually take a quick edit: one field, tag or setting, or up to 3 images, links or headings.");
+    expect(FINDING_FILTERS.quick.hint).toBe("Findings that usually take a quick edit: one field, tag or setting, or the same edit on up to 3 items, such as images, links, headings or buttons.");
   });
 });

@@ -279,7 +279,7 @@ describe("what the largest element is called", () => {
 
 describe("the sentence after Measure again", () => {
   it("says LCP and CLS with their words, and nothing about INP", async () => {
-    expect(vitalsAnnouncement(summariseVitals(await vitalsOf("n1-lcp-image")))).toBe("Speed from this visit: LCP 0.31 s, good; CLS 0.00, good.");
-    expect(vitalsAnnouncement(summariseVitals(await vitalsOf("n1-background-tab")))).toBe("Speed from this visit: LCP not measured; CLS 0.00, good.");
+    expect(vitalsAnnouncement(summariseVitals(await vitalsOf("n1-lcp-image")))).toBe("Core Web Vitals from this visit: LCP 0.31 s, good; CLS 0.00, good.");
+    expect(vitalsAnnouncement(summariseVitals(await vitalsOf("n1-background-tab")))).toBe("Core Web Vitals from this visit: LCP not measured; CLS 0.00, good.");
   });
 });

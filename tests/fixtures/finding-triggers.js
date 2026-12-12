@@ -215,7 +215,15 @@ export const TRIGGERS = {
     { note: "One image", input: input({ onpage: { images: images(1, { brokenLoad: true }) } }) },
     { note: "Several images", input: input({ onpage: { images: images(2, { brokenLoad: true }) } }) }
   ],
-  "img-alt": [{ note: "", input: input({ onpage: { images: images(2, { alt: "", altMissing: true }) } }) }],
+  "img-alt": [
+    { note: "images on their own", input: input({ onpage: { images: images(2, { alt: "", altMissing: true }) } }) },
+    // The second image is all a link holds (content.js's imageLinks): its alt is the link's name, so the fix says never alt="".
+    { note: "an image that is all a link or button holds", input: input({ onpage: { images: images(2, { alt: "", altMissing: true }),
+      a11y: { ...a11y({ linksNoName: [el(0, "a.card", { href: "https://www.example.com/bikes/", imgs: [2] })] }), imageLinks: [[2]] } } }) },
+    // Both images are all a link holds: one alt that names the link is enough, so the fix says the others can be alt="".
+    { note: "several images that are all a link or button holds", input: input({ onpage: { images: images(2, { alt: "", altMissing: true }),
+      a11y: { ...a11y({ linksNoName: [el(0, "a.card", { href: "https://www.example.com/bikes/", imgs: [1, 2] })] }), imageLinks: [[1, 2]] } } }) }
+  ],
   "img-lazy-top": [{ note: "", input: input({ onpage: { images: images(1, { lazyAboveFold: true }) } }) }],
   "img-heavy": [{ note: "", input: input({ onpage: { images: images(1, { bytes: 900 * 1024 }) } }) }],
   "img-blurry": [{ note: "", input: input({ onpage: { images: images(1, { upscaled: true }) } }) }],

@@ -108,10 +108,12 @@ const sizeBefore = (f) => ((f.targets?.length || f.examples?.length || 1) <= 3 ?
 const COUNT_IDS = Object.keys(FINDING_INFO).filter((id) => FINDING_INFO[id].size === "count");
 /**
  * Every counted finding of every trigger in tests/fixtures/finding-triggers.js, with its size on 5088d8f; for
- * schema-placeholder, which step 24 added after it, its size on c084750, the main this step was merged onto.
+ * schema-placeholder, which step 24 added after it, its size on c084750, the main this step was merged onto; for
+ * img-alt#1 and #2 (one image, then two images, that are all a link holds, step 27c), the size on 9f69866, which
+ * had the same 2 images.
  */
 const SIZES_ON_5088D8F = {
-  "heading-skips#0": "quick", "heading-skips#1": "quick", "img-broken#0": "quick", "img-broken#1": "quick", "img-alt#0": "quick",
+  "heading-skips#0": "quick", "heading-skips#1": "quick", "img-broken#0": "quick", "img-broken#1": "quick", "img-alt#0": "quick", "img-alt#1": "quick", "img-alt#2": "quick",
   "img-heavy#0": "quick", "img-blurry#0": "quick", "img-rule#0": "quick", "img-rule#1": "quick", "link-broken#0": "quick",
   "link-redirect#0": "quick", "link-redirect#1": "quick", "a11y-field-label#0": "quick", "a11y-link-name#0": "quick",
   "a11y-button-name#0": "quick", "a11y-button-name#1": "quick", "a11y-button-name#2": "quick", "a11y-aria-ref#0": "quick", "img-alt-quality#0": "quick",
@@ -175,9 +177,9 @@ describe("the size rule prefers a finding's own count, and leaves every finding 
       for (const t of list) {
         const all = collectFindings(t.input);
         for (const f of [...all, ...(all.leftOut || [])]) {
-          // The accessibility findings carry their count, and so do the findings whose title counts more than their
-          // lists hold, or that have no list (tests/finding-count-1.1.0.test.js); this is about the rest.
-          if (Object.hasOwn(f, "count")) { expect(f.id).toMatch(/^(a11y-|img-alt-quality$|dates-conflict$|canonical-multiple$|hreflang-body$|ai-blocked$)/); continue; }
+          // The accessibility findings carry their count, and so do the findings whose title or why counts more than
+          // their lists hold, or that have no list (tests/finding-count-1.1.0.test.js); this is about the rest.
+          if (Object.hasOwn(f, "count")) { expect(f.id).toMatch(/^(a11y-|img-alt-quality$|dates-conflict$|canonical-multiple$|hreflang-body$|ai-blocked$|js-content$)/); continue; }
           for (const [nt, ne] of [[0, 0], [1, 0], [3, 9], [4, 0], [0, 3], [0, 4], [2, 40], [40, 2]]) {
             const g = { ...f, targets: nt ? targets(nt) : f.targets && [], examples: ne ? examples(ne) : f.examples && [] };
             const want = FINDING_INFO[f.id].size === "count" ? sizeBefore(g) : FINDING_INFO[f.id].size;
