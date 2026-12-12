@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (12 December 2026)
 
 - **Bing:** robots.txt is checked for Bingbot too (its own group, then msnbot's, then `*`), in the Technical tab and the report. A page that robots.txt blocks for Bing, or that has a noindex for bingbot or msnbot only, shows in Fix this first.
 - **Microsoft Copilot:** Bing's new `ai-grounding` rule for Bingbot is read, and `noarchive` and `nocache` are dated. Bing honours the new rules from 1 February 2027 as it recrawls pages, ignores `noarchive` and `nocache` on a site where it finds one of the new rules, and stops reading the old rules for Copilot after 1 March 2027. Needle sees one page, so from 1 February it says a `noarchive` page *may* be kept out.
