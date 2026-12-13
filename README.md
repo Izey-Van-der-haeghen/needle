@@ -59,7 +59,7 @@
 - Trust signals (author and author details, dates and whether they agree, sources, About and contact pages, privacy policy, organisation) and how easy the page is to quote
 - llms.txt, for information
 
-![The AI tab: AI crawlers in robots.txt with their purpose and status](store/screenshots/4-ai-1280x800.png)
+![The AI tab: one verdict per AI product, such as Google AI Overviews, Gemini apps, ChatGPT search and Claude, with the rule behind it](store/screenshots/4-ai-1280x800.png)
 
 **Speed**
 - Core Web Vitals from this visit (largest paint and layout shifts), measured by Chrome on your device, without a key
