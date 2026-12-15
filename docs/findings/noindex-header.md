@@ -25,7 +25,7 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-Needle requests the page again and reads its `X-Robots-Tag` HTTP header. It shows this finding when the header says `noindex` or `none` for all crawlers or for googlebot, or has an `unavailable_after` date that has passed on the day of the audit. The title says which. Needle reads RFC 822, RFC 850 and ISO 8601 dates, the formats Google names, and other widely used ones such as "December 31, 2027". A date without a year, or one Needle can't read, counts as no date, as Google ignores the rule without a valid date.
+Needle requests the page again and reads its `X-Robots-Tag` HTTP header. It shows this finding when the header says `noindex` or `none` for all crawlers or for googlebot, or has an `unavailable_after` date that has passed on the day of the audit. The title says which. Needle reads RFC 822 and RFC 850 dates and ISO 8601 calendar dates, the formats Google names, and other widely used ones such as "December 31, 2027". A date without a year, or one Needle can't read, counts as no date, as Google ignores the rule without a valid date.
 
 When the server sent Needle's check a bot check, a 429 or a 503 instead of the page, the header is that answer's, not the page's, so Needle doesn't read it ([The page answers HTTP …](http-error.md)).
 

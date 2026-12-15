@@ -55,7 +55,10 @@ describe("a US date keeps its comma inside unavailable_after", () => {
 describe("a date Google can't read is ignored, never taken as past", () => {
   it("a date without a year, or a lone number, is no date (Chrome would read it as 2001)", () => {
     for (const v of ["unavailable_after: 31 December", "unavailable_after: December 31", "unavailable_after: Dec 31 23:59:59 +0100", "unavailable_after: Dec 31 23:59:59 -0500",
-      "unavailable_after: 31 Dec 23:59", "unavailable_after: 12/31", "unavailable_after: 5"]) {
+      "unavailable_after: 31 Dec 23:59", "unavailable_after: 12/31", "unavailable_after: 5",
+      // A zone written with its name and offset: the offset's four digits aren't a year (fix-up round 1).
+      "unavailable_after: Dec 31 23:59:59 GMT-0500", "unavailable_after: Dec 31 23:59:59 UTC-0500", "unavailable_after: December 31 10:00 EST-0500",
+      "unavailable_after: Dec 31 23:59:59 UT-0500", "unavailable_after: Dec 31 10:00 PDT-0700"]) {
       expect(unavailableAfter(v, NOW), v).toBeNull();
       expect(robotsBlocksIndexing(v, NOW), v).toBe(false);
     }
@@ -69,6 +72,12 @@ describe("a date Google can't read is ignored, never taken as past", () => {
     expect(passed("Friday, 31-Dec-27 23:59:59 GMT")).toBe(false);
     expect(passed("Sunday, 06-Nov-94 08:49:37 GMT")).toBe(true);
     expect(passed("25-Aug-2007 15:00:00 EST")).toBe(true);
+    // A month whose name ends in t before a four-digit year is still a year, and so is a year before a zone name.
+    expect(passed("31-Oct-2027 23:59:59 GMT")).toBe(false);
+    expect(passed("31-Oct-2025")).toBe(true);
+    expect(passed("25-August-2007")).toBe(true);
+    expect(passed("3-Sept-2027")).toBe(false);
+    expect(passed("Dec 31 2027 23:59:59 GMT-0500")).toBe(false);
     expect(passed("2027-12-31")).toBe(false);
     expect(passed("2027-12-31T23:59:59+02:00")).toBe(false);
     expect(passed("2020-09-21")).toBe(true);

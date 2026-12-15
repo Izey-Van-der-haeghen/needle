@@ -25,7 +25,7 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-Needle reads the robots meta tags in the page: `<meta name="robots">` for all crawlers and `<meta name="googlebot">` for Google. It shows this finding when one of them says `noindex` or `none`, or has an `unavailable_after` date that has passed on the day of the audit. The title says which. Needle reads RFC 822, RFC 850 and ISO 8601 dates, the formats Google names, and other widely used ones such as "December 31, 2027". A date without a year, or one Needle can't read, counts as no date, as Google ignores the rule without a valid date.
+Needle reads the robots meta tags in the page: `<meta name="robots">` for all crawlers and `<meta name="googlebot">` for Google. It shows this finding when one of them says `noindex` or `none`, or has an `unavailable_after` date that has passed on the day of the audit. The title says which. Needle reads RFC 822 and RFC 850 dates and ISO 8601 calendar dates, the formats Google names, and other widely used ones such as "December 31, 2027". A date without a year, or one Needle can't read, counts as no date, as Google ignores the rule without a valid date.
 
 A noindex only for Bing (`<meta name="bingbot">` or `msnbot`) gives [The page tells Bing not to index it](noindex-bing.md) instead. The same rule in an HTTP header gives [noindex in the X-Robots-Tag header](noindex-header.md).
 
