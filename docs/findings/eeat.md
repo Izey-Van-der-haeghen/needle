@@ -26,7 +26,7 @@ Needle checks the page for signals that help readers, and AI tools, judge who st
 - **About & contact:** links to an About page and to a contact page, email address or phone number;
 - **Privacy policy:** a link to it;
 - **Person entity:** when the schema has a Person, at least one `sameAs` profile;
-- **Organization entity:** Organization schema with a logo and `sameAs` profiles. Any type under Organization counts. One the page only names as another party, such as an employer, a brand, a reviewed business, an event's performers or venue, an album's artist, or the publisher of a work the page cites, isn't the site's, unless the page names it as the publisher of the website, of the page or of an article on it (not of a book it reviews or sells), or its `url` or `@id` is the home page of the site itself, as on a venue's site that gives the venue as its events' location.
+- **Organization entity:** Organization schema with a logo and `sameAs` profiles. Any type under Organization counts. One the page only names as another party, such as an employer, a brand, a reviewed business, an event's performers or venue, an album's artist, or the publisher of a work the page cites, isn't the site's, unless the page names it as the publisher of the website, of the page or of an article on it (not of a book it reviews or sells), or its `url` or `@id` is the home page of the site itself, as on a venue's site that gives the venue as its events' location. On the home page, what the page is about (`about` on its WebPage or ProfilePage) is the site's own too.
 
 On pages that aren't articles, the byline, author details, dates and citations are notes and don't count. The fix names the first missing signal, so it differs from page to page.
 

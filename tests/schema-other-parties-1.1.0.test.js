@@ -232,3 +232,35 @@ describe("a party named at the site's own home address is the site's own", () =>
     expect(entity(page(blocks))).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
   });
 });
+
+describe("on the home page, what the page is about is the site's own", () => {
+  const company = { "@type": "Organization", name: "Company", logo: "https://cdn.example/logo.png", sameAs: ["https://x.example/company"] };
+  const jan = { "@type": "Person", name: "Jan Peeters", sameAs: ["https://github.example/jan"] };
+
+  it("an organisation", () => {
+    const p = page([{ "@context": ctx, "@type": "WebPage", name: "Home", url: H, about: company }]);
+    expect(suggested(p)).not.toContain("Organization or Person");
+    expect(entity(p)).toMatchObject({ label: "Organization entity", ok: true, value: "logo · 1 sameAs link" });
+  });
+
+  it("a person", () => {
+    const p = page([{ "@context": ctx, "@type": "ProfilePage", name: "Home", url: H, about: jan }]);
+    expect(suggested(p)).not.toContain("Organization or Person");
+    expect(entity(p)).toMatchObject({ label: "Person entity", ok: true, value: "1 sameAs link" });
+  });
+
+  it.each([
+    ["what the home page only mentions", { "@context": ctx, "@type": "WebPage", name: "Home", url: H, mentions: company }],
+    ["what an article on it is about", { "@context": ctx, "@type": "NewsArticle", headline: "News", about: company }]
+  ])("but not %s", (_, block) => {
+    const p = page([block]);
+    expect(suggested(p)).toContain("Organization or Person");
+    expect(entity(p)).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
+  });
+
+  it("not on another page, such as a review of a restaurant", () => {
+    const url = `${H}reviews/chez-marie/`;
+    const p = { ...page([{ "@context": ctx, "@type": "WebPage", name: "Chez Marie", url, about: { ...company, "@type": "Restaurant", name: "Chez Marie" } }]), url, schemaSignals: {} };
+    expect(entity(p)).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
+  });
+});
