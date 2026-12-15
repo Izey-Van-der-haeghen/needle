@@ -21,7 +21,7 @@ They match when they are the same apart from case, accents and punctuation; when
 
 Needle reads WebSite data from JSON-LD only, not microdata or RDFa, and `og:site_name` from a `<meta>` tag's `name` or `property`, as it does on an audited page. A name that starts with `REPLACE:`, a JSON-LD starter's placeholder left in, is no name ([Placeholders left in structured data](schema-placeholder.md)). With "Check the home page" it reads the first 1 MB of the home page's HTML as the server sends it, before JavaScript runs, so a name that JavaScript adds isn't seen; audit the home page itself to see it. When the page is longer and no name was found, the fold says so; when the home page redirects with a meta refresh or a Refresh header, Needle doesn't follow it, and the fold says so. Google also reads the `<title>`, headings and other text on the home page, and may choose another name or show the domain; Needle compares only these two.
 
-The finding is low, and it never changes a score. It is about the whole site, so it stays when this page is noindex; it is left out when the home page is noindex, in its robots meta tag or its X-Robots-Tag header.
+The finding is low, and it never changes a score. It is about the whole site, so it stays when this page is noindex; it is left out when the home page is noindex, in its robots meta tag or its X-Robots-Tag header. On the home page itself, a header that came with a bot check, a 429 or a 503 on Needle's check isn't the home page's, so it doesn't count.
 
 ## How to fix it
 

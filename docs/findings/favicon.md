@@ -98,7 +98,7 @@ The finding's title gives the first of these causes, and its examples list every
 
 The fold also shows, without a finding: a favicon of 48×48 px or smaller (Google recommends a larger one), that an ICO file's size is the one Chrome draws, a favicon outside `<head>` or in a `data:` address, the robots.txt rule that blocks it, and a favicon request that got no answer in the tab. When Needle could neither request the favicon nor draw it, such as a file on another host that the popup couldn't load, the fold says so, and "no problems found" is information, not a green check. When robots.txt answered a server error, a 429 or nothing at all, or had too many rules to check in time, Needle doesn't know whether the favicon is blocked: the fold says robots.txt wasn't checked, and there is no finding for it. An image that doesn't show in the popup is never a finding: the popup isn't Googlebot-Image.
 
-The finding is low, and it never changes a score. It is about the whole site, so it stays when this page is noindex; it is left out when the home page is noindex, in its robots meta tag or its X-Robots-Tag header. Needle can't see which favicon Google shows for the site now, and Google may show none even when all its guidelines are met.
+The finding is low, and it never changes a score. It is about the whole site, so it stays when this page is noindex; it is left out when the home page is noindex, in its robots meta tag or its X-Robots-Tag header. On the home page itself, a header that came with a bot check, a 429 or a 503 on Needle's check isn't the home page's, so it doesn't count. Needle can't see which favicon Google shows for the site now, and Google may show none even when all its guidelines are met.
 
 ## How to fix it
 

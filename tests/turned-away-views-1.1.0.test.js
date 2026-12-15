@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { loadPopup } from "./helpers/popup-harness.js";
 import { rawSnapshot } from "../lib/technical.js";
 import { buildHtmlReport } from "../lib/export.js";
+import { homeFromPage, homeIssues, homeHeadline } from "../lib/site-name.js";
 
 const FX = JSON.parse(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../dev/preview/fixtures/riverside.json"), "utf8"));
 const CLOUDFLARE = '<!DOCTYPE html><html><head><title>Just a moment...</title><meta name="robots" content="noindex,nofollow"></head><body><script>window._cf_chl_opt = {cvId: "3"};</script></body></html>';
@@ -104,5 +105,27 @@ describe("the Technical tab, when the server asks Needle to slow down through a 
     expect([...card("Snippet and AI controls").querySelectorAll(".tag")].map(word)).not.toContain("nosnippet");
     expect([...card("Snippet and AI controls").querySelectorAll(".hint")].map((h) => h.textContent))
       .toContain("Only the robots meta tag is read here: Needle's check didn't get the page, so its X-Robots-Tag header isn't verified.");
+  });
+});
+
+// On the home page itself, the home page check reads the server check's X-Robots-Tag: a noindex there drops the
+// site name and favicon findings and says "it is set to noindex". A turned-away answer's header isn't the home
+// page's, so it doesn't count there either.
+describe("the home page check on the home page itself", () => {
+  const HOME = "https://www.riverside-bikes.example/";
+  const onpage = { url: HOME, robots: "", icons: [], schema: [], og: {} };
+  const tech = (status, html, headers) => ({ status, finalUrl: HOME, redirected: false, headers, raw: rawSnapshot(html, HOME) });
+
+  it.each([["a bot check", 403, CLOUDFLARE], ["a 429", 429, "<html>Too many</html>"], ["a 503", 503, "<html>Back soon</html>"]])("%s with X-Robots-Tag noindex: the home page isn't called noindex", (_, status, html) => {
+    const home = homeFromPage(onpage, tech(status, html, { "x-robots-tag": "noindex" }));
+    expect(home.xRobotsTag).toBe("");
+    const issues = homeIssues(home, { pageUrl: HOME });
+    expect(issues.noindex).toBe(false);
+    expect(homeHeadline(issues).text).not.toMatch(/noindex/);
+  });
+
+  it("a home page that answered 200 with X-Robots-Tag noindex still is", () => {
+    const home = homeFromPage(onpage, tech(200, "<html></html>", { "x-robots-tag": "noindex" }));
+    expect(homeIssues(home, { pageUrl: HOME }).noindex).toBe(true);
   });
 });
