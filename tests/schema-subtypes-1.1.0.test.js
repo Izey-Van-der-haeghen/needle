@@ -45,7 +45,9 @@ describe("R1-SC-1: every schema.org type under Organization is an organisation",
     for (const t of ["HairSalon", "BeautySalon", "DaySpa", "HealthClub", "NailSalon", "AccountingService", "InsuranceAgency", "Notary",
       "MedicalClinic", "Optician", "Pharmacy", "VeterinaryCare", "Hospital", "Florist", "ShoeStore", "AutoBodyShop", "ExerciseGym",
       "FastFoodRestaurant", "BedAndBreakfast", "GovernmentOrganization", "MedicalOrganization", "School", "CollegeOrUniversity",
-      "BankOrCreditUnion", "MusicGroup", "SportsTeam", "Airline", "OnlineMarketplace", "https://schema.org/HairSalon", "schema:Notary", ...LISTED_BEFORE]) {
+      "BankOrCreditUnion", "MusicGroup", "SportsTeam", "Airline", "OnlineMarketplace", "https://schema.org/HairSalon", "schema:Notary",
+      // schema.org types these as a MedicalSpecialty too, but puts them under MedicalBusiness (review of 15 December 2026).
+      "Physiotherapy", "Dermatology", "Pediatric", "PrimaryCare", "Optometric", "Psychiatric", ...LISTED_BEFORE]) {
       expect(isOrgType(t), t).toBe(true);
     }
   });
@@ -56,7 +58,7 @@ describe("R1-SC-1: every schema.org type under Organization is an organisation",
     }
   });
 
-  for (const type of ["HairSalon", "AccountingService", "MedicalClinic", "https://schema.org/AccountingService"]) {
+  for (const type of ["HairSalon", "AccountingService", "MedicalClinic", "Physiotherapy", "https://schema.org/AccountingService"]) {
     it(`a home page typed ${type} gets no Organization starter and no LocalBusiness suggestion`, () => {
       const onpage = homePage([{ type, raw: business(type) }]);
       const suggested = suggestMissingSchemas(onpage);
@@ -99,7 +101,7 @@ describe("R2-TH-1: a subtype without rules of its own is checked by the nearest 
 
   it("LocalBusiness's types need a name and an address, each once, named by the node's own type", () => {
     for (const type of ["Dentist", "Plumber", "Electrician", "Attorney", "MedicalClinic", "DaySpa", "HealthClub", "FastFoodRestaurant", "Motel",
-      "BedAndBreakfast", "RealEstateAgent", "AutoRepair", "HairSalon", "Hospital"]) {
+      "BedAndBreakfast", "RealEstateAgent", "AutoRepair", "HairSalon", "Hospital", "Physiotherapy", "Dermatology"]) {
       expect(errors(noAddress(type)), type).toEqual([`${type}: missing required "address"`]);
       expect(errors({ "@type": type }), type).toEqual([`${type}: missing required "name"`, `${type}: missing required "address"`]);
     }

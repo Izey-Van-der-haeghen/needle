@@ -6,7 +6,8 @@
 //   node tools/schema-types.mjs schemaorg.jsonld 30.1 "16 September 2026" > lib/schema-types.js
 //
 // The version and its release day are on https://schema.org/docs/releases.html. Core and pending types are kept;
-// superseded ones (such as UserComments) are left out. Tested in tests/schema-types-1.1.0.test.js.
+// superseded ones (such as UserComments) are left out. A node that schema.org types otherwise but puts under a
+// type is a type too: Physiotherapy is a MedicalSpecialty and a type under MedicalBusiness. Tested in tests/schema-types-1.1.0.test.js.
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
@@ -27,10 +28,12 @@ const ids = (v) => [].concat(v ?? []).map((x) => (typeof x === "string" ? x : x?
 export function typeTree(vocab, roots = ROOTS) {
   const parents = new Map();
   for (const node of vocab?.["@graph"] ?? []) {
-    if (!ids(node["@type"]).includes("rdfs:Class") || node["schema:supersededBy"] !== undefined) continue;
+    const above = ids(node["rdfs:subClassOf"]).filter((p) => p.startsWith("schema:")).map(bare);
+    // A type is a class, or a node under one: Physiotherapy is a MedicalSpecialty and a type under MedicalBusiness.
+    if ((!ids(node["@type"]).includes("rdfs:Class") && !above.length) || node["schema:supersededBy"] !== undefined) continue;
     const name = bare(node["@id"]);
     if (!/^[A-Z]\w*$/.test(name)) continue;
-    parents.set(name, ids(node["rdfs:subClassOf"]).filter((p) => p.startsWith("schema:")).map(bare));
+    parents.set(name, above);
   }
   const inTree = new Set(roots);
   for (let grew = true; grew;) {
