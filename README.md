@@ -28,7 +28,7 @@
 
 - **One list of what to fix first.** Every check, from robots.txt to alt text, ends in one list, most important first, each with why it matters and how to fix it. Show them all on the page in one click.
 - **Built for AI search too.** It covers classic SEO and optimising for AI search, whatever you call it: GEO, AEO, LLMO or AI SEO. See which AI bots may read the page and how easy it is to quote.
-- **Private by default.** No server, no analytics, no account for the on-page, technical and AI checks. Needle installs with no access to websites and reads a page only when you open it there, or, while it is open in the side panel, each tab you switch to and each page you open in it.
+- **Private by default.** No server, no analytics, no account for the on-page, technical and AI checks. Needle installs with no access to websites and reads a page only when you open it there or, while it is open in the side panel, the next pages you open on the same website in that tab and, with access to websites, each tab you switch to and each page you open in it.
 
 ## What it checks
 
@@ -86,7 +86,7 @@ Settings shows where to find each key.
 
 ## Privacy
 
-- Needle reads the page in the tab you open it on, when you open it. In the side panel, with access to websites allowed, it also audits each tab you switch to and each page you open in it while the panel is open. It never reads tabs in the background, what is typed in form fields, or passwords.
+- Needle reads the page in the tab you open it on, when you open it. While it is open in the side panel, it also audits the next pages you open on the same website in that tab and, with access to websites allowed, each tab you switch to and each page you open in it. It never reads tabs in the background, what is typed in form fields, or passwords.
 - It loads other pages only when you start a check that says so, such as Compare or the link check, and without your cookies.
 - Results, history and your API keys are stored in Chrome on your device. Keys are never synced, and go only to the service they belong to, when you use it.
 - A page address leaves your browser only when you start a check that sends it: to Google (PageSpeed, Chrome UX Report), Microsoft (Bing Webmaster Tools) or DataForSEO, each with your own key or login. Links to other tools open them with the page address, only when you click.
@@ -96,7 +96,7 @@ Settings shows where to find each key.
 
 | Permission | Why |
 |---|---|
-| `activeTab`, `scripting` | Read the tab you open Needle on, and mark headings, links or problems on that page when you ask. |
+| `activeTab`, `scripting` | Read the tab you open Needle on and, in the side panel, the next pages you open on the same website in that tab, and mark headings, links or problems on that page when you ask. |
 | `storage` | Keep results, history, change snapshots (what changed and what you fixed), settings and your API keys on this device. |
 | `sidePanel`, `contextMenus` | Optional side panel mode, and "Audit this page" / "Compare this link's page" in the right-click menu. |
 | Access to websites (optional) | Off until a feature asks for it: link checks, competitor pages, the release check, a list of pages of one site, sitemaps on another website, where a missing page's redirect to another website leads, hreflang alternates, image file sizes, the http/https/www check, and a side panel that follows every tab you switch to. The DataForSEO and Bing checks ask only for their own API address. |

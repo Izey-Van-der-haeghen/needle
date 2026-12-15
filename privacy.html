@@ -20,7 +20,7 @@
       <h2>In short</h2>
       <ul class="plain-list">
         <li>Needle has no server of its own. It collects no analytics, shows no ads and sells nothing.</li>
-        <li>It reads a web page only when you open Needle on that page or, if you keep Needle open in the side panel and allow access to websites, each tab you switch to and each page you open in it. It loads other pages only when you start a check that says so, such as Compare or the link check.</li>
+        <li>It reads a web page only when you open Needle on that page or, while Needle is open in the side panel, the next pages you open on the same website in that tab and, if you allow access to websites, each tab you switch to and each page you open in it. It loads other pages only when you start a check that says so, such as Compare or the link check.</li>
         <li>What it finds stays in your browser. It sends data to another service only when you start a check that says so.</li>
       </ul>
     </section>
@@ -32,14 +32,14 @@
 
     <section>
       <h2>What Needle reads</h2>
-      <p>When you click the Needle button on a tab, or use its keyboard shortcut or right-click menu there, Chrome lets Needle read that tab. Needle then reads, for that page:</p>
+      <p>When you click the Needle button on a tab, or use its keyboard shortcut or right-click menu there, Chrome lets Needle read that tab, and keeps letting it while you stay on the same website in that tab. Needle then reads, for that page:</p>
       <ul class="plain-list">
         <li>the page's address, title, meta tags, headings, links, images, structured data, language tags and text (for word counts, readability, keyword checks, dates and how easy the page is to quote), and the names, labels and ARIA attributes of its links, buttons and form fields (for the accessibility checks);</li>
         <li>the speed measurements Chrome recorded for that page since it started loading: when its largest element appeared and which elements moved (Core Web Vitals from this visit). Needle reads them when it audits the page or you choose Measure again. It shows them, and a report you download includes them, but Needle doesn't store or send them;</li>
         <li>files that search engines read: the page's HTML as the server sends it, /robots.txt, /llms.txt and /llms-full.txt on the same website, and the XML sitemaps that robots.txt names and the sitemaps they list, which may be on another website (compressed sitemaps are unpacked in your browser). When you click "Check the home page", Needle also requests the website's home page and, when it is on the same website, its favicon file. When you click "Check how a missing page answers", it requests one made-up address on the same website, such as /needle-404-check-k3x9q2m7a1bz, and asks once more if it can't read the answer, for example because the address redirects to another website. These requests are made without your cookies. Needle doesn't request a sitemap address on your local network unless the audited page is on your local network too. A sitemap address that redirects there can still lead a request there, but Needle doesn't read the answer.</li>
       </ul>
       <p>To show image previews, Needle loads the page's images, its social preview images (og:image and twitter:image) and its favicon from the servers that host them, as your browser does when it shows the page. When you click "Check the home page", it also loads the home page's favicon, to measure it and show it in the Google preview. A downloaded HTML report shows the page's images and social preview images, so opening the report loads them again from those servers. Like the page's own images, these requests may carry your cookies for those servers. Needle doesn't load an image whose address is on your local network (such as your router), in Needle or in the report, unless the audited page is on your local network too. An image address that redirects is still followed, also to your local network, and an image at a public web address whose name leads to your local network still loads: Needle can't see where a name leads before it loads the image.</p>
-      <p><strong>Side panel:</strong> if you keep Needle open in the side panel and have allowed access to websites, it audits each tab you switch to, and each new page you open in it, while the panel is open, with the same checks, and adds the page to your history. Close the panel to stop this.</p>
+      <p><strong>Side panel:</strong> while Needle is open in the side panel, it audits the next pages you open on the same website in the tab you opened Needle on, with the same checks, and adds each page to your history. If you have allowed access to websites, it does the same for each tab you switch to and each page you open in it. Close the panel to stop this.</p>
       <p><strong>Other pages:</strong> when you check a list of pages in Compare, Needle loads those pages' HTML and their website's robots.txt, without your cookies. It doesn't read a page that redirects to another website. In the release check, it loads this page's path and robots.txt on the other host you type, also without your cookies.</p>
       <p>Needle never reads tabs in the background. It checks whether form fields have a label, but never reads what is typed in them, or passwords. When you press "I've fixed it, check again", Needle reloads that tab, as the browser's reload button does but without using its cache, and reads it again.</p>
     </section>
@@ -80,9 +80,9 @@
     <section>
       <h2>Permissions</h2>
       <ul class="plain-list">
-        <li><strong>activeTab</strong> and <strong>scripting</strong>: read the tab you open Needle on, and mark headings, links, images or problems there when you ask.</li>
+        <li><strong>activeTab</strong> and <strong>scripting</strong>: read the tab you open Needle on and, in the side panel, the next pages you open on the same website in that tab, and mark headings, links, images or problems there when you ask.</li>
         <li><strong>storage</strong>: keep results, history, snapshots (for "what changed and what was fixed since the last audit" and repeated titles), settings and API credentials on your device.</li>
-        <li><strong>sidePanel</strong> and <strong>contextMenus</strong>: show Needle in the side panel if you choose (where it follows the tab you switch to), and add Needle to the right-click&nbsp;menu.</li>
+        <li><strong>sidePanel</strong> and <strong>contextMenus</strong>: show Needle in the side panel if you choose (where it follows the pages you open, as described under Side panel above), and add Needle to the right-click&nbsp;menu.</li>
         <li><strong>Access to websites</strong> (optional, off by default): check links, load competitor pages and hreflang alternates, load the same page on another host (release check) and a list of pages of one website, read sitemaps on another website, read where a missing page's redirect to another website leads, measure image files, compare the http/https and www versions, and let the side panel follow every tab you switch to. The DataForSEO and Bing checks ask only for their own API address.</li>
       </ul>
     </section>

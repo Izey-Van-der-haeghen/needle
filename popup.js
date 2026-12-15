@@ -921,7 +921,7 @@ async function showOnboardingIfNeeded() {
   banner.className = 'notice onboarding';
   banner.innerHTML = `
     <h2>Welcome to Needle</h2>
-    <details class="sub"><summary>What Needle reads, and when</summary><div>Needle reads the page you open it on. In the side panel, with access to websites on, it also reads each tab you switch to and each page you open in it. Nothing leaves your browser unless you start a check that says so, like the speed test or a keyword lookup.</div></details>
+    <details class="sub"><summary>What Needle reads, and when</summary><div>Needle reads the page you open it on and, in the side panel, the next pages you open on the same website in that tab. With access to websites on, the side panel also reads each tab you switch to and each page you open in it. Nothing leaves your browser unless you start a check that says so, like the speed test or a keyword lookup.</div></details>
     <div class="actions">
       <button type="button" class="primary-btn" data-onb-dismiss>Got it</button>
       <button type="button" class="link-btn" data-action="open-options">Settings and API keys</button>
