@@ -827,14 +827,30 @@
     return { role, label, text, props };
   }
 
+  /** Text that isn't an item's own words: its dates, and an icon's title or a script. */
+  const NOT_OWN_WORDS = `${DATE_SEL}, svg, script, style, noscript`;
+  /**
+   * Whether a list item shows a letter or a digit outside its dates: the title or the name that an item of other
+   * posts or events has, and a line of the page's byline ("1 May 2023", an icon and a date) doesn't.
+   * Reads the item only, without its dates, and stops at the first such text.
+   */
+  function hasOwnWords(item) {
+    const skip = (n) => (n.nodeType !== 1 ? NodeFilter.FILTER_ACCEPT : n.matches(NOT_OWN_WORDS) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP);
+    const walk = document.createTreeWalker(item, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: skip });
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) if (/[\p{L}\p{N}]/u.test(t.data)) return true;
+    return false;
+  }
+
   /**
    * Whether a date belongs to other posts or events, not to the page (final check R2G-D1):
    * - a table without the page's h1 (an events table, a product's release date; a table that lays out the whole
    *   page holds the h1);
    * - an item of a list or a grid, an li or an article without an h1, of which two or more items of its list show a
-   *   date, each of the same kind (each a published date, or each a date without a label), by the first date in
-   *   each (a list of latest posts, an events list, a grid of post cards). A byline list keeps its dates:
-   *   "Published" and "Updated" are two kinds. The item that holds the page's h1 is the page's own.
+   *   date and words of their own (hasOwnWords: a title, a name), each date of the same kind (each a published
+   *   date, or each a date without a label), by the first date in each (a list of latest posts, an events list, a
+   *   grid of post cards). A byline list keeps its dates: "Published" and "Updated" are two kinds, and an item that
+   *   shows only its date is a line of the byline (merged review DIFF-2). The item that holds the page's h1 is the
+   *   page's own.
    * @param {Element} el
    * @param {{lists: Map<Element, Object<string, boolean>>, holdsH1: Set<Element>|null}} seen - per read: each list
    *   is asked once, and the elements around the page's h1s are found once (a search of each item for an h1 made
@@ -860,7 +876,7 @@
         for (const c of list.children) {
           if (c.localName !== key) continue;
           const d = c.querySelector(DATE_SEL);
-          if (d) kinds.push(dateRole(d, !d.matches("meta, link")).role);
+          if (d && hasOwnWords(c)) kinds.push(dateRole(d, !d.matches("meta, link")).role);
         }
         byKind[key] = kinds.length >= 2 && kinds.every((k) => k === kinds[0]);
       }

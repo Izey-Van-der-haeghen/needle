@@ -1,8 +1,9 @@
 // Final check of 1.1.0, R2G-D1: "1 problem with the page's dates" came from other posts' and events' dates. Only
 // the page's own dates count, so Needle leaves out the dates of a list of other posts or events: the WordPress
-// Latest Posts block, a table, and a list or a grid in which two or more items each show a date of the same kind
-// (each a published date, or each a date without a label). A byline list keeps its dates: "Published" and
-// "Updated" are dates of different kinds, and the item that holds the page's h1 is always the page's own.
+// Latest Posts block, a table, and a list or a grid in which two or more items each show words of their own and a
+// date of the same kind (each a published date, or each a date without a label). A byline list keeps its dates:
+// "Published" and "Updated" are dates of different kinds, an item that shows only its date is a line of the byline,
+// and the item that holds the page's h1 is always the page's own.
 // Through the real content.js (tests/helpers/content-harness.js), then lib/dates.js as the popup runs it.
 import { describe, it, expect } from "vitest";
 import { analyze, html, loadContentScript } from "./helpers/content-harness.js";
@@ -80,6 +81,29 @@ describe("the page's own dates stay", () => {
       <li><time class="entry-date published" datetime="2023-05-01">1 May 2023</time></li><li><time class="updated" datetime="2026-11-20">20 Nov 2026</time></li>
       <li>Reviewed <time datetime="2026-11-21">21 Nov 2026</time></li></ul><p>${LONG}</p></article></main>`, POST_HEAD);
     expect(shown.map(([d, role]) => [d, role])).toEqual([["2023-05-01", "published"], ["2026-11-20", "modified"], ["2026-11-21", "unknown"]]);
+  });
+
+  // Merged review DIFF-2: a byline list whose items show only their dates, without a label Needle knows, gave two
+  // dates of one kind and was read as a list of other posts. Items of other posts or events show words of their own
+  // (a title, a name); a line of the page's byline shows only its date.
+  const BYLINES = {
+    "without labels": `<ul class="post-meta"><li><time datetime="2023-05-01">1 May 2023</time></li><li><time datetime="2026-11-20">20 Nov 2026</time></li></ul>`,
+    "with the entry-date class on both": `<ul class="post-meta"><li><time class="entry-date" datetime="2023-05-01">1 May 2023</time></li><li><time class="entry-date" datetime="2026-11-20">20 Nov 2026</time></li></ul>`,
+    "with icons, one an SVG with a title": `<ul class="post-meta"><li class="meta-date"><i class="icon-calendar" aria-hidden="true"></i> <time datetime="2023-05-01">1 May 2023</time></li>
+      <li class="meta-mod-date"><svg aria-hidden="true"><title>Calendar</title><path d="M0 0h1"/></svg> · <time datetime="2026-11-20">20 Nov 2026</time></li></ul>`
+  };
+  for (const [name, list] of Object.entries(BYLINES)) {
+    it(`a byline list ${name} keeps both dates`, async () => {
+      const { shown } = await check(`<main><article><h1>Winter riding</h1>${list}<p>${LONG}</p></article></main>`, POST_HEAD);
+      expect(shown.map(([d]) => d)).toEqual(["2023-05-01", "2026-11-20"]);
+    });
+  }
+
+  it("a byline list without labels under an h1 in a hero, and its dates are compared with the structured data", async () => {
+    const head = `<meta property="og:type" content="article">${ld({ "@context": "https://schema.org", "@type": "BlogPosting", headline: "Winter riding", datePublished: "2024-03-01", dateModified: "2024-06-01" })}`;
+    const { shown, findings } = await check(`<header class="post-hero"><h1>Winter riding</h1></header><main><article>${BYLINES["without labels"]}<p>${LONG}</p></article></main>`, head);
+    expect(shown).toEqual([["2023-05-01", "unknown", ""], ["2026-11-20", "unknown", ""]]);
+    expect(findings).toEqual([expect.stringMatching(/problems? with the page's dates/)]);
   });
 
   it("a byline list with one date", async () => {
