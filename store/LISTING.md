@@ -77,7 +77,7 @@ WORK THE WAY YOU LIKE
 • Popup or side panel that follows your tabs; right-click menu to audit a page or compare a linked page
 
 PRIVATE BY DEFAULT
-Needle has no server, no analytics and no ads. It installs with no access to websites and reads a page only when you open it there (or, while it is open in the side panel, the next pages you open on the same website in that tab and, with access to websites, each tab you switch to and each page you open in it). Results stay in your browser. It loads other pages, and contacts Google, Bing or DataForSEO, only when you start a check that says so, and asks for access to other websites only when a feature needs it.
+Needle has no server, no analytics and no ads. It installs with no access to websites. It reads the page you open it on and, in the side panel, the next pages you open on the same website in that tab. With access to websites, the side panel also reads each tab you switch to and each page you open in it. Results stay in your browser. It loads other pages, and contacts Google, Bing or DataForSEO, only when you start a check that says so. It asks for access to other websites only when a feature needs it.
 
 Free and open source (MIT). No account needed for the on-page, technical and AI checks. Source code: github.com/Izey-Van-der-haeghen/needle
 

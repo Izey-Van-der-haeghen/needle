@@ -28,7 +28,7 @@
 
 - **One list of what to fix first.** Every check, from robots.txt to alt text, ends in one list, most important first, each with why it matters and how to fix it. Show them all on the page in one click.
 - **Built for AI search too.** It covers classic SEO and optimising for AI search, whatever you call it: GEO, AEO, LLMO or AI SEO. See which AI bots may read the page and how easy it is to quote.
-- **Private by default.** No server, no analytics, no account for the on-page, technical and AI checks. Needle installs with no access to websites and reads a page only when you open it there or, while it is open in the side panel, the next pages you open on the same website in that tab and, with access to websites, each tab you switch to and each page you open in it.
+- **Private by default.** No server, no analytics, no account for the on-page, technical and AI checks. Needle installs with no access to websites. It reads the page you open it on and, in the side panel, the next pages you open on the same website in that tab. With access to websites, the side panel also reads each tab you switch to and each page you open in it.
 
 ## What it checks
 
@@ -86,7 +86,7 @@ Settings shows where to find each key.
 
 ## Privacy
 
-- Needle reads the page in the tab you open it on, when you open it. While it is open in the side panel, it also audits the next pages you open on the same website in that tab and, with access to websites allowed, each tab you switch to and each page you open in it. It never reads tabs in the background, what is typed in form fields, or passwords.
+- Needle reads the page in the tab you open it on, when you open it. In the side panel, it also audits the next pages you open on the same website in that tab. With access to websites allowed, the side panel also audits each tab you switch to and each page you open in it. It never reads tabs in the background, what is typed in form fields, or passwords.
 - It loads other pages only when you start a check that says so, such as Compare or the link check, and without your cookies.
 - Results, history and your API keys are stored in Chrome on your device. Keys are never synced. They leave your device only to go to the service they belong to, when you use it, or in a settings file you download yourself.
 - A page address leaves your browser only when you start a check that sends it: to Google (PageSpeed, Chrome UX Report), Microsoft (Bing Webmaster Tools) or DataForSEO, each with your own key or login. Links to other tools open them with the page address, only when you click.

@@ -27,7 +27,8 @@ describe("Settings", () => {
   it("says what Needle reads under What Needle reads and sends, without and with access to websites", () => {
     const reads = flat(settings.querySelector('section[aria-labelledby="h-privacy"] li').textContent);
     expect(reads).toMatch(SAME_SITE);
-    expect(reads).toContain(`with access to websites on, ${ALL_TABS}`);
+    // The welcome note's words.
+    expect(reads).toContain(`With access to websites on, the side panel also reads ${ALL_TABS}.`);
     expect(reads).not.toContain("while it is open in the side panel with access to websites on");
   });
   it("says what the side panel follows next to its switch", () => {
@@ -52,7 +53,7 @@ describe("the privacy policy", () => {
   it("says so in short, where Chrome's access comes from, in the Side panel paragraph and for activeTab", () => {
     const short = policy.match(/<h2>In short<\/h2>(.*?)<\/section>/)?.[1] || "";
     expect(short).toMatch(SAME_SITE);
-    expect(short).toContain(`if you allow access to websites, ${ALL_TABS}`);
+    expect(short).toContain(`If you allow access to websites, the side panel also reads ${ALL_TABS}.`);
     expect(short).not.toContain("if you keep Needle open in the side panel and allow access to websites");
     expect(policy).toContain("Chrome lets Needle read that tab, and keeps letting it while you stay on the same website in that tab.");
     const panel = policy.match(/<p><strong>Side panel:<\/strong>(.*?)<\/p>/)?.[1] || "";
@@ -74,12 +75,13 @@ describe("the README and the store listing", () => {
     for (const l of [line(readme, "- **Private by default.**"), line(readme, "- Needle reads the page in the tab you open it on"), line(readme, "| `activeTab`, `scripting` |")]) {
       expect(l).toMatch(SAME_SITE);
     }
-    expect(line(readme, "- Needle reads the page in the tab you open it on")).toContain(`with access to websites allowed, ${ALL_TABS}`);
+    expect(line(readme, "- **Private by default.**")).toContain(`With access to websites, the side panel also reads ${ALL_TABS}.`);
+    expect(line(readme, "- Needle reads the page in the tab you open it on")).toContain(`With access to websites allowed, the side panel also audits ${ALL_TABS}.`);
   });
   it("the store description says the same", () => {
     const description = listing[listing.findIndex((l) => l === "PRIVATE BY DEFAULT") + 1];
     expect(description).toMatch(SAME_SITE);
-    expect(description).toContain(`with access to websites, ${ALL_TABS}`);
+    expect(description).toContain(`With access to websites, the side panel also reads ${ALL_TABS}.`);
   });
   it("the activeTab, scripting and sidePanel justifications say the panel audits the next same-origin pages in that tab", () => {
     const activeTab = line(listing, "- `activeTab`");

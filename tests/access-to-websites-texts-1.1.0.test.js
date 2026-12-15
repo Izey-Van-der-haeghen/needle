@@ -69,7 +69,8 @@ describe("Settings", () => {
   const settings = doc("options.html");
   it("names every use where it says what access to websites is needed for", () => {
     const why = flat(settings.querySelector('section[aria-labelledby="h-access"] p').textContent);
-    expect(why).toMatch(/^Off by default\. Needed only /);
+    // One sentence says what it is needed for, and the ones after it name each use.
+    expect(why).toMatch(/^Off by default\. Needle needs it only to request pages and files from websites, and for the side panel to follow your tabs\. /);
     expect(missing(why, USES)).toEqual([]);
   });
   it("names every request it makes straight to other websites under What Needle reads and sends", () => {
@@ -78,7 +79,7 @@ describe("Settings", () => {
     // The side panel requests nothing from other websites: it reads the tab.
     expect(missing(sends, USES, ["panel-retry"])).toEqual([]);
     // A sitemap on another website is read with every audit once access is on, without a click.
-    expect(sends).toContain("an audit also reads sitemaps on another website that robots.txt names");
+    expect(sends).toContain("Each audit also reads sitemaps on another website that robots.txt names.");
   });
 });
 

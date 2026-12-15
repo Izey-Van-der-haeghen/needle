@@ -30,17 +30,17 @@
     <section aria-labelledby="h-privacy">
       <h2 id="h-privacy">What Needle reads and sends</h2>
       <ul class="plain-list">
-        <li>Needle reads a page only when you open it on that page or, while it is open in the side panel, the next pages you open on the same website in that tab and, with access to websites on, each tab you switch to and each page you open in it. It has no server and collects no analytics.</li>
+        <li>Needle reads the page you open it on and, in the side panel, the next pages you open on the same website in that tab. With access to websites on, the side panel also reads each tab you switch to and each page you open in it. It has no server and collects no analytics.</li>
         <li>Results, history and your API keys are stored in this browser, on this device. Your keys are never synced. They leave this device only to go to the service they belong to, when you use it, or in a settings file you download yourself.</li>
         <li>The speed test and the Core Web Vitals trend send the page URL to Google. Keyword lookups and Google results send the URL or keyword to DataForSEO, and Bing data requests send it to Bing Webmaster Tools, each with your own login or key. All of these run only when you click them.</li>
-        <li>With access to websites on, link checks, competitor pages, the release check, a list of pages, hreflang alternates, the http/https/www versions, image sizes and a missing page's redirect to another website are requested straight from those sites, and an audit also reads sitemaps on another website that robots.txt names.</li>
+        <li>With access to websites on, Needle requests some pages and files straight from the websites they are on. They are the links it checks, competitor pages, hreflang alternates, a list of pages, this page on another host (release check) and the http/https/www versions. It also measures images on other servers and reads where a missing page's redirect to another website leads. Each audit also reads sitemaps on another website that robots.txt names.</li>
       </ul>
       <p><a href="privacy.html" target="_blank" id="privacy-link">Full privacy policy</a></p>
     </section>
 
     <section aria-labelledby="h-access">
       <h2 id="h-access">Access to websites</h2>
-      <p class="muted">Off by default. Needed only to check whether links work, to load competitor pages, hreflang alternates, this page on another host (release check) and a list of pages of one website, to read sitemaps on another website and where a missing page's redirect to another website leads, to check the http/https/www versions, to measure images on other servers, and for the side panel to follow each tab you switch to and each page you open in it.</p>
+      <p class="muted">Off by default. Needle needs it only to request pages and files from websites, and for the side panel to follow your tabs. With it, Needle checks whether links work and loads competitor pages, hreflang alternates, a list of pages and this page on another host (release check). It also checks the http/https/www versions and measures images on other servers. It reads sitemaps on another website, and where a missing page's redirect to another website leads. In the side panel, it follows each tab you switch to and each page you open in it.</p>
       <p id="access-status" role="status"></p>
       <div class="actions">
         <button type="button" class="primary-btn" id="grant-all">Allow access to websites</button>
@@ -173,7 +173,7 @@
           <option value=";">Semicolon (Excel with European settings)</option>
         </select>
       </label>
-      <label class="check"><input type="checkbox" id="openInSidePanel"> Open Needle in the side panel instead of a popup. The panel stays open and audits the next pages you open on the same website in the tab you opened it on; with access to websites on, it follows each tab you switch to and each page you open in it.</label>
+      <label class="check"><input type="checkbox" id="openInSidePanel"> Open Needle in the side panel instead of a popup. The panel stays open and audits the next pages you open on the same website in the tab you opened it on. With access to websites on, it follows each tab you switch to and each page you open in it.</label>
       <label class="check"><input type="checkbox" id="popupShortcuts"> Single-key shortcuts in the popup (1 to 6 switch tabs; / jumps to the keyword, host or addresses field in Compare and SERP)</label>
       <p class="muted">Shortcut to open Needle: <kbd id="open-shortcut">not set</kbd>. <button type="button" class="link-btn" id="change-shortcut">Change it</button></p>
       <p id="display-status" role="status"></p>

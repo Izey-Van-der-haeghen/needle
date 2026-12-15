@@ -283,7 +283,7 @@ describe("full check of 1.0.2: public texts and privacy", () => {
 
   it("the privacy policy covers the side panel, transfers to the chosen service, and links to other tools", async () => {
     const p = await read("privacy.html");
-    expect(p).toMatch(/or, while Needle is open in the side panel, the next pages you open on the same website in that tab and, if you allow access to websites, each tab you switch to and each page you open in it/);
+    expect(p).toMatch(/and, in the side panel, the next pages you open on the same website in that tab\. If you allow access to websites, the side panel also reads each tab you switch to and each page you open in it\./);
     expect(p).toMatch(/It passes data on only to the service you start a check with/);
     expect(p).not.toMatch(/does not sell or transfer data/);
     expect(p).toMatch(/with the page address in the link, only when you click them/);
