@@ -153,3 +153,36 @@ describe("docs/scores.md says which answers make the verdict Not verified", () =
     expect(line).not.toMatch(/\(an HTTP error,/);
   });
 });
+
+// The turned-away answer's redirect and headers are the bot check's or the error's, not the page's: as the
+// reasons say, they aren't verified, so they don't decide the verdict, Fix this first or the AI card (fix-up
+// round 1 of the final check).
+describe("the redirect and headers of a turned-away answer don't count", () => {
+  const ANSWERS = [["a Cloudflare challenge", 403, CLOUDFLARE], ["a 429", 429, "<html>Too many</html>"], ["a 503", 503, "<html>Back soon</html>"]];
+
+  it.each(ANSWERS)("%s reached through a redirect: the verdict stays Not verified, and Fix this first has no redirect finding", (_, status, html) => {
+    const tech = { ...techFor(status, html), finalUrl: "https://e.com/page/", redirected: true };
+    const v = computeIndexability(page(), tech);
+    expect([v.level, v.verdict]).toEqual(["warn", "Not verified"]);
+    expect(v.issues.map((i) => i.msg).join(" | ")).not.toMatch(/redirects to/);
+    const ids = collectFindings({ onpage: page(), tech, now: NOW }).map((f) => f.id);
+    expect(ids).toContain("http-error");
+    expect(ids).not.toContain("redirect");
+  });
+
+  it.each(ANSWERS)("%s with X-Robots-Tag: noindex: not Not indexable, no noindex-header finding, and Google isn't kept out by it", (_, status, html) => {
+    const tech = { ...techFor(status, html), headers: { "x-robots-tag": "noindex, nofollow" } };
+    const v = computeIndexability(page(), tech);
+    expect([v.level, v.verdict]).toEqual(["warn", "Not verified"]);
+    const ids = collectFindings({ onpage: page(), tech, now: NOW }).map((f) => f.id);
+    expect(ids).not.toContain("noindex-header");
+    const a = ai(tech);
+    expect(a.counts.out).toBe(0);
+    expect(a.pageNotes.join(" ")).not.toMatch(/noindex keeps this page out/);
+  });
+
+  it("a plain 404 with X-Robots-Tag: noindex still has its noindex-header finding", () => {
+    const tech = { ...techFor(404, ERROR_PAGE), headers: { "x-robots-tag": "noindex" } };
+    expect(collectFindings({ onpage: page(), tech, now: NOW }).map((f) => f.id)).toContain("noindex-header");
+  });
+});

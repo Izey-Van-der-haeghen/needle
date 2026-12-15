@@ -17,7 +17,7 @@ As Needle shows it:
 
 Needle requests the page's address again and follows its redirects. It shows this finding when the request ended on another address than the one in your tab. The explanation names that final address.
 
-A redirect is often right: an old address that moved, or http that goes to https. The finding is there so you know that search engines index the final address, not this one. If the final address answers with an error, [The page answers HTTP …](http-error.md) appears too. Language redirects are not treated differently here; for links on the page, see [links that redirect](link-redirect.md).
+A redirect is often right: an old address that moved, or http that goes to https. The finding is there so you know that search engines index the final address, not this one. If the final address answers with an error, [The page answers HTTP …](http-error.md) appears too. When the answer at the end is a bot check, a 429 or a 503, Needle's check was turned away and the redirect may be part of that, so this finding doesn't appear: [The page answers HTTP …](http-error.md) says what the server did. Language redirects are not treated differently here; for links on the page, see [links that redirect](link-redirect.md).
 
 ## How to fix it
 

@@ -27,6 +27,8 @@ As Needle shows it, case by case:
 
 Needle requests the page again and reads its `X-Robots-Tag` HTTP header. It shows this finding when the header says `noindex` or `none` for all crawlers or for googlebot, or has an `unavailable_after` date that has passed on the day of the audit. The title says which. Needle reads RFC 822, RFC 850 and ISO 8601 dates, the formats Google names, and other widely used ones such as "December 31, 2027". A date without a year, or one Needle can't read, counts as no date, as Google ignores the rule without a valid date.
 
+When the server sent Needle's check a bot check, a 429 or a 503 instead of the page, the header is that answer's, not the page's, so Needle doesn't read it ([The page answers HTTP …](http-error.md)).
+
 The header doesn't show in the page source, so it is easy to miss: a server, CDN or security plugin can add it to every page. A noindex in the header for bingbot only gives [The page tells Bing not to index it](noindex-bing.md) instead; the same rule in a meta tag gives [noindex in the robots meta tag](noindex-meta.md).
 
 While the header says noindex, Needle leaves out the findings that only matter in search results and says so.
