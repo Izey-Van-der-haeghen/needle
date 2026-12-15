@@ -91,6 +91,29 @@ describe("Fix this first and the report say what is wrong with the line", () => 
     expect(bad.fix).toBe(f.fix);
   });
 
+  // Merged review R-5: the line went into Needle's own sentence as written, so a U+202E in it turned ": not a full
+  // address in robots.txt" around in Fix this first, the report and the copied text, and control characters stayed
+  // in. Its hidden characters are now shown escaped, as displayUrl shows them in an address.
+  it("a line with a direction mark or control characters: they are shown escaped, so Needle's words after it read as written", async () => {
+    const cases = [
+      ["/sitemap‮.xml", "/sitemap%E2%80%AE.xml", "not a full address in robots.txt"],
+      ["/\u0000\u0007sitemap​.xml", "/%00%07sitemap%E2%80%8B.xml", "not a full address in robots.txt"],
+      ["https://www.example.com:99999/⁧sitemap.xml", "https://www.example.com:99999/%E2%81%A7sitemap.xml", "not a valid address in robots.txt"]
+    ];
+    for (const [written, shown, reason] of cases) {
+      const { r, asked } = await read([written]);
+      expect(r.line, shown).toBe(shown);
+      expect(asked, shown).toEqual([]);
+      const [example] = sitemapFinding(r).examples;
+      expect(example).toBe(`${shown}: ${reason}`);
+      expect(example).not.toMatch(/[\p{Cc}\p{Cf}]/u);
+    }
+    // From robots.txt, through the server check.
+    const s = site({ ...FILES, [PAGE]: "<p>x</p>", [`${ORIGIN}/robots.txt`]: "User-agent: *\nDisallow:\n\nSitemap: /sitemap‮.xml\n" });
+    const tech = await technical.analyzeTechnical(PAGE, s.fetcher);
+    expect(tech.sitemap).toMatchObject({ line: "/sitemap%E2%80%AE.xml", reason: "not a full address in robots.txt" });
+  });
+
   /** The report's Sitemap row: its label and its value, as text. */
   const reportRow = (sitemap, lines) => {
     const page = { url: PAGE, title: "A title", description: "", canonical: PAGE, robots: "", lang: "en", headings: [], images: [], schema: [], hreflang: [], links: { details: [] }, og: {} };
