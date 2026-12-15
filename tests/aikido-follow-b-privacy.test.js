@@ -115,8 +115,15 @@ it("says where API keys go and that preferences may sync, in the policy, Setting
   expect(keys).toContain("They leave it only to go to the service they belong to, when you start a check that uses them or test them in Settings, or in a settings file you download yourself.");
   expect(item("Preferences")).toContain("Chrome may sync these with your Google account if you use Chrome sync.");
   const settings = read("options.html").replace(/\s+/g, " ");
-  expect(settings).toContain("<li>Results, history and your API keys are stored in this browser, on this device. Your keys are never synced, and go only to the service they belong to, when you use it.</li>");
+  expect(settings).toContain("<li>Results, history and your API keys are stored in this browser, on this device. Your keys are never synced. They leave this device only to go to the service they belong to, when you use it, or in a settings file you download yourself.</li>");
   const readme = read("README.md");
-  expect(readme).toContain("- Results, history and your API keys are stored in Chrome on your device. Keys are never synced, and go only to the service they belong to, when you use it.");
+  expect(readme).toContain("- Results, history and your API keys are stored in Chrome on your device. Keys are never synced. They leave your device only to go to the service they belong to, when you use it, or in a settings file you download yourself.");
   for (const text of [settings, readme]) expect(text).not.toMatch(/API keys stay in/);
+  // Fix-up round 1: the same two ways out in all three texts. Settings offers the keys in its settings file
+  // ("Include API login, password and key"), and Settings and the README left that out.
+  for (const text of [keys, settings, readme]) {
+    expect(text).toContain("only to go to the service they belong to, when ");
+    expect(text).toContain(", or in a settings file you download yourself.");
+  }
+  expect(settings).toContain('<input type="checkbox" id="export-secrets"> Include API login, password and key');
 });
