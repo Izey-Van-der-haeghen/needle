@@ -53,3 +53,64 @@ describe("the site's own publisher", () => {
     expect(entity(page([graph(house, review, web)]))).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
   });
 });
+
+const named = (type, name = type) => ({ "@type": type, name, url: `https://${name.toLowerCase()}.example/`, logo: `https://${name.toLowerCase()}.example/logo.png`, sameAs: [`https://x.example/${name}`] });
+const at = (type) => ({ ...named(type), address: "Veldstraat 1, Gent" });
+const event = (type, more) => ({ "@context": ctx, "@type": type, name: "Event", startDate: "2027-01-10", location: { "@type": "Place", name: "Hall", address: "Gent" }, ...more });
+
+describe("another party named on the page isn't the site's organisation", () => {
+  it.each([
+    ["an album's artist (byArtist)", { "@context": ctx, "@type": "MusicAlbum", name: "Album", byArtist: named("MusicGroup", "Band") }],
+    ["a recording's artist (byArtist)", { "@context": ctx, "@type": "MusicRecording", name: "Song", byArtist: named("MusicGroup", "Band") }],
+    ["a play's cast (actor)", event("TheaterEvent", { actor: named("TheaterGroup", "Troupe") })],
+    ["a film's music (musicBy)", { "@context": ctx, "@type": "Movie", name: "Film", musicBy: named("MusicGroup", "Band") }],
+    ["an event's attendees (attendee)", event("BusinessEvent", { attendee: named("Corporation", "Visitor") })],
+    ["an event's performers, by the older name (performers)", event("MusicEvent", { performers: named("MusicGroup", "Band") })],
+    ["a match's stadium (location)", event("SportsEvent", { location: at("StadiumOrArena") })],
+    ["a screening's cinema (location)", event("ScreeningEvent", { location: at("MovieTheater") })],
+    ["a product certificate's issuer (issuedBy)", { "@context": ctx, "@type": "Product", name: "Fridge",
+      hasCertification: { "@type": "Certification", name: "Energy label", issuedBy: named("GovernmentOrganization", "Agency") } }],
+    ["an event's sponsor (sponsor)", event("SportsEvent", { sponsor: named("Corporation", "Bank") })],
+    ["a report's funder (funder)", { "@context": ctx, "@type": "Report", name: "Report", funder: named("GovernmentOrganization", "Ministry") }],
+    ["a product's brand (brand)", { "@context": ctx, "@type": "Product", name: "Shoe", brand: named("Organization", "Brand") }],
+    ["a product's maker (manufacturer)", { "@context": ctx, "@type": "Product", name: "Shoe", manufacturer: named("Corporation", "Maker") }],
+    ["a reviewed restaurant (itemReviewed)", { "@context": ctx, "@type": "Review", reviewBody: "Good", itemReviewed: at("Restaurant") }]
+  ])("%s", (_, block) => {
+    const p = page([block, { "@context": ctx, "@type": "WebSite", name: "Site", url: H }], { hasAddress: true, hasPhone: true });
+    expect(suggested(p)).toEqual(expect.arrayContaining(["Organization or Person", "LocalBusiness"]));
+    expect(entity(p)).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
+  });
+
+  it("nor is an artist who is a person the site's person", () => {
+    const p = page([{ "@context": ctx, "@type": "MusicAlbum", name: "Album", byArtist: { "@type": "Person", name: "Singer", sameAs: ["https://x.example/singer"] } }]);
+    expect(suggested(p)).toContain("Organization or Person");
+    expect(entity(p)).toMatchObject({ label: "Organization entity", value: "no Organization schema" });
+  });
+
+  it.each([
+    ["their workplace (workLocation)", { workLocation: named("Hospital", "Hospital") }],
+    ["who recognises their degree (recognizedBy)", { hasCredential: { "@type": "EducationalOccupationalCredential", name: "Degree", recognizedBy: named("CollegeOrUniversity", "University") } }]
+  ])("a personal site stays the person's, not %s", (_, more) => {
+    const me = { "@context": ctx, "@type": "Person", name: "Jan Peeters", url: H, sameAs: ["https://github.example/jan"], ...more };
+    expect(entity(page([me]))).toMatchObject({ label: "Person entity", ok: true, value: "1 sameAs link" });
+  });
+});
+
+describe("who may run the site still counts", () => {
+  it.each([
+    ["the venue itself, described at the top level", [at("NightClub"), event("MusicEvent", { performer: named("MusicGroup", "Band") })]],
+    ["the venue named as publisher, also as its events' location", [{ "@context": ctx, "@graph": [
+      { ...at("NightClub"), "@id": `${H}#venue` }, { "@type": "WebSite", url: H, publisher: { "@id": `${H}#venue` } },
+      { ...event("MusicEvent"), location: { "@id": `${H}#venue` } }] }]],
+    ["a service's provider", [{ "@context": ctx, "@type": "Service", name: "Repairs", provider: at("Plumber") }]],
+    ["an offer's seller", [{ "@context": ctx, "@type": "Product", name: "Shoe", offers: { "@type": "Offer", price: 10, priceCurrency: "EUR", seller: named("OnlineStore", "Shop") } }]],
+    ["a job's employer", [{ "@context": ctx, "@type": "JobPosting", title: "Nurse", hiringOrganization: named("Hospital", "Hospital") }]],
+    ["an article's author", [{ "@context": ctx, "@type": "NewsArticle", headline: "News", author: named("NewsMediaOrganization", "Paper") }]],
+    ["an album's record label", [{ "@context": ctx, "@type": "MusicAlbum", name: "Album", byArtist: named("MusicGroup", "Band"),
+      albumRelease: { "@type": "MusicRelease", name: "Album", recordLabel: named("Organization", "Label") } }]]
+  ])("%s", (_, blocks) => {
+    const p = page(blocks);
+    expect(suggested(p)).not.toContain("Organization or Person");
+    expect(entity(p)).toMatchObject({ label: "Organization entity", ok: true });
+  });
+});
