@@ -25,7 +25,7 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-This finding appears after you use "Check if links work" in the Links card. Needle shows it for each link that redirects: it answers with a 3xx status, or ends on another address after its redirects. A redirect to a language version of the same page on the same site (`/guide/` to `/en/guide/`) doesn't count, because that is how many multilingual sites work. A redirect from http to https does count.
+This finding appears after you use "Check if links work" in the Links card, which requests up to the first 2,000 different links on the page. Needle shows it for each link that redirects: it answers with a 3xx status, or ends on another address after its redirects. A redirect to a language version of the same page on the same site (`/guide/` to `/en/guide/`) doesn't count, because that is how many multilingual sites work. A redirect from http to https does count.
 
 A redirect is not an error. Each one adds a request before the visitor gets the page, and a crawler follows only a limited number of them.
 

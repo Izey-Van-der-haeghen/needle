@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { checkLinks } from "../lib/link-checker.js";
+import { checkLinks, linksOverLimit, MAX_LINKS } from "../lib/link-checker.js";
 
 /**
  * Helper: build a Response-shaped object the way the real `fetch` would.
@@ -143,6 +143,17 @@ describe("checkLinks — batch behaviour", () => {
     const results = await checkLinks([...urls, urls[0], urls[1]]);
     expect(results).toHaveLength(2000);
     expect(count).toBe(2000);
+  });
+
+  it("counts the links past the cap that got no result, and none on a page within it", () => {
+    expect(MAX_LINKS).toBe(2000);
+    const page = Array.from({ length: 2003 }, (_, i) => `https://e.com/${i}`);
+    const results = page.slice(0, 2000).map((url) => ({ url, kind: "ok", status: 200 }));
+    // Repeats, #anchors and mailto: are no extra links.
+    expect(linksOverLimit([...page, page[2001], "mailto:a@e.com", "#top"], results)).toBe(3);
+    // Within the cap, a link without a result was skipped for its own reason, never for the cap.
+    expect(linksOverLimit(page.slice(0, 2000), results.slice(0, 1990))).toBe(0);
+    expect(linksOverLimit([], [])).toBe(0);
   });
 
   it("uses HEAD first and retries with GET when HEAD fails", async () => {

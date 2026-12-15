@@ -15,13 +15,13 @@ As Needle shows it:
 
 ## When Needle shows it
 
-This finding appears after you use "Check if links work" in the Links card; it needs the optional permission to read other sites. Needle requests each link on the page (a HEAD request, then a GET when the server refuses HEAD) and shows the finding for each link that:
+This finding appears after you use "Check if links work" in the Links card; it needs the optional permission to read other sites. Needle requests each link on the page, up to the first 2,000 different addresses (a HEAD request, then a GET when the server refuses HEAD), and shows the finding for each link that:
 
 - answers with an HTTP error, 400 or higher, except 401, 403, 429, 503 and 999: those are usually a site refusing automated checks, and Needle counts them as "blocked";
 - gets no answer at all (the domain doesn't exist or the connection fails), except a time-out, which is counted apart;
 - points to a one-word host such as `http://intranet/`, which only works on a local network.
 
-Links to local addresses, and links that aren't http or https (mail, phone), aren't checked.
+Links to local addresses, links that aren't http or https (mail, phone), and links past the first 2,000 different addresses aren't checked; the check's summary says how many it left out.
 
 ## How to fix it
 

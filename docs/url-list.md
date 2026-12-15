@@ -112,9 +112,9 @@ A page that moves on at once, with a meta refresh or Refresh header at 0 seconds
 | [Main image for large Discover previews](findings/img-lead.md) | The main image and its width need the page drawn. |
 | [Images that don't match your size rule](findings/img-rule.md) | Image sizes need the page drawn and each image loaded. |
 | [Much of the text needs JavaScript](findings/js-content.md) | It compares the server HTML with the page after JavaScript, which the list doesn't run. |
-| [Broken links](findings/link-broken.md) | It requests every link on the page; the link check in On-page does that for one page. |
+| [Broken links](findings/link-broken.md) | It requests the links on the page; the link check in On-page does that for one page, up to 2,000 links. |
 | [Links with an empty href](findings/link-empty.md) | Links are read from the page drawn in a tab, where script-added links are present. |
-| [Links that redirect](findings/link-redirect.md) | It requests every link on the page; the link check in On-page does that for one page. |
+| [Links that redirect](findings/link-redirect.md) | It requests the links on the page; the link check in On-page does that for one page, up to 2,000 links. |
 | [Missing pages answer with a server error](findings/missing-page-error.md) | It asks the site for a made-up address, which Check how a missing page answers in Technical does once for the whole site. |
 | [Server HTML says noindex; JavaScript removes it](findings/noindex-js.md) | It compares the server HTML with the page after JavaScript, which the list doesn't run. |
 | [The server check failed](findings/not-verified.md) | A page that didn't answer says so in its status; it isn't a finding. |

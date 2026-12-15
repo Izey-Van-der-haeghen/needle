@@ -49,7 +49,7 @@ import { findInSitemaps, sitemapCheckHint, sitemapCheckLine } from './lib/sitema
 import { checkHostVariants, variantsLoadingText } from './lib/variants.js';
 import { checkHreflangCluster, alternatesOf, CLUSTER_MAX } from './lib/hreflang-cluster.js';
 import { urlKey, withoutTracking } from './lib/urls.js';
-import { noConnection } from './lib/link-checker.js';
+import { noConnection, MAX_LINKS, linksOverLimit } from './lib/link-checker.js';
 import { whatsNewFor, CHANGELOG_URL } from './lib/whats-new.js';
 import { MAX_IMAGES as MAX_MEASURED_IMAGES } from './lib/image-sizer.js';
 import { CONTEXT_NAME, BOT_KIND_LABEL, botStatus, signalStatus, llmsStatus, schemaIssueLabel, HREFLANG_LEVEL, h1Status, copilotRow, aiListCheckedLine, vitalStatus } from './lib/labels.js';
@@ -3021,7 +3021,9 @@ async function runLinkCheck() {
     return;
   }
   setBusy(btn, true);
-  rerender($('link-check-status'), `${loading(`Checking ${plural(urls.length, 'link')}…`)}<span class="muted" id="link-check-progress" aria-hidden="true"></span>`);
+  // The check stops at MAX_LINKS (lib/link-checker.js): a bigger page hears so from the start.
+  const starting = urls.length > MAX_LINKS ? `Checking the first ${fmtNum(MAX_LINKS)} of ${plural(urls.length, 'link')}…` : `Checking ${plural(urls.length, 'link')}…`;
+  rerender($('link-check-status'), `${loading(starting)}<span class="muted" id="link-check-progress" aria-hidden="true"></span>`);
   try {
     const res = await sendWithRetry({ type: 'CHECK_LINKS', urls, pageUrl, viewId: viewId() });
     // Every link failed without an answer: that's the connection, not the links. Don't keep it.
@@ -3049,8 +3051,11 @@ const NOT_REQUESTED = [
   [(r) => r.hostTimedOut, 'link to a website that already gave no answer', 'links to websites that already gave no answer']
 ];
 
-/** The link check's summary: what the requested links did, then what was not requested and why. */
-function linkCheckSummary(results) {
+/**
+ * The link check's summary: what the requested links did, then what was not requested and why, the links past the
+ * check's limit included (overLimit, linksOverLimit).
+ */
+function linkCheckSummary(results, overLimit = 0) {
   const notRequested = (r) => NOT_REQUESTED.some(([is]) => is(r));
   const checked = results.filter((r) => !notRequested(r));
   const count = (k) => checked.filter((r) => r.kind === k).length;
@@ -3058,6 +3063,7 @@ function linkCheckSummary(results) {
     .filter(([k]) => count(k)).map(([k, one, many]) => plural(count(k), one, many));
   const reasons = NOT_REQUESTED.map(([is, one, many]) => [results.filter(is).length, one, many])
     .filter(([n]) => n).map(([n, one, many]) => plural(n, one, many));
+  if (overLimit) reasons.push(`${plural(overLimit, 'link')} after the first ${fmtNum(MAX_LINKS)}`);
   return [
     checked.length || !reasons.length ? `${plural(checked.length, 'link')} checked${parts.length ? `: ${parts.join(', ')}` : ''}` : '',
     reasons.length ? `Not requested: ${reasons.join(', ')}` : ''
@@ -3067,7 +3073,7 @@ function linkCheckSummary(results) {
 function applyLinkCheckResults(results, ageMs) {
   const map = new Map(results.map((r) => [r.url, r]));
   onpageData.links.details.forEach((l) => { const r = map.get(l.href); if (r) l.checkedStatus = r; });
-  const summary = linkCheckSummary(results);
+  const summary = linkCheckSummary(results, linksOverLimit(onpageData.links.details.map((l) => l.href), results));
   rerender($('link-check-status'), `<p>${escapeHtml(summary)}${ageMs ? ` <span class="muted">(saved ${escapeHtml(formatAge(ageMs))})</span>` : ''}</p>`);
   $('check-broken').textContent = 'Check again';
   renderCheckFilters();
