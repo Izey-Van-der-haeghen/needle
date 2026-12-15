@@ -70,7 +70,7 @@ describe("Settings", () => {
   it("names every use where it says what access to websites is needed for", () => {
     const why = flat(settings.querySelector('section[aria-labelledby="h-access"] p').textContent);
     // One sentence says what it is needed for, and the ones after it name each use.
-    expect(why).toMatch(/^Off by default\. Needle needs it only for requests the tab can't make for it, such as to other websites, and for the side panel to follow your tabs\. /);
+    expect(why).toMatch(/^Off by default\. Needle needs it only for requests the tab can't make for it, such as to other websites\. The side panel also needs it to follow your tabs\. /);
     expect(missing(why, USES)).toEqual([]);
   });
   it("names every request it makes straight to other websites under What Needle reads and sends", () => {
