@@ -73,7 +73,7 @@ Settings shows where to find each key.
 
 **Compare** also checks a release (this page on a staging host against live) and up to 50 pages of one site at once.
 
-**Work the way you like.** Popup or side panel that follows your tabs, a right-click menu, keyboard shortcuts, light and dark theme, an HTML audit report, CSV and Markdown exports, and "what changed since your last audit".
+**Work the way you like.** Popup or side panel (it follows your tabs once you allow access to websites), a right-click menu, keyboard shortcuts, light and dark theme, an HTML audit report, CSV and Markdown exports, and "what changed since your last audit".
 
 **How Needle decides.** Every problem links to its page in [How Needle decides](docs/README.md): when Needle shows it and how to fix it. Where a rule rests on official documentation, its page quotes it with the date it was checked; where it is Needle's own rule or limit, the page says so.
 

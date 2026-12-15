@@ -74,7 +74,7 @@ AI AND INTERNATIONAL
 • Is the page in the XML sitemap? Do the http, https, www and non-www versions end on one URL?
 
 WORK THE WAY YOU LIKE
-• Popup or side panel that follows your tabs; right-click menu to audit a page or compare a linked page
+• Popup or side panel (it follows your tabs once you allow access to websites); right-click menu to audit a page or compare a linked page
 
 PRIVATE BY DEFAULT
 Needle has no server, no analytics and no ads. It installs with no access to websites. It reads the page you open it on and, in the side panel, the next pages you open on the same website in that tab. With access to websites, the side panel also reads each tab you switch to and each page you open in it. Results stay in your browser. It loads other pages, and contacts Google, Bing or DataForSEO, only when you start a check that says so. It asks for access to other websites only when a feature needs it.
@@ -108,7 +108,7 @@ Needle audits the web page in the current tab for search engines, AI search, spe
 **Permission justifications**
 
 - `activeTab`: Needle reads the tab the user opens it on (toolbar button, keyboard shortcut or right-click menu) to audit that page. In the side panel, Chrome keeps this access while the user stays on the same origin in that tab, so Needle also audits the next pages the user opens there; another site or another tab needs a new click or the optional access to websites.
-- `scripting`: inject Needle's page reader into that tab when the user opens Needle on it (in the side panel, also into the next same-origin pages the user opens in that tab), request that site's own files from inside the tab (the page as the server sends it, robots.txt, the sitemap, llms.txt, and, when the user clicks, the home page, its favicon and one made-up address to check how missing pages answer), read the speed measurements the browser recorded for that page, and highlight headings, links or problems on the page when the user asks.
+- `scripting`: inject Needle's page reader into that tab when the user opens Needle on it (in the side panel, also into the next same-origin pages the user opens in that tab, and, with the optional access to websites, into each tab the side panel follows), request that site's own files from inside the tab (the page as the server sends it, robots.txt, the sitemaps it names, llms.txt, and, when the user clicks, the home page, its favicon and one made-up address to check how missing pages answer), read the speed measurements the browser recorded for that page, and highlight headings, links or problems on the page when the user asks.
 - `storage`: keep audit results (5 minutes to 12 hours), the user's history of audited pages, snapshots for "what changed and what was fixed", settings, the user's last inputs and the user's own API credentials on the device.
 - `sidePanel`: show Needle in Chrome's side panel when the user turns that on in Settings, so it can stay open next to the page and audit the next same-origin pages the user opens in that tab or, with the optional access to websites, each tab the user switches to and each page the user opens in it.
 - `contextMenus`: add "Audit this page with Needle" and "Compare this link's page with Needle" to the right-click menu.
