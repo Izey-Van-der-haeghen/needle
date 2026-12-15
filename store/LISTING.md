@@ -37,7 +37,7 @@ ON-PAGE
 • Indexability verdict: HTTP status, redirects (also meta refresh), robots meta and googlebot tags, X-Robots-Tag, robots.txt and canonical, each with a plain-language fix
 • Title and meta description with character count, pixel width and a Google result preview with favicon and site name, plus whether Google may rewrite the title, for the reasons Google names
 • Heading outline with skipped levels, shown on the page if you want
-• Links by page region (header, menu, breadcrumb, main content, sidebar, footer), nofollow, sponsored and ugc, plus an optional check of every link
+• Links by page region (header, menu, breadcrumb, main content, sidebar, footer), nofollow, sponsored and ugc, plus an optional check of whether the links work, up to 2,000 different links
 • Content images: missing alt text, large files, lazy loading above the fold, missing width and height, unclear file names
 • Structured data: JSON-LD checked against Google's required and recommended properties, microdata and RDFa types listed, with suggestions for what to add and starters to paste, filled from what the page shows
 • Hreflang validation, Open Graph and X card previews, word counts
