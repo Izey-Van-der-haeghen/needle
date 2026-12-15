@@ -331,3 +331,27 @@ describe("on the home page, what the page is about isn't the site's own when it 
     expect(entity(p)).toMatchObject({ label: "Organization entity", ok: true, value: "logo · 1 sameAs link" });
   });
 });
+
+// Review round 2, issue 2: an About page is about whoever runs the site, as the home page is; so is the WebSite's
+// about on the home page. Neither got "Add LocalBusiness" or "Organization or Person" on 1.0.3.
+describe("what the About page is about, and on the home page what the WebSite is about, is the site's own", () => {
+  const company = (type) => ({ "@type": type, name: "Company", logo: "https://cdn.example/logo.png", sameAs: ["https://x.example/company"], address: "Veldstraat 1, Gent" });
+  const aboutPage = (about) => ({ ...page([{ "@context": ctx, "@type": "AboutPage", name: "About us", url: `${H}about/`, about }]),
+    url: `${H}about/`, schemaSignals: { hasAddress: true, hasPhone: true } });
+
+  it.each([["an organisation", "Organization"], ["a business", "LocalBusiness"]])("on the About page, %s", (_, type) => {
+    const p = aboutPage(company(type));
+    expect(suggested(p)).not.toContain("LocalBusiness");
+    expect(entity(p)).toMatchObject({ label: "Organization entity", ok: true, value: "logo · 1 sameAs link" });
+  });
+
+  it("but not, on the About page, an organisation at another site", () => {
+    expect(entity(aboutPage({ ...company("Organization"), url: "https://partner.example/" }))).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
+  });
+
+  it("on the home page, the organisation the WebSite is about", () => {
+    const p = page([{ "@context": ctx, "@type": "WebSite", name: "Shop", url: H, about: company("Organization") }]);
+    expect(suggested(p)).not.toContain("Organization or Person");
+    expect(entity(p)).toMatchObject({ label: "Organization entity", ok: true, value: "logo · 1 sameAs link" });
+  });
+});
