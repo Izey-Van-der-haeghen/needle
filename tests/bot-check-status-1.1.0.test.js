@@ -45,8 +45,10 @@ describe("a bot check sent instead of the page", () => {
     expect([v.level, v.verdict]).toEqual(["warn", "Not verified"]);
     expect(v.issues[0]).toEqual({
       msg: `The server sent Needle a bot check (HTTP ${status}) instead of the page`,
-      hint: "Needle checks without cookies, so it got what visitors without cookies get. This doesn't show what crawlers get: they may be let through or shown the check too. URL Inspection in Google Search Console shows what Googlebot gets."
+      hint: "Needle's check sends no cookies and isn't a page visit, so the server may treat it differently from your tab. This doesn't show what crawlers get: they may be let through or shown the check too. URL Inspection in Google Search Console shows what Googlebot gets."
     });
+    // Needle can't know what other visitors get: bot checks judge more than cookies (fix-up round 1).
+    expect(v.issues[0].hint).not.toMatch(/what visitors without cookies get/);
     expect(JSON.stringify(v.issues)).not.toMatch(/Fix the server error|Indexable pages must answer 200/);
     // Indexability counts half, as for any amber verdict, not nothing.
     expect(computeHealthScore(page(), tech).checks.find((c) => c.label === "Indexability").score).toBe(0.5);
