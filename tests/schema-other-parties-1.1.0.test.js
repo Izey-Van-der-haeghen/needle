@@ -161,3 +161,30 @@ describe("an organisation's own location isn't another party; an event's venue i
     expect(contact([event("SportsEvent", { location: { ...at("StadiumOrArena"), telephone: phone } })])).toBe("no about page · no contact");
   });
 });
+
+describe("only the site's own publisher is the site's", () => {
+  const houseId = "https://books.example/#org";
+  const house = { "@type": "Organization", "@id": houseId, name: "Publishing house", logo: "https://books.example/logo.png", sameAs: ["https://x.example/house"] };
+  const graph = (...nodes) => ({ "@context": ctx, "@graph": nodes });
+  const onPage = (url, blocks) => ({ ...page(blocks), url, schemaSignals: {} });
+
+  it("not the publisher of a book the page reviews, given as a node of its own", () => {
+    const book = { "@type": "Book", "@id": `${H}review/#book`, name: "Book", publisher: { "@id": houseId } };
+    const review = { "@type": "Review", reviewBody: "Good", itemReviewed: { "@id": `${H}review/#book` } };
+    const web = { "@type": "WebPage", "@id": `${H}review/`, mentions: { "@id": houseId } };
+    expect(entity(onPage(`${H}review/`, [graph(house, book, review, web)]))).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
+  });
+
+  it("not the publisher of a book a shop sells under that publisher's brand", () => {
+    const product = { "@type": "Product", "@id": `${H}box/#product`, name: "Box set", brand: { "@id": houseId } };
+    const book = { "@type": "Book", name: "Box set", publisher: { "@id": houseId } };
+    expect(entity(onPage(`${H}box/`, [graph(house, product, book)]))).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
+  });
+
+  it("but the publisher of the page itself is, also when an author works for it", () => {
+    const id = `${H}about/#company`;
+    const company = { "@type": "Organization", "@id": id, name: "Company", logo: `${H}logo.png`, sameAs: ["https://x.example/company"] };
+    const web = { "@type": "WebPage", "@id": `${H}news/`, publisher: { "@id": id }, author: { "@type": "Person", name: "Jan Peeters", worksFor: { "@id": id } } };
+    expect(entity(onPage(`${H}news/`, [graph(company, web)]))).toMatchObject({ label: "Organization entity", ok: true, value: "logo · 1 sameAs link" });
+  });
+});
