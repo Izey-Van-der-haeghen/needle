@@ -5,7 +5,7 @@
 // "Updated" are dates of different kinds, and the item that holds the page's h1 is always the page's own.
 // Through the real content.js (tests/helpers/content-harness.js), then lib/dates.js as the popup runs it.
 import { describe, it, expect } from "vitest";
-import { analyze, html } from "./helpers/content-harness.js";
+import { analyze, html, loadContentScript } from "./helpers/content-harness.js";
 import { dateFindings, datesView } from "../lib/dates.js";
 
 const NOW = new Date(2026, 11, 15, 12);
@@ -106,5 +106,46 @@ describe("a long list of other posts", () => {
     const { shown, findings } = await check(`<main><article><h1>Archive</h1><ul>${items}</ul></article></main>`);
     expect(shown).toEqual([]);
     expect(findings).toEqual([]);
+  });
+});
+
+// Merged review R-4: each date asked every li or article around it for an h1, and each miss searched that item's
+// whole subtree again, so the work grew with dates times items, and worse with nested replies. The page's h1 is
+// now looked for once per read. Counted here: the elements under every lookup of "h1" during one read, against the
+// elements on the page.
+describe("the read looks for the page's h1 once, however many dates and items", () => {
+  async function h1Work(body) {
+    let scanned = 0;
+    const setup = (w) => {
+      for (const proto of [w.Element.prototype, w.Document.prototype]) {
+        for (const name of ["querySelector", "querySelectorAll"]) {
+          const orig = proto[name];
+          proto[name] = function (sel) {
+            if (String(sel).trim() === "h1") scanned += this.getElementsByTagName("*").length;
+            return orig.call(this, sel);
+          };
+        }
+      }
+    };
+    const { window, document, send } = await loadContentScript(html(body), { setup });
+    try {
+      await send({ type: "ANALYZE_ONPAGE" });
+      return scanned / document.getElementsByTagName("*").length;
+    } finally {
+      window.close();
+    }
+  }
+  const words = "word ".repeat(30);
+
+  it("600 dated items after the first long paragraph, in an article without the h1", async () => {
+    const items = Array.from({ length: 600 }, (_, n) => `<li><span>${n % 2 ? "Updated" : "Published"}</span> <time datetime="2026-01-01">x</time></li>`).join("");
+    expect(await h1Work(`<main><h1>Post</h1><p>${words}</p><article><ul>${items}</ul></article></main>`)).toBeLessThan(5);
+  });
+
+  it("a reply chain 120 deep, not marked as comments", async () => {
+    let chain = "";
+    for (let n = 0; n < 120; n++) chain += `<li><p>reply ${n}</p><time datetime="2026-01-01">x</time><ul>`;
+    chain += "</ul></li>".repeat(120);
+    expect(await h1Work(`<main><h1>Thread</h1><p>${words}</p><ul>${chain}</ul></main>`)).toBeLessThan(5);
   });
 });

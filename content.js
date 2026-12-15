@@ -836,17 +836,21 @@
    *   each (a list of latest posts, an events list, a grid of post cards). A byline list keeps its dates:
    *   "Published" and "Updated" are two kinds. The item that holds the page's h1 is the page's own.
    * @param {Element} el
-   * @param {{tables: Map<Element, boolean>, lists: Map<Element, Object<string, boolean>>}} seen - per read: each
-   *   table and each list is asked once
+   * @param {{lists: Map<Element, Object<string, boolean>>, holdsH1: Set<Element>|null}} seen - per read: each list
+   *   is asked once, and the elements around the page's h1s are found once (a search of each item for an h1 made
+   *   the work grow with dates times items)
    */
   function inOtherEntries(el, seen) {
-    const table = el.closest("table");
-    if (table) {
-      if (!seen.tables.has(table)) seen.tables.set(table, !table.querySelector("h1"));
-      if (seen.tables.get(table)) return true;
+    if (!seen.holdsH1) {
+      seen.holdsH1 = new Set();
+      for (const h of document.querySelectorAll("h1")) {
+        for (let n = h.parentElement; n && !seen.holdsH1.has(n); n = n.parentElement) seen.holdsH1.add(n);
+      }
     }
+    const table = el.closest("table");
+    if (table && !seen.holdsH1.has(table)) return true;
     for (let item = el.closest(ENTRY_ITEM); item?.parentElement; item = item.parentElement.closest(ENTRY_ITEM)) {
-      if (item.querySelector("h1")) return false;
+      if (seen.holdsH1.has(item)) return false;
       const list = item.parentElement;
       const key = item.localName;
       let byKind = seen.lists.get(list);
@@ -898,7 +902,7 @@
     let unseen = 0;
     let contentH1;
     const contentHasH1 = () => (contentH1 ??= !!document.querySelector('main h1, article h1, [role="main"] h1, [role="article"] h1'));
-    const seen = { tables: new Map(), lists: new Map() };
+    const seen = { lists: new Map(), holdsH1: null };
     const all = document.querySelectorAll(DATE_SEL);
     for (let i = 0; i < all.length && (shown < 3 || unseen < 3); i++) {
       const el = all[i];
