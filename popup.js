@@ -1047,6 +1047,8 @@ async function loadOnpageAndTechnical(forceRefresh = false, { reason } = {}) {
   // And the keyword typed in On-page meanwhile, with its check if it ran (rereadAfterTyping).
   const keptKeyword = reason === 'reread' && $('kw-input')?.value.trim()
     ? { phrase: $('kw-input').value, checked: !!$('kw-result')?.childElementCount } : null;
+  // The redraw takes focus from a control in these tabs: the re-read gives it back once each is drawn (giveFocusBack).
+  const heldFocus = reason === 'reread' ? focusIn([onpagePanel, technicalPanel, $('panel-ai')]) : null;
   rerender(onpagePanel, loading('Reading the page…'));
   drawTechnical(loading('Checking the server…'), keptTry, { waiting: true });
   rerender($('panel-ai'), loading('Checking AI search access…'));
@@ -1128,6 +1130,7 @@ async function loadOnpageAndTechnical(forceRefresh = false, { reason } = {}) {
       if (keptKeyword.checked) checkKeyword({ quiet: true });
     }
   }
+  giveFocusBack(heldFocus, onpagePanel);
 
   const tech = await techPromise;
   if (gen !== auditGen) return;
@@ -1158,6 +1161,8 @@ async function loadOnpageAndTechnical(forceRefresh = false, { reason } = {}) {
     drawTechnical(renderTechnical(technicalData, technicalAge), keptTry);
   }
   afterTechnical.run(hook);
+  // After the robots.txt tester put its own focus back (afterTechnical).
+  giveFocusBack(heldFocus, technicalPanel);
 
   if (onpageData) {
     renderVerdict();
@@ -1166,7 +1171,11 @@ async function loadOnpageAndTechnical(forceRefresh = false, { reason } = {}) {
     // "Checking AI search access…" for good: it says so, with a way to try again.
     const geoDone = loadGEO(gen).catch((e) => {
       if (gen === auditGen) rerender($('panel-ai'), errorBox('The AI checks failed on this page', e?.message || '', `<button type="button" class="primary-btn" data-refresh="onpage">Try again</button>`));
-    }).finally(() => { if (gen === auditGen) $('export-audit-header').hidden = false; });
+    }).finally(() => {
+      if (gen !== auditGen) return;
+      $('export-audit-header').hidden = false;
+      giveFocusBack(heldFocus, $('panel-ai'));
+    });
     const verdict = computeIndexability(onpageData, technicalData);
     const health = computeHealthScore(onpageData, technicalData, snippetPx());
     // One sentence once the server check is in: the verdict and the score, as the screen shows them. The page a
@@ -1196,6 +1205,32 @@ async function loadOnpageAndTechnical(forceRefresh = false, { reason } = {}) {
     if (!provisional) saveToHistory(pageId(withoutTracking(url)), onpageData.title || '', verdict.level, serverAnswered ? health?.score ?? null : null);
     if (serverAnswered) fixTrackerReady = showChanges(health?.score ?? null, gen, geoDone, { recheck, provisional });
   }
+}
+
+/**
+ * Where keyboard focus is inside one of these tab panels (not on the panel itself), for giveFocusBack; else null.
+ * @param {(HTMLElement|null)[]} panels
+ */
+function focusIn(panels) {
+  const el = document.activeElement;
+  const panel = el && panels.find((p) => p && p !== el && p.contains(el));
+  return panel ? { panel, el, id: el.id || '' } : null;
+}
+
+/**
+ * After panel is drawn again: when the redraw took focus from the control in it (focusIn), focus that control again
+ * if it is drawn again (the same id), else the panel, as Refresh keeps focus in the panel. Never when the control
+ * stayed or the reader has put focus somewhere since.
+ * @param {{panel: HTMLElement, el: HTMLElement, id: string}|null} held
+ * @param {HTMLElement|null} panel
+ */
+function giveFocusBack(held, panel) {
+  if (!held || !panel || held.panel !== panel || held.el.isConnected) return;
+  if (document.activeElement && document.activeElement !== document.body) return;
+  const again = held.id ? $(held.id) : null;
+  if (again && panel.contains(again)) again.focus({ preventScroll: true });
+  // A control inside a fold that is closed now can't take focus.
+  if (document.activeElement !== again) panel.focus({ preventScroll: true });
 }
 
 /** The audit's tab as Chrome has it now, to see whether it is still on the audit's address (samePage), or null for a
