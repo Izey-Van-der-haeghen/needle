@@ -14,7 +14,8 @@ import { loadPopup } from "./helpers/popup-harness.js";
 import { rawSnapshot } from "../lib/technical.js";
 import { buildHtmlReport } from "../lib/export.js";
 import { homeFromPage, homeIssues, homeHeadline } from "../lib/site-name.js";
-import { snapshotOf, recordSnapshot } from "../lib/changes.js";
+import { snapshotOf, recordSnapshot, runOf, skipLine } from "../lib/changes.js";
+import { crawlerVerdict } from "../lib/crawler-view.js";
 
 const FX = JSON.parse(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../dev/preview/fixtures/riverside.json"), "utf8"));
 const CLOUDFLARE = '<!DOCTYPE html><html><head><title>Just a moment...</title><meta name="robots" content="noindex,nofollow"></head><body><script>window._cf_chl_opt = {cvId: "3"};</script></body></html>';
@@ -167,5 +168,33 @@ describe("Changed since your audit, when one audit's check was turned away", () 
   it("after a first audit that was turned away, the next one shows no header change", () => {
     const [, next] = audits(busy("noindex"), ok("noarchive"));
     expect(next).toEqual(["HTTP status: 429 → 200"]);
+  });
+});
+
+// A 429 or 503 reached through a redirect: the verdict and Fix this first don't call the redirect the page's, as
+// it is part of that answer. Fix this first's "Not compared" line and "What crawlers without JavaScript get" said
+// "this URL redirected to another page" and "Open the final address to compare". They now give the status, as for
+// the same answer without a redirect.
+describe("a turned-away answer reached through a redirect isn't called a redirect of the page", () => {
+  const END = `${FX.url}busy/`;
+  const tech = (status, html, redirected = true) => ({ status, finalUrl: redirected ? END : FX.url, redirected, headers: {}, raw: rawSnapshot(html, redirected ? END : FX.url) });
+  const line = (t) => skipLine(runOf([], { at: 1, tech: t }).skip);
+
+  it("the fix tracker's line gives the status, as it does without the redirect", () => {
+    expect(line(tech(429, "<html>Too many</html>"))).toBe("Not compared with your last audit: the page answered HTTP 429 this time.");
+    expect(line(tech(503, "<html>Back soon</html>"))).toBe(line(tech(503, "<html>Back soon</html>", false)));
+    expect(line(tech(403, CLOUDFLARE))).toBe("Not compared with your last audit: the server sent a bot check instead of the page.");
+  });
+
+  it("a redirect that ends on a page, or on a plain error, is still a redirect there", () => {
+    expect(line(tech(200, "<html></html>"))).toBe("Not compared with your last audit: this URL redirected to another page.");
+    expect(line(tech(404, "<html><title>Not found</title></html>"))).toBe("Not compared with your last audit: this URL redirected to another page.");
+  });
+
+  it("What crawlers without JavaScript get says the server's answer, not that this address redirects", () => {
+    expect(crawlerVerdict(tech(503, "<html>Back soon</html>"), null, null)).toMatchObject({ reason: "status", sentence: "The server answered HTTP 503, so it sent an error page. There is nothing to compare." });
+    expect(crawlerVerdict(tech(429, "<html>Too many</html>"), null, null).reason).toBe("status");
+    expect(crawlerVerdict(tech(200, "<html></html>"), null, null).reason).toBe("redirect");
+    expect(crawlerVerdict(tech(404, "<html></html>"), null, null).reason).toBe("redirect");
   });
 });
