@@ -50,7 +50,7 @@ describe("the other checks of a page's current state", () => {
   });
 
   it("the http/https and www versions are requested past the browser's cache (a cached 301 would hide a redirect fix)", async () => {
-    const calls = record((url) => ({ status: 200, url: "https://www.example.com/", body: null }));
+    const calls = record(() => ({ status: 200, url: "https://www.example.com/", body: null }));
     await checkHostVariants("https://www.example.com/page");
     expect(calls).toEqual([
       "GET http://example.com/ no-store", "GET http://www.example.com/ no-store",
