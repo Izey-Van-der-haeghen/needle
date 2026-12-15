@@ -88,7 +88,7 @@ Settings shows where to find each key.
 
 - Needle reads the page in the tab you open it on, when you open it. In the side panel, with access to websites allowed, it also audits each tab you switch to and each page you open in it while the panel is open. It never reads tabs in the background, what is typed in form fields, or passwords.
 - It loads other pages only when you start a check that says so, such as Compare or the link check, and without your cookies.
-- Results, history and your API keys stay in Chrome on your device. Keys are never synced.
+- Results, history and your API keys are stored in Chrome on your device. Keys are never synced, and go only to the service they belong to, when you use it.
 - A page address leaves your browser only when you start a check that sends it: to Google (PageSpeed, Chrome UX Report), Microsoft (Bing Webmaster Tools) or DataForSEO, each with your own key or login. Links to other tools open them with the page address, only when you click.
 - The full policy: [izey.dev/needle/privacy](https://izey.dev/needle/privacy/).
 

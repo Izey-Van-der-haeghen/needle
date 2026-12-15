@@ -10,8 +10,8 @@ const read = (f) => readFileSync(path.join(ROOT, f), "utf8");
 const policy = read("privacy.html").replace(/\s+/g, " ");
 const item = (name) => policy.match(new RegExp(`<li><strong>${name}</strong>(.*?)</li>`))?.[1] || "";
 
-it("is dated 12 December 2026", () => {
-  expect(policy).toContain("Last updated: 12 December 2026");
+it("is dated 15 December 2026", () => {
+  expect(policy).toContain("Last updated: 15 December 2026");
 });
 
 it("says which images Needle and the report don't load, that redirects and public names that lead to the local network still load, and that cookies may go along", () => {
@@ -100,4 +100,23 @@ it("names every use of access to websites, and the links that carry no page addr
     expect(access).toContain(use);
   }
   expect(policy).toContain(`its rule pages ("Learn more") and its source code on GitHub, also open only when you click them, and carry no page address.`);
+});
+
+// Final check of 15 December 2026 (R2M-3): API keys leave the device with every check that uses them (PageSpeed and
+// the Chrome UX Report get the Google key in the address, Bing its key, DataForSEO the login in a header), and Chrome
+// may sync the preferences. The policy said the keys leave the device only in a settings file, and that everything
+// it stores "stays" on the device; Settings and the README said the keys "stay" there.
+it("says where API keys go and that preferences may sync, in the policy, Settings and the README", () => {
+  const stores = policy.match(/<h2>What Needle stores, and where<\/h2>(.*?)<\/section>/)?.[1] || "";
+  expect(stores).toContain("<p>Everything below is stored in Chrome on your device:</p>");
+  expect(stores).not.toContain("Everything below stays");
+  const keys = item("Your API credentials");
+  expect(keys).toContain("They are stored on this device only and are not synced to your Google account.");
+  expect(keys).toContain("They leave it only to go to the service they belong to, when you start a check that uses them or test them in Settings, or in a settings file you download yourself.");
+  expect(item("Preferences")).toContain("Chrome may sync these with your Google account if you use Chrome sync.");
+  const settings = read("options.html").replace(/\s+/g, " ");
+  expect(settings).toContain("<li>Results, history and your API keys are stored in this browser, on this device. Your keys are never synced, and go only to the service they belong to, when you use it.</li>");
+  const readme = read("README.md");
+  expect(readme).toContain("- Results, history and your API keys are stored in Chrome on your device. Keys are never synced, and go only to the service they belong to, when you use it.");
+  for (const text of [settings, readme]) expect(text).not.toMatch(/API keys stay in/);
 });
