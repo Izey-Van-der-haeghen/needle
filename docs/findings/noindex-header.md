@@ -25,7 +25,7 @@ As Needle shows it, case by case:
 
 ## When Needle shows it
 
-Needle requests the page again and reads its `X-Robots-Tag` HTTP header. It shows this finding when the header says `noindex` or `none` for all crawlers or for googlebot, or has an `unavailable_after` date that has passed on the day of the audit. The title says which.
+Needle requests the page again and reads its `X-Robots-Tag` HTTP header. It shows this finding when the header says `noindex` or `none` for all crawlers or for googlebot, or has an `unavailable_after` date that has passed on the day of the audit. The title says which. Needle reads RFC 822, RFC 850 and ISO 8601 dates, the formats Google names, and other widely used ones such as "December 31, 2027". A date without a year, or one Needle can't read, counts as no date, as Google ignores the rule without a valid date.
 
 The header doesn't show in the page source, so it is easy to miss: a server, CDN or security plugin can add it to every page. A noindex in the header for bingbot only gives [The page tells Bing not to index it](noindex-bing.md) instead; the same rule in a meta tag gives [noindex in the robots meta tag](noindex-meta.md).
 
@@ -42,3 +42,4 @@ While the header says noindex, Needle leaves out the findings that only matter i
 - Google Search Central, [Robots meta tag, data-nosnippet, and X-Robots-Tag specifications](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag): “The X-Robots-Tag can be used as an element of the HTTP header response for a given URL.” Checked 11 December 2026.
 - Google Search Central, [Robots meta tag, data-nosnippet, and X-Robots-Tag specifications](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag): “Rules specified without a user agent are valid for all crawlers.” Checked 11 December 2026.
 - Google Search Central, [Block Search indexing with noindex](https://developers.google.com/search/docs/crawling-indexing/block-indexing): “Google will drop that page entirely from Google Search results, regardless of whether other sites link to it.” Checked 11 December 2026.
+- Google Search Central, [Robots meta tag, data-nosnippet, and X-Robots-Tag specifications](https://developers.google.com/search/docs/crawling-indexing/robots-meta-tag), on unavailable_after: “The date/time must be specified in a widely adopted format including, but not limited to RFC 822, RFC 850, and ISO 8601. The rule is ignored if no valid date/time is specified.” Checked 15 December 2026.
