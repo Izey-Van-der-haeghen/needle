@@ -1,8 +1,9 @@
 // Final check of 1.1.0, R2G-D1: "1 problem with the page's dates" came from other posts' and events' dates. Only
 // the page's own dates count, so Needle leaves out the dates of a list of other posts or events: the WordPress
 // Latest Posts block, a table, and a list or a grid in which two or more items each show words of their own and a
-// date of the same kind (each a published date, or each a date without a label). A byline list keeps its dates:
-// "Published" and "Updated" are dates of different kinds, an item that shows only its date is a line of the byline,
+// date of the same kind (each a published date, or each a date without a label), or three or more items each show
+// only a date of the same kind. A byline list keeps its dates: "Published" and "Updated" are dates of different
+// kinds, one or two items that show only their date (perhaps with an icon or a time of day) are lines of the byline,
 // and the item that holds the page's h1 is always the page's own.
 // Through the real content.js (tests/helpers/content-harness.js), then lib/dates.js as the popup runs it.
 import { describe, it, expect } from "vitest";
@@ -50,7 +51,12 @@ describe("dates of other posts and events aren't the page's", () => {
       <li><time datetime="2027-03-05">5 March 2027</time></li></ul><p>${LONG}</p></article></main>`,
     "a list of past sessions, each only a date": `<main><article><h1>Bike care course</h1><p>Past sessions:</p><ul>
       <li><time datetime="2025-01-15">15 January 2025</time></li><li><time datetime="2025-02-10">10 February 2025</time></li>
-      <li><time datetime="2025-03-05">5 March 2025</time></li></ul><p>${LONG}</p></article></main>`
+      <li><time datetime="2025-03-05">5 March 2025</time></li></ul><p>${LONG}</p></article></main>`,
+    "a list of sessions, each a date and a time of day": `<main><article><h1>Bike care course</h1><ul>
+      <li><time datetime="2027-01-15">15 January 2027</time>, 19:00</li><li><time datetime="2027-02-10">10 February 2027</time>, 19:00</li>
+      <li><time datetime="2027-03-05">5 March 2027</time>, 19:00</li></ul><p>${LONG}</p></article></main>`,
+    "an events list of two, each with a name": `<main><article><h1>Agenda</h1><ul><li>Open day <time datetime="2027-01-15">15 January</time></li>
+      <li>Fair <time datetime="2027-02-10">10 February</time></li></ul></article></main>`
   };
   for (const [name, body] of Object.entries(cases)) {
     it(name, async () => {
@@ -98,7 +104,13 @@ describe("the page's own dates stay", () => {
     "without labels": `<ul class="post-meta"><li><time datetime="2023-05-01">1 May 2023</time></li><li><time datetime="2026-11-20">20 Nov 2026</time></li></ul>`,
     "with the entry-date class on both": `<ul class="post-meta"><li><time class="entry-date" datetime="2023-05-01">1 May 2023</time></li><li><time class="entry-date" datetime="2026-11-20">20 Nov 2026</time></li></ul>`,
     "with icons, one an SVG with a title": `<ul class="post-meta"><li class="meta-date"><i class="icon-calendar" aria-hidden="true"></i> <time datetime="2023-05-01">1 May 2023</time></li>
-      <li class="meta-mod-date"><svg aria-hidden="true"><title>Calendar</title><path d="M0 0h1"/></svg> · <time datetime="2026-11-20">20 Nov 2026</time></li></ul>`
+      <li class="meta-mod-date"><svg aria-hidden="true"><title>Calendar</title><path d="M0 0h1"/></svg> · <time datetime="2026-11-20">20 Nov 2026</time></li></ul>`,
+    // Review of the merged fixes: an icon font draws its icon from a word hidden from screen readers, and a time of
+    // day has digits only; neither is a title or a name.
+    "with icon-font icons drawn from words": `<ul class="post-meta"><li><span class="material-icons" aria-hidden="true">event</span><time datetime="2023-05-01">1 May 2023</time></li>
+      <li><span class="material-icons" aria-hidden="true">history</span><time datetime="2026-11-20">20 Nov 2026</time></li></ul>`,
+    "with a time of day after each date": `<ul class="post-meta"><li><time datetime="2023-05-01">1 May 2023</time>, 10:00</li>
+      <li><time datetime="2026-11-20">20 Nov 2026</time>, 14:00</li></ul>`
   };
   for (const [name, list] of Object.entries(BYLINES)) {
     it(`a byline list ${name} keeps both dates`, async () => {

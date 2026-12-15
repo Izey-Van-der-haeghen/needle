@@ -832,17 +832,20 @@
 
   /** A byline shows at most this many lines that are only a date: the published and the updated date. */
   const BYLINE_ONLY_DATES = 2;
-  /** Text that isn't an item's own words: its dates, and an icon's title or a script. */
-  const NOT_OWN_WORDS = `${DATE_SEL}, svg, script, style, noscript`;
   /**
-   * Whether a list item shows a letter or a digit outside its dates: the title or the name that an item of other
-   * posts or events has, and a line of the page's byline ("1 May 2023", an icon and a date) doesn't.
+   * Text that isn't an item's own words: its dates, an icon's title, the word an icon font draws its icon from
+   * (hidden from screen readers), and a script.
+   */
+  const NOT_OWN_WORDS = `${DATE_SEL}, svg, script, style, noscript, [aria-hidden="true"]`;
+  /**
+   * Whether a list item shows a letter outside its dates: the title or the name that an item of other posts or
+   * events has, and a line of the page's byline ("1 May 2023", an icon and a date, a date and "10:00") doesn't.
    * Reads the item only, without its dates, and stops at the first such text.
    */
   function hasOwnWords(item) {
     const skip = (n) => (n.nodeType !== 1 ? NodeFilter.FILTER_ACCEPT : n.matches(NOT_OWN_WORDS) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP);
     const walk = document.createTreeWalker(item, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, { acceptNode: skip });
-    for (let t = walk.nextNode(); t; t = walk.nextNode()) if (/[\p{L}\p{N}]/u.test(t.data)) return true;
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) if (/\p{L}/u.test(t.data)) return true;
     return false;
   }
 
