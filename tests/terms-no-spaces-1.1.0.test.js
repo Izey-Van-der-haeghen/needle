@@ -42,6 +42,23 @@ describe("the keyword check on text without spaces between words", () => {
     expect(countPhrase("東京都のホテル", "東京")).toBe(1);
   });
 
+  // Thai tone and vowel marks and Japanese voicing marks are spelling, not accents: without them, other words match.
+  it("keeps Thai tone and vowel marks and Japanese voicing marks", () => {
+    expect(countPhrase("ข้าวขาว", "ข้าว")).toBe(1); // rice, white: "rice" once
+    expect(countPhrase("ข่าวล่าสุด", "ข้าว")).toBe(0); // latest news: no "rice"
+    expect(countPhrase("กินข้าว", "กัน")).toBe(0); // eat rice: no "together"
+    expect(countPhrase("ダブルベッドの部屋", "ヘッド")).toBe(0); // double-bed room: no "head"
+    expect(countPhrase("ダブルベッドの部屋", "ベッド")).toBe(1);
+    const thai = { url: "https://example.th/", title: "", description: "", headings: [], images: [] };
+    const main = places(keywordPlacement("ขาว", thai, "ข้าวหอมมะลิ ข้าวกล้อง ข้าวเหนียว"))["Main content"]; // no "white"
+    expect([main.found, main.detail]).toEqual([false, "0 times, 0% of words"]);
+  });
+
+  it("a Latin word next to Japanese text still matches without its accents", () => {
+    expect(countPhrase("Caféのメニュー", "cafe")).toBe(1);
+    expect(countPhrase("ＨＯＴＥＬとホテル", "ホテル")).toBe(1);
+  });
+
   it("a Latin keyword next to Japanese text", () => {
     expect(countPhrase("iPhoneを安く買う", "iPhone")).toBe(1);
     expect(countPhrase("iPhoneを安く買う方法とiPhoneの選び方", "iphone")).toBe(2);
