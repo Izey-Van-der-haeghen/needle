@@ -114,3 +114,14 @@ describe("who may run the site still counts", () => {
     expect(entity(p)).toMatchObject({ label: "Organization entity", ok: true });
   });
 });
+
+describe("another party under the older names schema.org replaced", () => {
+  it.each([
+    ["an event's attendees (attendees, now attendee)", event("BusinessEvent", { attendees: named("Corporation", "Visitor") })],
+    ["a film's cast (actors, now actor)", { "@context": ctx, "@type": "Movie", name: "Film", actors: named("TheaterGroup", "Troupe") }]
+  ])("%s", (_, block) => {
+    const p = page([block, { "@context": ctx, "@type": "WebSite", name: "Site", url: H }], { hasAddress: true, hasPhone: true });
+    expect(suggested(p)).toEqual(expect.arrayContaining(["Organization or Person", "LocalBusiness"]));
+    expect(entity(p)).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
+  });
+});
