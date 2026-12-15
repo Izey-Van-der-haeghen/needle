@@ -14,6 +14,7 @@ import { loadPopup } from "./helpers/popup-harness.js";
 import { rawSnapshot } from "../lib/technical.js";
 import { buildHtmlReport } from "../lib/export.js";
 import { homeFromPage, homeIssues, homeHeadline } from "../lib/site-name.js";
+import { snapshotOf, recordSnapshot } from "../lib/changes.js";
 
 const FX = JSON.parse(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../dev/preview/fixtures/riverside.json"), "utf8"));
 const CLOUDFLARE = '<!DOCTYPE html><html><head><title>Just a moment...</title><meta name="robots" content="noindex,nofollow"></head><body><script>window._cf_chl_opt = {cvId: "3"};</script></body></html>';
@@ -127,5 +128,44 @@ describe("the home page check on the home page itself", () => {
   it("a home page that answered 200 with X-Robots-Tag noindex still is", () => {
     const home = homeFromPage(onpage, tech(200, "<html></html>", { "x-robots-tag": "noindex" }));
     expect(homeIssues(home, { pageUrl: HOME }).noindex).toBe(true);
+  });
+});
+
+// "Changed since your audit" keeps the X-Robots-Tag of each audit. A turned-away answer's header isn't the page's: it
+// used to read as the page's header added ("(empty) → noindex, noarchive"), and as removed on the next normal audit.
+// It is now no change either way, and the next audit is compared with the last header Needle could verify.
+describe("Changed since your audit, when one audit's check was turned away", () => {
+  const onpage = { title: "T", description: "D", headings: [], robots: "", lang: "en", schema: [], hreflang: [], images: [], mainContentWordCount: 600 };
+  const ok = (xrt) => ({ status: 200, headers: xrt ? { "x-robots-tag": xrt } : {}, raw: rawSnapshot("<html></html>", FX.url) });
+  const busy = (xrt) => ({ status: 429, headers: { "x-robots-tag": xrt }, raw: rawSnapshot("<html>Too many</html>", FX.url) });
+  /** The changes each audit shows, in order. */
+  const audits = (...techs) => {
+    let store = {};
+    return techs.map((t, i) => {
+      const r = recordSnapshot(store, FX.url, snapshotOf(onpage, t, 80), 1000 * (i + 1));
+      store = r.store;
+      return r.changes.map((c) => `${c.label}: ${c.before ?? ""} → ${c.after ?? ""}`);
+    });
+  };
+
+  it("a turned-away answer's header isn't recorded as the page's", () => {
+    expect(snapshotOf(onpage, busy("noindex")).xRobotsTag).toBeNull();
+    expect(snapshotOf(onpage, ok("noindex")).xRobotsTag).toBe("noindex");
+  });
+
+  it("its header is no change, when it comes or after it; the status is", () => {
+    const [, during, after] = audits(ok(""), busy("noindex, noarchive"), ok(""));
+    expect(during).toEqual(["HTTP status: 200 → 429"]);
+    expect(after).toEqual(["HTTP status: 429 → 200"]);
+  });
+
+  it("a change in the page's own header across it still shows, from the last header Needle could verify", () => {
+    const [, , after] = audits(ok("noindex"), busy("noarchive"), ok(""));
+    expect(after).toEqual(["HTTP status: 429 → 200", "X-Robots-Tag: noindex → "]);
+  });
+
+  it("after a first audit that was turned away, the next one shows no header change", () => {
+    const [, next] = audits(busy("noindex"), ok("noarchive"));
+    expect(next).toEqual(["HTTP status: 429 → 200"]);
   });
 });
