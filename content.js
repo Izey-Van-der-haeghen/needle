@@ -792,7 +792,10 @@
   // Dates that aren't the article's: menus, sidebars, footers, comments and other posts (WordPress's Query Loop
   // and Latest Posts block). Tables, lists and grids of other posts or events: inOtherEntries.
   const NOT_THE_ARTICLE = 'nav, [role="navigation"], aside, [role="complementary"], footer, [role="contentinfo"], .wp-block-query, .wp-block-post-template, .wp-block-latest-posts';
-  /** The items of a list or a grid: other posts or events when two or more of them show a date of one kind. */
+  /**
+   * The items of a list or a grid: other posts or events when two or more of them show words of their own and a date
+   * of one kind, or three or more show only a date of one kind (inOtherEntries).
+   */
   const ENTRY_ITEM = "li, article";
 
   /** The words just before a date, within its line: the text of its previous siblings, or its wrapper's. */
@@ -827,6 +830,8 @@
     return { role, label, text, props };
   }
 
+  /** A byline shows at most this many lines that are only a date: the published and the updated date. */
+  const BYLINE_ONLY_DATES = 2;
   /** Text that isn't an item's own words: its dates, and an icon's title or a script. */
   const NOT_OWN_WORDS = `${DATE_SEL}, svg, script, style, noscript`;
   /**
@@ -849,8 +854,9 @@
    *   date and words of their own (hasOwnWords: a title, a name), each date of the same kind (each a published
    *   date, or each a date without a label), by the first date in each (a list of latest posts, an events list, a
    *   grid of post cards). A byline list keeps its dates: "Published" and "Updated" are two kinds, and an item that
-   *   shows only its date is a line of the byline (merged review DIFF-2). The item that holds the page's h1 is the
-   *   page's own.
+   *   shows only its date is a line of the byline (merged review DIFF-2), up to BYLINE_ONLY_DATES of them: more
+   *   items that show only a date of one kind are other dates too (the sessions of a course). The item that holds
+   *   the page's h1 is the page's own.
    * @param {Element} el
    * @param {{lists: Map<Element, Object<string, boolean>>, holdsH1: Set<Element>|null}} seen - per read: each list
    *   is asked once, and the elements around the page's h1s are found once (a search of each item for an h1 made
@@ -872,13 +878,15 @@
       let byKind = seen.lists.get(list);
       if (!byKind) seen.lists.set(list, (byKind = {}));
       if (!Object.hasOwn(byKind, key)) {
-        const kinds = [];
+        const withWords = [];
+        const onlyDates = [];
         for (const c of list.children) {
           if (c.localName !== key) continue;
           const d = c.querySelector(DATE_SEL);
-          if (d && hasOwnWords(c)) kinds.push(dateRole(d, !d.matches("meta, link")).role);
+          if (d) (hasOwnWords(c) ? withWords : onlyDates).push(dateRole(d, !d.matches("meta, link")).role);
         }
-        byKind[key] = kinds.length >= 2 && kinds.every((k) => k === kinds[0]);
+        const oneKind = (roles, min) => roles.length >= min && roles.every((r) => r === roles[0]);
+        byKind[key] = oneKind(withWords, 2) || oneKind(onlyDates, BYLINE_ONLY_DATES + 1);
       }
       if (byKind[key]) return true;
     }

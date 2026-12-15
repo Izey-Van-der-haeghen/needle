@@ -42,7 +42,15 @@ describe("dates of other posts and events aren't the page's", () => {
       <article class="post"><h2><a href="/b/">B</a></h2><time class="entry-date published" datetime="2026-12-01">1 dec</time></article></div></main>`,
     "a grid of post cards with a byline list in each": `<main><h1>Blog</h1><div class="grid">
       <article><h2>A</h2><ul class="meta"><li>By Jan</li><li><time datetime="2026-12-10">10 dec</time></li></ul></article>
-      <article><h2>B</h2><ul class="meta"><li>By An</li><li><time datetime="2026-12-01">1 dec</time></li></ul></article></div></main>`
+      <article><h2>B</h2><ul class="meta"><li>By An</li><li><time datetime="2026-12-01">1 dec</time></li></ul></article></div></main>`,
+    // Review of the merged fixes: a byline has at most a published and an updated date, so three or more items that
+    // show only a date of one kind are other dates, such as the sessions of a course.
+    "a list of a course's next sessions, each only a date": `<main><article><h1>Bike care course</h1><p>Next sessions:</p><ul>
+      <li><time datetime="2027-01-15">15 January 2027</time></li><li><time datetime="2027-02-10">10 February 2027</time></li>
+      <li><time datetime="2027-03-05">5 March 2027</time></li></ul><p>${LONG}</p></article></main>`,
+    "a list of past sessions, each only a date": `<main><article><h1>Bike care course</h1><p>Past sessions:</p><ul>
+      <li><time datetime="2025-01-15">15 January 2025</time></li><li><time datetime="2025-02-10">10 February 2025</time></li>
+      <li><time datetime="2025-03-05">5 March 2025</time></li></ul><p>${LONG}</p></article></main>`
   };
   for (const [name, body] of Object.entries(cases)) {
     it(name, async () => {
