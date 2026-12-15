@@ -125,3 +125,24 @@ describe("another party under the older names schema.org replaced", () => {
     expect(entity(p)).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
   });
 });
+
+describe("the publisher of another work isn't the site's organisation", () => {
+  const jan = { "@type": "Person", name: "Jan Peeters", sameAs: ["https://github.example/jan"] };
+  const paper = { "@type": "ScholarlyArticle", name: "Paper", publisher: named("Organization", "Journal") };
+  const interview = { "@type": "NewsArticle", headline: "Interview", publisher: named("NewsMediaOrganization", "Paper") };
+
+  it("of a paper a blog post cites (citation)", () => {
+    const post = { "@context": ctx, "@type": "BlogPosting", headline: "Post", author: jan, citation: paper };
+    expect(entity(page([post]))).toMatchObject({ label: "Person entity", ok: true, value: "1 sameAs link" });
+  });
+
+  it("of an interview with the site's owner (subjectOf)", () => {
+    const profile = { "@context": ctx, "@type": "ProfilePage", mainEntity: { ...jan, url: H, subjectOf: interview } };
+    expect(entity(page([profile]))).toMatchObject({ label: "Person entity", ok: true, value: "1 sameAs link" });
+  });
+
+  it("nor in the Organization or Person suggestion", () => {
+    expect(suggested(page([{ "@context": ctx, "@type": "BlogPosting", headline: "Post", author: "Jan Peeters", citation: paper }]))).toContain("Organization or Person");
+    expect(suggested(page([{ "@context": ctx, "@type": "WebPage", name: "Home", subjectOf: interview }]))).toContain("Organization or Person");
+  });
+});
