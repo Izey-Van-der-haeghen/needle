@@ -7,6 +7,7 @@
 // every AI product "kept out": Needle says the server turned its check away and what that does and doesn't mean.
 // A plain 404, 410 or 500 stays an error.
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
 import { rawSnapshot } from "../lib/technical.js";
 import { computeIndexability, computeHealthScore } from "../lib/popup-compute.js";
 import { collectFindings } from "../lib/findings.js";
@@ -134,5 +135,19 @@ describe("a site's own Access denied page is no bot check", () => {
   it.each([["Akamai's Access Denied page, with its reference", AKAMAI], ["Cloudflare's Access denied page (error 1020)", CLOUDFLARE_1020]])("%s is a bot check: Not verified", (_, html) => {
     const tech = techFor(403, html);
     expect([computeIndexability(page(), tech).verdict, httpError(tech).severity, ai(tech).counts.unknown]).toEqual(["Not verified", "medium", 10]);
+  });
+});
+
+describe("docs/scores.md says which answers make the verdict Not verified", () => {
+  const lines = readFileSync(new URL("../docs/scores.md", import.meta.url), "utf8").split("\n");
+  it("the warning line names a bot check, 429 and 503 on Needle's check as Not verified", () => {
+    const line = lines.find((l) => l.includes('"Not verified"'));
+    expect(line).toMatch(/bot check/);
+    expect(line).toMatch(/429/);
+    expect(line).toMatch(/503/);
+  });
+  it("the Not indexable line no longer says any HTTP error makes it", () => {
+    const line = lines.find((l) => l.includes('"Not indexable"') && l.startsWith("- "));
+    expect(line).not.toMatch(/\(an HTTP error,/);
   });
 });
