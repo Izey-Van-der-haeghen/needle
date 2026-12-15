@@ -77,6 +77,19 @@ describe("a byline with the date or a status word before the name", () => {
     }
   });
 
+  // A newsroom after a status word that bylineName keeps ("Gepubliceerd door", "Published by") is a newsroom, as
+  // before the status-word check: To fill in must not invite typing "de redactie" as a person (review of 15
+  // December 2026).
+  it("a newsroom, the editors or the admin after a status word still gets the newsroom reason", () => {
+    for (const b of ["Gepubliceerd door de redactie", "Geplaatst door redactie", "Bijgewerkt door de redactie", "Published by Staff",
+      "Published by the editors", "Veröffentlicht von der Redaktion", "Publicado por la redacción", "Pubblicato dalla redazione",
+      "Updated by Newsroom", "Last updated by Admin"]) {
+      const s = article(b);
+      expect(isPlaceholder(s.json.author.name), b).toBe(true);
+      expect(authorWhy(s), b).toBe(ORG_WHY);
+    }
+  });
+
   it("end to end: content.js's byline 'Posted by <a>Jane Doe</a>' fills Jane Doe", async () => {
     const d = await analyze(html(`<main><article><h1>Fietsen onderhouden in de winter</h1>
       <p class="byline">Posted by <a rel="author" href="/author/jane/">Jane Doe</a></p>
