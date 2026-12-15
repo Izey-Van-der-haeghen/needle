@@ -149,9 +149,12 @@ let rereadDeferred = null;
 // The last fresh read of the page on screen: its document's token (content.js) and whether it had loaded. A read
 // again of that same document once loaded would find nothing new (rereadIfNewDocument).
 let lastRead = null;
-// The checks the reader started (whileChecking) that are still running, and what runs once the last has ended: the
-// view's read once its page has loaded waits for them (rereadAfterChecks).
-const checksRunning = new Set();
+// The checks the reader started (whileChecking) that are still running, each with the ticket of the audit it was
+// started on, and what runs once the last of the audit on screen has ended: the view's read once its page has loaded
+// waits for them (rereadAfterChecks). A check of an earlier audit (before Refresh, or on another tab in the side
+// panel) drops its answer, so nothing waits for it.
+const checksRunning = new Map();
+const checkOfThisAudit = () => [...checksRunning.values()].some((ticket) => !ticket.stale);
 let afterChecks = null;
 // Side panel: each tab's last onUpdated status ('loading' once a navigation has started its new page, 'complete' once
 // the tab has loaded). onUpdated says 'complete' once per navigation.
@@ -784,7 +787,7 @@ function readAgainLoaded(now) {
  */
 async function rereadIfNewDocument() {
   const last = lastRead;
-  if (last?.doc && (last.loaded || checksRunning.size)) {
+  if (last?.doc && (last.loaded || checkOfThisAudit())) {
     const gen = auditGen;
     const tab = currentTab;
     const reply = await safeSendTabMessage(tab.id, { type: 'READY_STATE' }).catch(() => null);
@@ -796,11 +799,12 @@ async function rereadIfNewDocument() {
 
 /**
  * The document on screen has loaded while a check the reader started on it runs (whileChecking): read again now, the
- * check's answer would be dropped (its audit is over). The read waits until the last such check has ended, then runs
- * if this audit is still the one on screen; the re-read keeps the answer (hook.kept). Returns whether it waits.
+ * check's answer would be dropped (its audit is over). The read waits until the last such check of this audit has
+ * ended, then runs if this audit is still the one on screen; the re-read keeps the answer (hook.kept). Returns whether
+ * it waits.
  */
 function rereadAfterChecks() {
-  if (!checksRunning.size) return false;
+  if (!checkOfThisAudit()) return false;
   const gen = auditGen;
   const tg = tabGen;
   afterChecks = () => { if (gen === auditGen && tg === tabGen) rereadIfNewDocument(); };
@@ -814,10 +818,10 @@ function rereadAfterChecks() {
  */
 function whileChecking(run) {
   const p = Promise.resolve(run);
-  checksRunning.add(p);
+  checksRunning.set(p, auditTicket());
   const done = () => {
     checksRunning.delete(p);
-    if (checksRunning.size || !afterChecks) return;
+    if (checkOfThisAudit() || !afterChecks) return;
     const next = afterChecks;
     afterChecks = null;
     next();
