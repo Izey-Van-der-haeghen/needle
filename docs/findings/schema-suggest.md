@@ -20,11 +20,11 @@ The title names the structured data worth adding, and the explanation gives the 
 Needle shows this finding when the page lacks structured data that it treats as high priority for the kind of page:
 
 - **WebSite** on the site's root address, so Google can show the site name;
-- **Organization or Person** on the home page, when neither says who runs the site. Any schema.org type under Organization counts, such as LocalBusiness, HairSalon, AccountingService, MedicalClinic or GovernmentOrganization;
+- **Organization or Person** on the home page, when neither says who runs the site. Any schema.org type under Organization counts, such as LocalBusiness, HairSalon, AccountingService, MedicalClinic or GovernmentOrganization. An event's performers, competitors and teams don't: a band or a team that plays at a venue doesn't run the venue's site;
 - **BreadcrumbList** when readers see a breadcrumb trail of 2 to 12 crumbs (more is a menu), the trail its starter is filled from, and the page isn't the home page. A trail hidden at the window's width, a single back link, and a wrapper around the whole page with "breadcrumb" in its class name don't count;
 - **Article** when an `<article>` element has a date or a byline, no Article markup of any kind is there, and the page isn't marked as a profile, about, contact, collection, list or search-results page. Any type under Article in schema.org counts, such as BlogPosting, NewsArticle, TechArticle, LiveBlogPosting or ScholarlyArticle, in JSON-LD or microdata: a second Article block would make two articles of one page. A work the page only cites or mentions isn't the page's own.
 
-The title names what is worth adding and the explanation gives the reason for the first one. Lower-priority ideas (VideoObject, LocalBusiness, AggregateRating, Recipe) are in the Structured data card only. LocalBusiness is suggested only when no type under Organization is there, and AggregateRating only when no kind of review or rating is.
+The title names what is worth adding and the explanation gives the reason for the first one. Lower-priority ideas (VideoObject, LocalBusiness, AggregateRating, Recipe) are in the Structured data card only. LocalBusiness is suggested only when no type under Organization is there, other than an event's performers and teams, and AggregateRating only when no kind of review or rating is.
 
 ## How to fix it
 
