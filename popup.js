@@ -144,7 +144,8 @@ let readAgainWhenLoaded = false;
 let provisionalReads = false;
 // probeLoad's round, counted: each waitForLoad ends the one before.
 let loadProbe = 0;
-// The page has loaded while the reader types in "Check a keyword": the box its re-read waits on (rereadAfterTyping).
+// A re-read that waits while the reader types in "Check a keyword" (waitWhileTyping): {box, then, stale}, the box it
+// waits on, what runs once they leave it, and whether that is stale by then.
 let rereadDeferred = null;
 // The last fresh read of the page on screen: its document's token (content.js) and whether it had loaded. A read
 // again of that same document once loaded would find nothing new (rereadIfNewDocument).
@@ -800,14 +801,18 @@ async function rereadIfNewDocument() {
 /**
  * The document on screen has loaded while a check the reader started on it runs (whileChecking): read again now, the
  * check's answer would be dropped (its audit is over). The read waits until the last such check of this audit has
- * ended, then runs if this audit is still the one on screen; the re-read keeps the answer (hook.kept). Returns whether
- * it waits.
+ * ended, then runs if this audit is still the one on screen, once the reader isn't typing in "Check a keyword"
+ * (waitWhileTyping); the re-read keeps the answer (hook.kept). Returns whether it waits.
  */
 function rereadAfterChecks() {
   if (!checkOfThisAudit()) return false;
   const gen = auditGen;
   const tg = tabGen;
-  afterChecks = () => { if (gen === auditGen && tg === tabGen) rereadIfNewDocument(); };
+  const stale = () => gen !== auditGen || tg !== tabGen;
+  afterChecks = () => {
+    if (stale()) return;
+    if (!waitWhileTyping(rereadIfNewDocument, stale)) rereadIfNewDocument();
+  };
   return true;
 }
 
@@ -831,31 +836,49 @@ function whileChecking(run) {
 }
 
 /**
- * The reader is typing in "Check a keyword": the re-read (readAgainLoaded) would redraw On-page under them, and a
- * digit typed meanwhile would reach the tab shortcuts. It waits until they leave the box, then runs if this audit is
- * still the one on screen and still waits for its page; the phrase and its check carry over (loadOnpageAndTechnical).
- * Only while the reader can be typing: the box stays the focused element of a side panel that lost focus to the page
- * (its blur came then), and that panel reads a reload at once. Returns whether the re-read waits.
+ * The reader is typing in "Check a keyword": the re-read once the page has loaded (readAgainLoaded) would redraw
+ * On-page under them. It waits until they leave the box (waitWhileTyping), then runs if this audit is still the one on
+ * screen and still waits for its page. Returns whether the re-read waits.
  */
 function rereadAfterTyping() {
-  const box = $('kw-input');
-  if (!box || document.activeElement !== box || !document.hasFocus()) return false;
-  if (rereadDeferred === box) return true;
-  rereadDeferred = box;
-  // The page has loaded: no need to ask it again.
-  ++loadProbe;
   const tg = tabGen;
   const gen = auditGen;
   const stale = () => tg !== tabGen || gen !== auditGen || !readAgainWhenLoaded;
+  const waits = waitWhileTyping(async () => {
+    const tab = currentTab;
+    const now = await tabNow(tab);
+    if (tab !== currentTab || stale()) return;
+    readAgainLoaded(now);
+  }, stale, { takesOver: true });
+  // The page has loaded: no need to ask it again.
+  if (waits) ++loadProbe;
+  return waits;
+}
+
+/**
+ * While the reader is typing in "Check a keyword", a re-read would redraw On-page under them, and a digit typed
+ * meanwhile would reach the tab shortcuts. Then `then` runs once they leave the box, unless stale() says by then that
+ * it is no longer due; the phrase and its check carry over (loadOnpageAndTechnical). Only while the reader can be
+ * typing: the box stays the focused element of a side panel that lost focus to the page (its blur came then), and that
+ * panel reads a reload at once. One re-read waits at a time: one already waiting keeps its place unless it is stale,
+ * or takesOver (the read of a page that has loaded, rereadAfterTyping: it ends in the same read, rereadIfNewDocument,
+ * and ends the wait for the load first). Returns whether it waits.
+ * @param {function(): *} then
+ * @param {function(): boolean} stale
+ * @param {{takesOver?: boolean}} [opts]
+ */
+function waitWhileTyping(then, stale, { takesOver = false } = {}) {
+  const box = $('kw-input');
+  if (!box || document.activeElement !== box || !document.hasFocus()) return false;
+  const waiting = rereadDeferred?.box === box ? rereadDeferred : null;
+  if (waiting && !takesOver && !waiting.stale()) return true;
+  rereadDeferred = { box, then, stale };
+  if (waiting) return true;
   box.addEventListener('blur', () => {
-    if (rereadDeferred === box) rereadDeferred = null;
-    setTimeout(async () => {
-      if (stale()) return;
-      const tab = currentTab;
-      const now = await tabNow(tab);
-      if (tab !== currentTab || stale()) return;
-      readAgainLoaded(now);
-    }, 0);
+    const wait = rereadDeferred;
+    if (wait?.box !== box) return;
+    rereadDeferred = null;
+    setTimeout(() => { if (!wait.stale()) wait.then(); }, 0);
   }, { once: true });
   return true;
 }
@@ -1098,7 +1121,7 @@ async function loadOnpageAndTechnical(forceRefresh = false, { reason } = {}) {
   } : null;
   // The view's own re-read can come while the reader types in robots.txt "Try a change": its box stays.
   const keptTry = reason === 'reread' ? robotsTryToKeep() : null;
-  // And the keyword typed in On-page meanwhile, with its check if it ran (rereadAfterTyping).
+  // And the keyword typed in On-page meanwhile, with its check if it ran (waitWhileTyping).
   const keptKeyword = reason === 'reread' && $('kw-input')?.value.trim()
     ? { phrase: $('kw-input').value, checked: !!$('kw-result')?.childElementCount } : null;
   // The redraw takes focus from a control in these tabs: the re-read gives it back once each is drawn (giveFocusBack).
@@ -3724,7 +3747,7 @@ async function loadTextAnalysis() {
   }
 }
 
-/** @param {{quiet?: boolean}} [opts] - quiet: no announcement (the re-read's check, rereadAfterTyping) */
+/** @param {{quiet?: boolean}} [opts] - quiet: no announcement (the re-read's check, waitWhileTyping) */
 async function checkKeyword({ quiet = false } = {}) {
   const phrase = $('kw-input')?.value.trim();
   if (!phrase || !onpageData) return;
