@@ -113,3 +113,26 @@ describe("a plain HTTP error stays an error", () => {
     expect(ai(tech).counts.out).toBe(10);
   });
 });
+
+// "Access denied" is also the title of the 403 page of Drupal and other systems, which a site sends to visitors who
+// aren't logged in, crawlers included (fix-up round 1 of the final check): only a wall that names its vendor counts as a bot check. The
+// Akamai page is as Akamai sends it, with its reference in HTML entities.
+const DRUPAL_403 = '<!DOCTYPE html><html lang="en" dir="ltr"><head><meta charset="utf-8" /><meta name="Generator" content="Drupal 10 (https://www.drupal.org)" /><title>Access denied | Example</title></head><body><main><h1>Access denied</h1><div>You are not authorized to access this page.</div></main></body></html>';
+const AKAMAI = '<HTML><HEAD>\n<TITLE>Access Denied</TITLE>\n</HEAD><BODY>\n<H1>Access Denied</H1>\n \nYou don\'t have permission to access "http&#58;&#47;&#47;e&#46;com&#47;page" on this server.<P>\nReference&#32;&#35;18&#46;1234\n<P>https&#58;&#47;&#47;errors&#46;edgesuite&#46;net&#47;18&#46;1234</P>\n</BODY>\n</HTML>';
+const CLOUDFLARE_1020 = '<!DOCTYPE html><html><head><title>Access denied | e.com used Cloudflare to restrict access</title></head><body><h1>Error 1020</h1></body></html>';
+
+describe("a site's own Access denied page is no bot check", () => {
+  it.each([403, 401])("Drupal's Access denied page at HTTP %i: Not indexable, a critical http-error, every AI product kept out", (status) => {
+    const tech = techFor(status, DRUPAL_403);
+    const v = computeIndexability(page(), tech);
+    expect([v.level, v.verdict]).toEqual(["bad", "Not indexable"]);
+    expect(v.issues[0].msg).toBe(`HTTP ${status} response`);
+    expect(httpError(tech)).toMatchObject({ severity: "critical", title: `The page answers HTTP ${status}` });
+    expect(ai(tech).counts.out).toBe(10);
+  });
+
+  it.each([["Akamai's Access Denied page, with its reference", AKAMAI], ["Cloudflare's Access denied page (error 1020)", CLOUDFLARE_1020]])("%s is a bot check: Not verified", (_, html) => {
+    const tech = techFor(403, html);
+    expect([computeIndexability(page(), tech).verdict, httpError(tech).severity, ai(tech).counts.unknown]).toEqual(["Not verified", "medium", 10]);
+  });
+});

@@ -120,7 +120,7 @@ export const TRIGGERS = {
   "http-error": [
     { note: "An error status, here 404", input: input({ tech: { status: 404 } }) },
     // Needle's server check sends no cookies: a bot check, a 429 or a 503 may be for Needle only (checkTurnedAway).
-    { note: "A bot check sent instead of the page, here at 403", input: input({ tech: { status: 403, raw: { robots: "noindex,nofollow", canonical: "", wordCount: 0, challenge: true } } }) },
+    { note: "A bot check sent instead of the page, here at 403", input: input({ tech: { status: 403, raw: { robots: "noindex,nofollow", canonical: "", wordCount: 0, challenge: true, vendorWall: true } } }) },
     { note: "429 (too many requests)", input: input({ tech: { status: 429 } }) },
     { note: "503 (service unavailable)", input: input({ tech: { status: 503 } }) }
   ],
