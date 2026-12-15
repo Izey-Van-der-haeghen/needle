@@ -188,3 +188,47 @@ describe("only the site's own publisher is the site's", () => {
     expect(entity(onPage(`${H}news/`, [graph(company, web)]))).toMatchObject({ label: "Organization entity", ok: true, value: "logo · 1 sameAs link" });
   });
 });
+
+describe("a party named at the site's own home address is the site's own", () => {
+  const graph = (...nodes) => ({ "@context": ctx, "@graph": nodes });
+  const own = (type, more) => ({ "@type": type, name: `The ${type}`, url: H, logo: `${H}logo.png`, sameAs: ["https://instagram.example/x"], ...more });
+  const phone = "+32 9 123 45 67";
+  const gig = (location) => ({ "@type": "MusicEvent", name: "Gig", startDate: "2027-01-10", location });
+
+  it.each([
+    ["a restaurant that names itself by @id as its events' venue", [graph(own("Restaurant", { "@id": `${H}#restaurant`, address: "Gent" }), gig({ "@id": `${H}#restaurant` }))]],
+    ["the same with a WebSite that names no publisher", [graph(own("Restaurant", { "@id": `${H}#restaurant`, address: "Gent" }),
+      { "@type": "WebSite", "@id": `${H}#website`, url: H, name: "Venue" }, gig({ "@id": `${H}#restaurant` }))]],
+    ["a pub described only as its events' venue", [{ "@context": ctx, ...gig(own("BarOrPub", { address: "Gent" })) }]],
+    ["a restaurant described only as its events' venue", [{ "@context": ctx, ...gig(own("Restaurant", { address: "Gent" })) }]],
+    ["a business described only as its events' venue", [{ "@context": ctx, ...gig(own("LocalBusiness", { address: "Gent" })) }]],
+    ["a night club named at its home without www", [{ "@context": ctx, ...gig(own("NightClub", { url: "http://site.example/", address: "Gent" })) }]],
+    ["a night club named by an @id at its home", [{ "@context": ctx, ...gig(own("NightClub", { url: undefined, "@id": `${H}#club`, address: "Gent" })) }]],
+    ["a band's own site with only album markup", [{ "@context": ctx, "@type": "MusicAlbum", name: "Album", byArtist: own("MusicGroup") }]]
+  ])("%s", (_, blocks) => {
+    const p = page(blocks, { hasAddress: true, hasPhone: true });
+    expect(entity(p)).toMatchObject({ label: "Organization entity", ok: true, value: "logo · 1 sameAs link" });
+    expect(suggested(p)).not.toContain("Organization or Person");
+    expect(suggested(p)).not.toContain("LocalBusiness");
+  });
+
+  it("a singer's own site with only album markup", () => {
+    const p = page([{ "@context": ctx, "@type": "MusicAlbum", name: "Album", byArtist: { "@type": "Person", name: "Singer", url: H, sameAs: ["https://x.example/singer"] } }]);
+    expect(entity(p)).toMatchObject({ label: "Person entity", ok: true, value: "1 sameAs link" });
+    expect(suggested(p)).not.toContain("Organization or Person");
+  });
+
+  it("its phone number as the venue is contact details in schema", () => {
+    const row = analyzeEEAT(page([{ "@context": ctx, ...gig(own("BarOrPub", { address: "Gent", telephone: phone })) }])).find((r) => r.label === "About & contact");
+    expect(row.value).toBe("no about page · contact details in schema");
+  });
+
+  it.each([
+    ["a venue at another site's home, by @id", [graph({ ...at("StadiumOrArena"), "@id": "https://stadium.example/#venue" },
+      { "@type": "SportsEvent", name: "Match", startDate: "2027-01-10", location: { "@id": "https://stadium.example/#venue" } })]],
+    ["a venue with its own page on a ticket site", [{ "@context": ctx, ...gig({ ...own("BarOrPub", { address: "Gent" }), url: `${H}venues/the-pub/` }) }]],
+    ["a band with its own page on a record shop's site", [{ "@context": ctx, "@type": "MusicAlbum", name: "Album", byArtist: { ...own("MusicGroup"), url: `${H}artists/the-band/` } }]]
+  ])("but not %s", (_, blocks) => {
+    expect(entity(page(blocks))).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
+  });
+});
