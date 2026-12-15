@@ -26,7 +26,7 @@ describe("the store listing", () => {
     expect(notes).toHaveLength(1);
     expect([...notes[0]].length).toBeLessThanOrEqual(500);
     // Every feature that asks for access to websites, by the names the reviewer sees.
-    for (const asks of ["link checks", "Compare", "image sizes", "the hreflang and www checks", "sitemaps on other sites", "the side panel following tabs"]) {
+    for (const asks of ["link checks", "Compare", "image sizes", "the hreflang, www and missing-page checks", "sitemaps on other sites", "the side panel following tabs"]) {
       expect(notes[0]).toContain(asks);
     }
   });
@@ -62,9 +62,11 @@ describe("the store listing", () => {
       expect(scripting).toContain(part);
     }
     const hosts = justification("Host permissions");
-    for (const part of ["loading the same page on another host (a release check of staging against live)", "reading sitemaps on another website", "the check of how missing pages answer also reads where a redirect to another website leads; it never asks for the access itself"]) {
+    for (const part of ["loading the same page on another host (a release check of staging against live)", "reading sitemaps on another website", "reading where a missing page's redirect to another website leads"]) {
       expect(hosts).toContain(part);
     }
+    // The missing-page check shows "Allow access to websites" when it can't see where a redirect leads.
+    expect(hosts).not.toContain("never asks");
     // The made-up address the policy and the listing describe is the one the check asks for.
     expect(read("privacy.html")).toContain(`/${MISSING_PAGE_PREFIX}`);
   });
