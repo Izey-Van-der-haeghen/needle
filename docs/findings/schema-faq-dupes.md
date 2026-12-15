@@ -15,7 +15,7 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Needle reads the questions in every FAQPage item in the page's JSON-LD and shows this finding when the same question appears more than once. Questions are compared without case and with spaces collapsed. The finding lists the repeated ones.
+Needle reads the questions in every FAQPage item in the page's JSON-LD and shows this finding when the same question appears more than once. Questions are compared without case and with spaces collapsed. A question's name is read as text, also when the markup tags it with its language (`{"@value": "Wat kost een dak?", "@language": "nl"}`) or gives a list (the first text counts); a name that holds no text, such as a number, isn't compared. The finding lists the repeated ones.
 
 This usually means a template or plugin writes the FAQ twice, or two FAQ blocks overlap. Google no longer shows FAQ rich results, so the markup's value is now mostly for other tools that read it.
 
