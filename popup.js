@@ -8,7 +8,7 @@ import { buildCompareCsv, buildCompareMd, compareExportFilename, buildUrlListCsv
 import { classifyIntent } from './lib/intent.js';
 import { readableHost } from './lib/idn.js';
 import { plural, pageText, escapeHtml, tag, row, pixelWidth, pixelTag, charTag, fmtKB, cachedBanner, cwvTag, timeAgo, fmtNum, SNIPPET, sheetCell, tsv, hasUncleanFilename, popupSizeForZoom, isHtmlDocument, notHtmlNotice, localDate, inlineImageLabel, displayUrl, pathSlug, nameBit, pageToggle, skipButton, nextFocusableAfter } from './lib/popup-helpers.js';
-import { computeHealthScore, computeIndexability, detectMarketFromUrl, snippetDirectives, limitsSnippets, robotsBlocksIndexing, copilotUse, canonicalFromLinkHeader, checkTurnedAway } from './lib/popup-compute.js';
+import { computeHealthScore, computeIndexability, detectMarketFromUrl, snippetDirectives, limitsSnippets, robotsBlocksIndexing, copilotUse, canonicalFromLinkHeader, checkTurnedAway, pageRobotsHeader, notVerifiedNote } from './lib/popup-compute.js';
 import { sendWithRetry, safeSendTabMessage, waitForTabLoad } from './lib/popup-messaging.js';
 import { readableError } from './lib/errors.js';
 import { initTheme, setTheme } from './lib/theme.js';
@@ -4054,13 +4054,20 @@ registerCopy('schemaStarterFill', starterCopy, 'Starter copied: fill in the REPL
 // Technical rendering
 // ---------------------------------------------------------------------------
 
+/** Snippet and AI controls, when the server turned Needle's check away: what it reads, and why only that. */
+const SNIPPET_HEADER_UNVERIFIED = "Only the robots meta tag is read here: Needle's check didn't get the page, so its X-Robots-Tag header isn't verified.";
+
 function renderTechnical(d, age) {
   // A bot check, 429 or 503 on Needle's check (checkTurnedAway) is a warning with a note, as the verdict says "Not verified".
   const away = checkTurnedAway(d);
   const statusTag = !d.status ? tag('not reachable', 'bad')
     : away ? `${tag(String(d.status), 'warn')} <span class="muted">${escapeHtml(away.note)}</span>`
       : tag(String(d.status), d.status < 300 ? 'good' : d.status < 400 ? 'warn' : 'bad');
-  const xrt = d.headers['x-robots-tag'];
+  // Such an answer's redirect and X-Robots-Tag are its own: shown as they came, as information with a note, and
+  // never read as the page's rules (pageRobotsHeader), as the verdict and the AI card don't.
+  const awayNote = away ? ` <span class="muted">${escapeHtml(notVerifiedNote(away))}</span>` : '';
+  const rawXrt = d.headers['x-robots-tag'];
+  const xrt = pageRobotsHeader(d);
   const robots = d.robotsTxt || {};
   // A crawler's robots.txt verdict for this URL. allowed null: the rules were too many to check in time, no verdict either way.
   const robotsVerdict = (v) => v.allowed === null
@@ -4073,9 +4080,9 @@ function renderTechnical(d, age) {
       ${d.fetchError ? `<p class="muted">${escapeHtml(d.fetchError)}</p>` : ''}
       ${row('HTTP status', statusTag)}
       ${row('Final URL', `<span class="mono">${escapeHtml(displayUrl(d.finalUrl))}</span>`)}
-      ${row('Redirects', d.redirected ? tag('this URL redirects', 'warn') : 'none')}
+      ${row('Redirects', d.redirected ? `${tag('this URL redirects', away ? 'info' : 'warn')}${awayNote}` : 'none')}
       ${refreshRowsHtml(d)}
-      ${row('X-Robots-Tag', xrt ? tag(xrt, robotsBlocksIndexing(xrt) ? 'bad' : 'info') : '<span class="muted">not set</span>')}
+      ${row('X-Robots-Tag', rawXrt ? `${tag(rawXrt, !away && robotsBlocksIndexing(rawXrt) ? 'bad' : 'info')}${awayNote}` : '<span class="muted">not set</span>')}
       ${row('HTTPS', /^https:/.test(d.finalUrl) ? tag('yes', 'good') : tag('no', 'bad'))}
       ${row('HSTS', d.headers['strict-transport-security'] ? tag('on', 'good') : '<span class="muted">not set</span>')}
       <div class="actions"><button type="button" class="secondary-btn" id="variants-check">Check http, https and www versions</button></div>
@@ -4095,7 +4102,8 @@ function renderTechnical(d, age) {
       return `<div class="card">
       <h2>Snippet and AI controls</h2>
       <p class="muted">These limit what Google may quote in results and in AI Overviews.</p>
-      ${row('Directives', dirs.length ? dirs.map((x) => tag(x, limitsSnippets(x) ? 'warn' : 'info')).join(' ') : '<span class="muted">none (Google may quote freely)</span>')}
+      ${row('Directives', dirs.length ? dirs.map((x) => tag(x, limitsSnippets(x) ? 'warn' : 'info')).join(' ') : `<span class="muted">${away ? 'none in the robots meta tag' : 'none (Google may quote freely)'}</span>`)}
+      ${away ? `<div class="hint">${escapeHtml(SNIPPET_HEADER_UNVERIFIED)}</div>` : ''}
       ${copilot ? row('Microsoft Copilot', `${copilot.status ? tag(...copilot.status) : ''}${copilot.notes.map((n) => `<div class="hint">${escapeHtml(n)}</div>`).join('')}`) : ''}
       ${row('data-nosnippet', `${onpageData.dataNosnippetCount ? `${plural(onpageData.dataNosnippetCount, 'element')} kept out of snippets` : '<span class="muted">none</span>'}${onpageData.dataNosnippetIgnored ? `<div class="hint">${fmtNum(onpageData.dataNosnippetIgnored)} more on other elements, which Google ignores: use it on a span, div or section.</div>` : ''}`)}
       ${limited ? '<div class="hint">Some text may not be quoted in search snippets or AI answers. Check that this is intended.</div>' : ''}

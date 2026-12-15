@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+// A bot check, 429 or 503 on Needle's cookieless check (checkTurnedAway): its redirect and X-Robots-Tag are that
+// answer's, not the page's (final check of 1.1.0, second review: DIFF-1, TC-2, SEAM-1). The verdict, Fix this first
+// and the AI card already left them out (pageRobotsHeader), but the Technical tab and the report still read the raw
+// header: under "! 429 asked Needle to slow down" they showed a red noindex, "this URL redirects" as a warning,
+// nosnippet among the page's snippet controls and "Microsoft Copilot: left out of answers", while the AI card said
+// Needle doesn't know what Copilot gets. Every view now follows the same rule: the redirect and header show as
+// that answer's, as information with a note that says they aren't verified, and nothing counts them as the page's.
+import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { loadPopup } from "./helpers/popup-harness.js";
+import { rawSnapshot } from "../lib/technical.js";
+import { buildHtmlReport } from "../lib/export.js";
+
+const FX = JSON.parse(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../dev/preview/fixtures/riverside.json"), "utf8"));
+const CLOUDFLARE = '<!DOCTYPE html><html><head><title>Just a moment...</title><meta name="robots" content="noindex,nofollow"></head><body><script>window._cf_chl_opt = {cvId: "3"};</script></body></html>';
+const XRT = "noindex, noarchive, nosnippet";
+const $ = (id) => document.getElementById(id);
+const word = (el) => { const c = el.cloneNode(true); c.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove()); return c.textContent.trim(); };
+const kinds = (el) => [...el.querySelectorAll(".tag")].map((t) => [...t.classList].filter((k) => k !== "tag").join(" "));
+
+describe("the report's server answer, when the server turned Needle's check away", () => {
+  const ONPAGE = { url: FX.url, robots: "", headings: [], images: [], links: { details: [] }, schema: [], hreflang: [], og: {}, twitter: {} };
+  const report = (technical, onpage = ONPAGE) => new DOMParser().parseFromString(buildHtmlReport({ url: FX.url, onpage,
+    technical: { finalUrl: FX.url, redirected: false, headers: {}, robotsTxt: null, sitemap: null, ...technical }, geo: null, health: null, verdict: null,
+    theme: "light", version: "1.1.0", offpage: null }), "text/html");
+  const cell = (doc, label) => [...doc.querySelectorAll("#technical tr")].find((tr) => tr.querySelector("th")?.textContent === label)?.querySelector("td") || null;
+
+  it("a bot check with X-Robots-Tag noarchive, nosnippet: the header shows as that answer's, and no Copilot row reads it", () => {
+    const doc = report({ status: 403, headers: { "x-robots-tag": "noarchive, nosnippet" }, raw: rawSnapshot(CLOUDFLARE, FX.url) });
+    const xrt = cell(doc, "X-Robots-Tag");
+    expect(xrt.textContent).toContain("noarchive, nosnippet");
+    expect(xrt.querySelector(".muted").textContent).toBe("not verified: bot check, not the page");
+    expect(cell(doc, "Microsoft Copilot")).toBeNull();
+    expect(doc.querySelector("#technical").textContent).not.toMatch(/left out of answers/);
+  });
+
+  it("a 429 reached through a redirect: Redirects is information with the note, not a warning", () => {
+    const doc = report({ status: 429, finalUrl: `${FX.url}busy/`, redirected: true, headers: { "x-robots-tag": XRT }, raw: rawSnapshot("<html>Too many</html>", `${FX.url}busy/`) });
+    const redirects = cell(doc, "Redirects");
+    expect(kinds(redirects)).toEqual(["info"]);
+    expect(word(redirects.querySelector(".tag"))).toBe("this URL redirects");
+    expect(redirects.querySelector(".muted").textContent).toBe("not verified: asked Needle to slow down");
+    expect(cell(doc, "X-Robots-Tag").querySelector(".muted").textContent).toBe("not verified: asked Needle to slow down");
+  });
+
+  it("the page's own robots meta tag still gives the Copilot row", () => {
+    const doc = report({ status: 503, headers: { "x-robots-tag": "nosnippet" }, raw: rawSnapshot("<html>Back soon</html>", FX.url) }, { ...ONPAGE, robots: "noarchive" });
+    expect(cell(doc, "Microsoft Copilot").textContent).toMatch(/left out of answers/);
+  });
+
+  it("a page that answered 200 or a plain 404 keeps its header and redirect as the page's, without the note", () => {
+    const ok = report({ status: 200, finalUrl: `${FX.url}new/`, redirected: true, headers: { "x-robots-tag": "noarchive" }, raw: rawSnapshot("<html></html>", `${FX.url}new/`) });
+    expect(kinds(cell(ok, "Redirects"))).toEqual(["warn"]);
+    expect(cell(ok, "X-Robots-Tag").textContent).toBe("noarchive");
+    expect(cell(ok, "Microsoft Copilot").textContent).toMatch(/left out of answers/);
+    const missing = report({ status: 404, headers: { "x-robots-tag": "noindex" }, raw: rawSnapshot("<html><title>Not found</title></html>", FX.url) });
+    expect(cell(missing, "X-Robots-Tag").textContent).toBe("noindex");
+  });
+});
+
+describe("the Technical tab, when the server asks Needle to slow down through a redirect, with an X-Robots-Tag", () => {
+  const BUSY = `${FX.url}busy/`;
+  const pageFetchAll = (requests) => (requests || []).map((r) => {
+    if (r.url === FX.url) return { ok: false, status: 429, url: BUSY, redirected: true, headers: { "content-type": "text/html", "x-robots-tag": XRT }, text: "<html><title>Busy</title><body>Too many requests</body></html>", truncated: false, ms: 40 };
+    const p = FX.pages[r.url];
+    if (!p) return { ok: false, status: 404, url: r.url, redirected: false, headers: { "content-type": "text/html" }, text: "", truncated: false, ms: 20 };
+    return { ok: p.status < 400, status: p.status, url: r.url, redirected: false, headers: p.headers, text: p.text, truncated: false, ms: 40 };
+  });
+  const card = (title) => [...document.querySelectorAll("#panel-technical .card")].find((c) => c.querySelector("h2")?.textContent === title);
+  const cardRow = (title, label) => [...card(title).querySelectorAll(".row")].find((r) => r.querySelector(".k").textContent === label)?.querySelector(".v") || null;
+
+  beforeAll(async () => {
+    await loadPopup({
+      activeTab: "technical",
+      scripting: async ({ func, args, files }) => [{ result: files ? undefined : func?.name === "pageFetchAll" ? pageFetchAll(args?.[0]) : undefined }]
+    });
+    await vi.waitFor(() => expect($("export-audit-header").hidden).toBe(false), { timeout: 3000 });
+  });
+  afterAll(() => { vi.restoreAllMocks(); });
+
+  it("the verdict says Not verified, and the AI card says Needle doesn't know what Copilot gets", () => {
+    expect($("verdict-slot").querySelector(".verdict-title").textContent).toBe("Not verified");
+    expect($("panel-ai").textContent).toMatch(/Microsoft Copilot[^]*The server asked Needle to slow down \(HTTP 429\), so Needle doesn't know what AI crawlers get/);
+  });
+
+  it("Redirects and X-Robots-Tag are information with the note, not a warning or a red noindex", () => {
+    const redirects = cardRow("Server answer", "Redirects");
+    expect(kinds(redirects)).toEqual(["info"]);
+    expect(word(redirects.querySelector(".tag"))).toBe("this URL redirects");
+    expect(redirects.querySelector(".muted").textContent).toBe("not verified: asked Needle to slow down");
+    const xrt = cardRow("Server answer", "X-Robots-Tag");
+    expect(kinds(xrt)).toEqual(["info"]);
+    expect(word(xrt.querySelector(".tag"))).toBe(XRT);
+    expect(xrt.querySelector(".muted").textContent).toBe("not verified: asked Needle to slow down");
+  });
+
+  it("Snippet and AI controls read only the robots meta tag: no nosnippet, no Copilot row, and a line that says why", () => {
+    expect(cardRow("Snippet and AI controls", "Directives").textContent).toBe("none in the robots meta tag");
+    expect(cardRow("Snippet and AI controls", "Microsoft Copilot")).toBeNull();
+    expect(card("Snippet and AI controls").textContent).not.toMatch(/left out of answers/);
+    expect([...card("Snippet and AI controls").querySelectorAll(".tag")].map(word)).not.toContain("nosnippet");
+    expect([...card("Snippet and AI controls").querySelectorAll(".hint")].map((h) => h.textContent))
+      .toContain("Only the robots meta tag is read here: Needle's check didn't get the page, so its X-Robots-Tag header isn't verified.");
+  });
+});
