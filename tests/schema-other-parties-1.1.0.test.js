@@ -146,3 +146,18 @@ describe("the publisher of another work isn't the site's organisation", () => {
     expect(suggested(page([{ "@context": ctx, "@type": "WebPage", name: "Home", subjectOf: interview }]))).toContain("Organization or Person");
   });
 });
+
+describe("an organisation's own location isn't another party; an event's venue is", () => {
+  const contact = (blocks) => analyzeEEAT(page(blocks)).find((r) => r.label === "About & contact").value;
+  const phone = "+32 9 123 45 67";
+
+  it("the phone number of an organisation's shop is contact details in schema", () => {
+    const company = { "@context": ctx, "@type": "Organization", name: "Company", logo: `${H}logo.png`,
+      location: { "@type": "Store", name: "Shop", telephone: phone, address: "Veldstraat 1, Gent" } };
+    expect(contact([company])).toBe("no about page · contact details in schema");
+  });
+
+  it("the phone number of the stadium a match is played in isn't", () => {
+    expect(contact([event("SportsEvent", { location: { ...at("StadiumOrArena"), telephone: phone } })])).toBe("no about page · no contact");
+  });
+});
