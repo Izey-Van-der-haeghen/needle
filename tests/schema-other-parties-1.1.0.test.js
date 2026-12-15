@@ -382,3 +382,17 @@ describe("LocalBusiness isn't suggested when the page's markup already has one",
     expect(suggested(review({ "@context": ctx, "@type": "MusicAlbum", name: "Album", byArtist: named("MusicGroup", "Band") }))).toContain("LocalBusiness");
   });
 });
+
+// Review round 2, issue 5: the site's own publishers are read without what the page only names, so the publisher of
+// an article a post cites doesn't become the site's own publisher, also when the post mentions it by @id.
+describe("the publisher of an article a post cites isn't the site's own publisher", () => {
+  it("when the post also mentions it by @id", () => {
+    const id = "https://paper.example/#org";
+    const raw = { "@context": ctx, "@graph": [
+      { "@type": "NewsMediaOrganization", "@id": id, name: "Paper", logo: "https://paper.example/logo.png", sameAs: ["https://x.example/paper"] },
+      { "@type": "BlogPosting", headline: "Post", author: { "@type": "Person", name: "Jan Peeters", sameAs: ["https://github.example/jan"] },
+        mentions: { "@id": id }, citation: { "@type": "NewsArticle", headline: "Cited", publisher: { "@id": id } } }] };
+    const p = { ...page([raw]), url: `${H}post/`, schemaSignals: {} };
+    expect(entity(p)).toMatchObject({ label: "Person entity", ok: true, value: "1 sameAs link" });
+  });
+});
