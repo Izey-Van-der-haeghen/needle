@@ -3375,6 +3375,19 @@ function ogSizeVerdict(w, h) {
   return ['warn', `${w}×${h}, may be cropped (use 1200×630)`];
 }
 
+/**
+ * The Structured data card's status. Needle validates JSON-LD only; microdata and RDFa types are listed, never
+ * checked, so they never earn "valid" (docs/scores.md). A page with both says which format was validated.
+ * @param {number} jsonLd - JSON-LD blocks validated
+ * @param {number} errors - errors in them
+ * @param {number} microdata - microdata and RDFa types found
+ */
+function schemaStatusTag(jsonLd, errors, microdata) {
+  if (!jsonLd) return microdata ? tag('types listed', 'neutral') : tag('none found', 'warn');
+  if (errors) return tag(plural(errors, 'error'), 'bad');
+  return tag(microdata ? 'JSON-LD valid' : 'valid', 'good');
+}
+
 function renderOnpage(d, age) {
   const titleLen = charCount(d.title);
   const descLen = charCount(d.description);
@@ -3491,10 +3504,11 @@ function renderOnpage(d, age) {
 
     <details class="card collapsible" id="schema-card">
       <summary><h2 class="card-title">Structured data</h2>
-        ${validated.length === 0 && !microdataTypes.length ? tag('none found', 'warn') : schemaErrors ? tag(plural(schemaErrors, 'error'), 'bad') : tag('valid', 'good')}
+        ${schemaStatusTag(validated.length, schemaErrors, microdataTypes.length)}
         ${suggestions.length ? tag(plural(suggestions.length, 'suggestion'), 'info') : ''}</summary>
       <div class="card-body">
         ${allTypes.length ? `<p>${allTypes.map((t) => `<span class="chip">${escapeHtml(t)}${microdataTypes.includes(t) && !jsonLdTypes.includes(t) ? ' <span class="muted">microdata or RDFa</span>' : ''}</span>`).join(' ')}</p>` : '<p class="muted">No JSON-LD, microdata or RDFa on this page.</p>'}
+        ${microdataTypes.length ? `<p class="muted">Microdata and RDFa types are listed; Needle doesn't check their properties.</p>` : ''}
         ${worthAddingHtml(suggestions, d)}
         ${faqDupes.length ? `<div class="notice"><strong>${plural(faqDupes.length, 'repeated FAQ question')}</strong>
           <ul class="plain-list">${faqDupes.map((q) => `<li>"${escapeHtml(q.question)}" appears ${q.count} times</li>`).join('')}</ul>
