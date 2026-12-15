@@ -57,6 +57,37 @@ describe("a byline with the date or a status word before the name", () => {
     }
   });
 
+  // "Posted by" and "Publié par" are a status word, but bylineName drops them as the words before the name: the
+  // name comes first, so it is filled (review of 15 December 2026: the status-word check ran before that).
+  it("keeps the name after 'Posted by' or 'Publié par', and a newsroom after it is still a newsroom", () => {
+    expect(article("Posted by Jane Doe").json.author.name).toBe("Jane Doe");
+    expect(article("Posted by: Jane Doe").json.author.name).toBe("Jane Doe");
+    expect(article("Publié par Marie Dupont").json.author.name).toBe("Marie Dupont");
+    expect(article("Gepost door Jan Peeters").json.author.name).toBe("Jan Peeters");
+    for (const b of ["Posted by admin", "Publié par la rédaction"]) {
+      const s = article(b);
+      expect(isPlaceholder(s.json.author.name), b).toBe(true);
+      expect(authorWhy(s), b).toBe(ORG_WHY);
+    }
+    // Still refused: a status word that bylineName doesn't drop, with the date or another word before the name.
+    for (const b of ["Posted on Dec 3 by Jane Doe", "Publié le 3 décembre 2026 par Marie Dupont", "Veröffentlicht von Hans Müller", "Updated by Jane Doe"]) {
+      const s = article(b);
+      expect(isPlaceholder(s.json.author.name), b).toBe(true);
+      expect(authorWhy(s), b).toBe(MORE_WHY);
+    }
+  });
+
+  it("end to end: content.js's byline 'Posted by <a>Jane Doe</a>' fills Jane Doe", async () => {
+    const d = await analyze(html(`<main><article><h1>Fietsen onderhouden in de winter</h1>
+      <p class="byline">Posted by <a rel="author" href="/author/jane/">Jane Doe</a></p>
+      <time datetime="2026-12-03">3 December 2026</time>
+      <p>${"Tekst over fietsen. ".repeat(40)}</p></article></main>`), { url: PAGE });
+    expect(d.authorByline).toBe("Posted by Jane Doe");
+    const suggestion = suggestMissingSchemas(d).find((s) => s.type === "Article");
+    const [s] = buildStarters(suggestion, d, { now: new Date("2026-12-15T12:00:00Z") });
+    expect(s.json.author.name).toBe("Jane Doe");
+  });
+
   it("end to end: content.js's byline 'Publié le <time> par Marie Dupont' gives no author name", async () => {
     const d = await analyze(html(`<main><article><h1>Fietsen onderhouden in de winter</h1>
       <p class="byline">Publié le <time datetime="2026-12-03">3 décembre 2026</time> par Marie Dupont</p>
