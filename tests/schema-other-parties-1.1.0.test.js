@@ -272,3 +272,39 @@ describe("on the home page, what the page is about is the site's own", () => {
     expect(entity(p)).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
   });
 });
+
+// Review of the fix-up (15 December 2026, round 2): an @id at the site's root makes a party the site's own only where
+// the site names itself, as an event's or a work's party. A hand-written graph gives a business it reviews, a company
+// it mentions or a brand it sells an @id at its own root too, and "#band" alone is at whatever page it is on.
+describe("an @id at the site's home makes only an event's or a work's party the site's own", () => {
+  const graph = (...nodes) => ({ "@context": ctx, "@graph": nodes });
+  const party = (type, id, more) => ({ "@type": type, "@id": id, name: `The ${type}`, logo: "https://cdn.example/logo.png", sameAs: ["https://x.example/p"], ...more });
+  const onPage = (url, blocks) => ({ ...page(blocks), url, schemaSignals: {} });
+
+  it.each([
+    ["a business a review page reviews (itemReviewed)", `${H}reviews/acme/`,
+      graph(party("LocalBusiness", `${H}#acme`, { address: "Gent" }), { "@type": "Review", reviewBody: "Good", itemReviewed: { "@id": `${H}#acme` } })],
+    ["a company an article mentions (mentions)", `${H}news/acme/`,
+      graph(party("Corporation", `${H}#acme`), { "@type": "NewsArticle", headline: "News", mentions: { "@id": `${H}#acme` } })],
+    ["a brand a shop sells (brand)", `${H}shoes/runner/`,
+      graph(party("Organization", `${H}#brand`), { "@type": "Product", name: "Shoe", brand: { "@id": `${H}#brand` } })]
+  ])("not %s, given an @id at the site's root", (_, url, block) => {
+    expect(entity(onPage(url, [block]))).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
+  });
+
+  it.each([
+    ["a record shop's album names its band", { "@context": ctx, "@type": "MusicAlbum", name: "Album", byArtist: party("MusicGroup", "#the-band") }],
+    ["a ticket site's concert names its stadium", { "@context": ctx, "@type": "MusicEvent", name: "Gig", startDate: "2027-01-10",
+      location: party("StadiumOrArena", "#venue", { address: "Gent" }) }]
+  ])("not on the home page when %s with an @id of only #fragment", (_, block) => {
+    const p = page([block]);
+    expect(entity(p)).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
+    expect(suggested(p)).toContain("Organization or Person");
+  });
+
+  it("but a brand named by @id whose node gives the site's home as its url is the site's own", () => {
+    const roaster = party("Organization", `${H}#org`, { url: H });
+    const p = onPage(`${H}coffee/house-blend/`, [graph(roaster, { "@type": "Product", name: "House blend", brand: { "@id": `${H}#org` } })]);
+    expect(entity(p)).toMatchObject({ label: "Organization entity", ok: true, value: "logo · 1 sameAs link" });
+  });
+});
