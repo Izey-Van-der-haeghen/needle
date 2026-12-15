@@ -4,7 +4,8 @@
 // serp/google/organic/live/advanced, and its pricing page: Live mode $0.002 per SERP, depth 20 is two SERPs, "x5
 // base price per operator used"; checked 15 December 2026). Needle said "about $0.004" for every keyword and
 // showed the real cost only after the charge. Now the SERP tab and Compare's keyword say the price of the keyword
-// as typed (or restored, or handed over from the SERP tab), and Settings says what an operator costs.
+// as typed (or restored, or handed over from the SERP tab), and Settings says what an operator costs. -site:
+// costs nothing extra (DataForSEO's Help Center: "you can use the '-site:' parameter with no extra charge").
 import { describe, it, expect, beforeAll } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -38,8 +39,10 @@ describe("the cost before a Google search", () => {
   });
 
   it("and for Compare's keyword", () => {
-    type("compare-keyword", "-site:pinterest.com bike");
+    type("compare-keyword", "intitle:bike -site:pinterest.com");
     expect(compareCost()).toBe("about $0.02: a search operator costs 5 times as much");
+    type("compare-keyword", "bike -site:pinterest.com");
+    expect(compareCost()).toBe("about $0.004");
     type("compare-keyword", "bike shop");
     expect(compareCost()).toBe("about $0.004");
   });
