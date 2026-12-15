@@ -773,6 +773,15 @@ function probeLoad() {
 function readAgainLoaded(now) {
   if (rereadAfterTyping()) return;
   waitForLoad(false);
+  readIfStillHere(now);
+}
+
+/**
+ * The read once the page has loaded (readAgainLoaded, or later: rereadAfterChecks), of the address on screen. now: its
+ * tab as Chrome has it. A tab that has moved to another address is audited there: by the toolbar popup here, by the
+ * side panel as it follows its tab (followTabs).
+ */
+function readIfStillHere(now) {
   if (now && !samePage(now.url, pageUrl)) {
     if (!IS_PANEL) startForTab(now);
     return;
@@ -802,16 +811,23 @@ async function rereadIfNewDocument() {
  * The document on screen has loaded while a check the reader started on it runs (whileChecking): read again now, the
  * check's answer would be dropped (its audit is over). The read waits until the last such check of this audit has
  * ended, then runs if this audit is still the one on screen, once the reader isn't typing in "Check a keyword"
- * (waitWhileTyping); the re-read keeps the answer (hook.kept). Returns whether it waits.
+ * (waitWhileTyping), and if the tab is still on its address (readIfStillHere: the page can move on meanwhile); the
+ * re-read keeps the answer (hook.kept). Returns whether it waits.
  */
 function rereadAfterChecks() {
   if (!checkOfThisAudit()) return false;
   const gen = auditGen;
   const tg = tabGen;
   const stale = () => gen !== auditGen || tg !== tabGen;
+  const reread = async () => {
+    const tab = currentTab;
+    const now = await tabNow(tab);
+    if (tab !== currentTab || stale()) return;
+    readIfStillHere(now);
+  };
   afterChecks = () => {
     if (stale()) return;
-    if (!waitWhileTyping(rereadIfNewDocument, stale)) rereadIfNewDocument();
+    if (!waitWhileTyping(reread, stale)) reread();
   };
   return true;
 }

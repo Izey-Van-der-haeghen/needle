@@ -60,3 +60,20 @@ export function pageLoaded(t) {
   t.popup.tab.status = "complete";
   t.updated({ status: "complete" });
 }
+
+/**
+ * The page sends its tab to another address (a script or meta-refresh redirect): another document, loaded there.
+ * Chrome says the tab is loading at the new address, then complete.
+ * @param {Object} t - openOnLoadingTab's answer
+ * @param {string} url - the address the tab ends on
+ * @param {string} doc - the new document's token
+ */
+export function pageMoved(t, url, doc) {
+  t.popup.tab.url = url;
+  t.state.doc = doc;
+  t.state.loading = false;
+  t.popup.tab.status = "loading";
+  t.updated({ status: "loading", url });
+  t.popup.tab.status = "complete";
+  t.updated({ status: "complete" });
+}
