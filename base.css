@@ -57,6 +57,8 @@ a:hover { text-decoration-thickness: .22em; }
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; box-shadow: 0 0 0 5px var(--accent); }
 
 svg { display: block; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+/* An icon in a text link ("opens in a new tab") stays on the text's line: a block would break the sentence around it. */
+a:not(.link-btn) > svg { display: inline-block; vertical-align: -0.2em; }
 /* Icons are drawn in 16, 20 and 24-unit boxes: keep every stroke 1.6 screen pixels wide. */
 svg :where(path, circle, line, polyline, polygon, rect, ellipse) { vector-effect: non-scaling-stroke; }
 
