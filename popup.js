@@ -1,7 +1,7 @@
 import { charCount, snippetLength } from './lib/snippet.js';
 import { validateSchema, detectFaqDuplicates, collectAllSchemaTypes, suggestMissingSchemas } from './lib/schema-validator.js';
 import { getCache, setCache, cacheKey, cachedCall, pageId, formatAge } from './lib/cache.js';
-import { LOCATIONS, LANGUAGES, FEATURE_LABELS } from './lib/serp.js';
+import { LOCATIONS, LANGUAGES, FEATURE_LABELS, serpCostText } from './lib/serp.js';
 import { analyzeAIAccess, analyzeEEAT, analyzeCitability, aiReadinessScore, fetchLlmsTxt, AI_SCORE_NOTE, keepsOutOfAnswers, schemaAuthor } from './lib/geo.js';
 import { buildHtmlReport, mayLoadPageImage, LOCAL_NOT_LOADED, LOCAL_NO_THUMB, ROBOTS_NOT_CHECKED_NOTE } from './lib/export.js';
 import { buildCompareCsv, buildCompareMd, compareExportFilename, buildUrlListCsv, buildUrlListMd, urlListFilename } from './lib/compare-export.js';
@@ -588,9 +588,9 @@ async function init() {
   populateSelect($('offpage-location'), LOCATIONS);
   populateSelect($('offpage-language'), LANGUAGES);
   $('dfs-cost').textContent = `about ${usd(DFS_LOOKUP_COST)} per lookup`;
-  document.querySelectorAll('[data-serp-cost]').forEach((el) => { el.textContent = `about ${usd(DFS_COST.serp)}`; });
 
   restoreInputs();
+  showSerpCosts();
   attachStatePersistence();
   if ('pendingCompare' in popupState) setStatePath('pendingCompare', undefined); // older versions kept it here
   if (popupState.activeTab) selectTab(popupState.activeTab);
@@ -959,6 +959,11 @@ function restoreInputs() {
   showCompareMode(popupState.compareMode, { save: false });
 }
 
+/** The cost next to each keyword that starts a Google search, for the keyword as it stands: an operator costs 5 times as much. */
+function showSerpCosts() {
+  document.querySelectorAll('[data-serp-cost]').forEach((el) => { el.textContent = serpCostText($(el.dataset.serpCost)?.value, el.dataset.serpPer); });
+}
+
 function attachStatePersistence() {
   ['offpage-location', 'offpage-language'].forEach((id) => {
     $(id).addEventListener('change', () => {
@@ -984,6 +989,7 @@ function attachStatePersistence() {
   });
   $('compare-self').addEventListener('input', () => setStatePath('compare.selfUrl', $('compare-self').value));
   $('compare-keyword').addEventListener('input', () => setStatePath('compare.keyword', $('compare-keyword').value));
+  ['serp-keyword', 'compare-keyword'].forEach((id) => $(id).addEventListener('input', showSerpCosts));
   document.querySelectorAll('.competitor-url').forEach((inp) => {
     inp.addEventListener('input', () => {
       setStatePath('compare.competitorUrls', [...document.querySelectorAll('.competitor-url')].map((i) => i.value));
@@ -2371,6 +2377,7 @@ function sendSerpToCompare() {
   updateCompSlots();
   const keyword = String(lastSerp.keyword || '').trim();
   $('compare-keyword').value = keyword;
+  showSerpCosts();
   setStatePath('compare.competitorUrls', fields.map((inp) => inp.value));
   setStatePath('compare.keyword', keyword);
   setStatePath('compare.visibleComps', visibleComps);
@@ -2412,6 +2419,7 @@ $('clear-compare').addEventListener('click', () => {
   serpForCompare = null;
   $('compare-self').value = '';
   $('compare-keyword').value = '';
+  showSerpCosts();
   document.querySelectorAll('.competitor-url').forEach((inp) => { inp.value = ''; });
   visibleComps = 1;
   updateCompSlots();
