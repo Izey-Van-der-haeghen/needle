@@ -38,7 +38,8 @@ const USES = {
   "sitemap-read": /sitemaps? on another website/,
   "sitemap-check": /sitemaps? on another website/,
   "missing-page-check": /missing page's redirect to another website/,
-  "panel-retry": /side panel/
+  // The panel asks on a tab you switch to and on a page of another website in the tab you clicked: both are covered.
+  "panel-retry": /side panel\b[^.]*\beach tab (you switch|the user switches) to and each page (you open|the user opens) in it\b/
 };
 /** The shorter names of the reviewer notes: the release check and the list of pages are in Compare. */
 const REVIEWER = {

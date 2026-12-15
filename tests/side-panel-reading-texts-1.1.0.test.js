@@ -33,7 +33,8 @@ describe("Settings", () => {
   it("says what the side panel follows next to its switch", () => {
     const label = flat(settings.getElementById("openInSidePanel").closest("label").textContent);
     expect(label).toMatch(SAME_SITE);
-    expect(label).toContain("with access to websites on, it follows every tab you switch to");
+    // With access, the panel also follows a page of another website in the tab you clicked, not only other tabs.
+    expect(label).toContain(`ith access to websites on, it follows ${ALL_TABS}`);
     expect(label).not.toContain("otherwise click the Needle button on each tab");
   });
 });
@@ -88,6 +89,6 @@ describe("the README and the store listing", () => {
     expect(scripting).not.toContain("on demand");
     expect(scripting).toContain("in the side panel, also into the next same-origin pages the user opens in that tab");
     const sidePanel = line(listing, "- `sidePanel`");
-    expect(sidePanel).toContain("audit the next same-origin pages the user opens in that tab or, with the optional access to websites, each tab the user switches to");
+    expect(sidePanel).toContain("audit the next same-origin pages the user opens in that tab or, with the optional access to websites, each tab the user switches to and each page the user opens in it");
   });
 });

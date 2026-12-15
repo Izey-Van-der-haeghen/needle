@@ -99,7 +99,7 @@ Settings shows where to find each key.
 | `activeTab`, `scripting` | Read the tab you open Needle on and, in the side panel, the next pages you open on the same website in that tab, and mark headings, links or problems on that page when you ask. |
 | `storage` | Keep results, history, change snapshots (what changed and what you fixed), settings and your API keys on this device. |
 | `sidePanel`, `contextMenus` | Optional side panel mode, and "Audit this page" / "Compare this link's page" in the right-click menu. |
-| Access to websites (optional) | Off until a feature asks for it: link checks, competitor pages, the release check, a list of pages of one site, sitemaps on another website, where a missing page's redirect to another website leads, hreflang alternates, image file sizes, the http/https/www check, and a side panel that follows every tab you switch to. The DataForSEO and Bing checks ask only for their own API address. |
+| Access to websites (optional) | Off until a feature asks for it: link checks, competitor pages, the release check, a list of pages of one site, sitemaps on another website, where a missing page's redirect to another website leads, hreflang alternates, image file sizes, the http/https/www check, and a side panel that follows each tab you switch to and each page you open in it. The DataForSEO and Bing checks ask only for their own API address. |
 
 None of these shows a warning at install. There is no content script on every page.
 
