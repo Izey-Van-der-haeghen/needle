@@ -153,6 +153,22 @@ describe("recordFindings: the findings, in the entry recordSnapshot wrote", () =
     expect(r.store[URL1].fx.prev.at).toBe(T0);
   });
 
+  it("after a snapshot that moved without a findings record, later unchanged audits keep the same baseline (final check ST-1)", () => {
+    // Day 0 has a missing H1; day 1 fixes it and the title, but that audit is cut before the findings are in.
+    let r = audit({}, URL1, snap(), run([f("lang"), f("h1-missing")], T0), T0);
+    r = { store: recordSnapshot(r.store, URL1, snap({ title: "New title" }), T0 + DAY).store };
+    const seen = [];
+    for (const at of [T0 + DAY + 5 * MIN, T0 + DAY + 9 * MIN, T0 + DAY + 20 * MIN]) {
+      r = audit(r.store, URL1, snap({ title: "New title" }), run([f("lang")], at), at);
+      seen.push({ line: r.tracker.since, card: r.since, fixed: ids(r.tracker.fixed), aligned: r.store[URL1].ts === r.store[URL1].fx.cur.at });
+    }
+    // The line and the card on the same screen name the same audit, and the fixed H1 stays fixed.
+    const same = { line: T0, card: T0, fixed: ["h1-missing"], aligned: true };
+    expect(seen).toEqual([same, same, same]);
+    // Only the first of them records; the unchanged ones after it write nothing more.
+    expect(r.writes).toBe(1);
+  });
+
   it("an entry from 1.0.x (a snapshot, no findings): the first record takes the snapshot's time, so the next change names one time", () => {
     const old = { [URL1]: { snap: snap(), ts: T0 - 10 * DAY, prev: null, prevTs: null } };
     let r = audit(old, URL1, snap(), run([f("lang")], T0), T0);
