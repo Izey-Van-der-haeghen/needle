@@ -308,3 +308,26 @@ describe("an @id at the site's home makes only an event's or a work's party the 
     expect(entity(p)).toMatchObject({ label: "Organization entity", ok: true, value: "logo · 1 sameAs link" });
   });
 });
+
+// Review round 2, issue 4: a fan site's or a supporters' club's home page is about a club with a site of its own.
+describe("on the home page, what the page is about isn't the site's own when it is at another site", () => {
+  const club = { "@type": "SportsTeam", name: "Club", logo: "https://club.example/logo.png", sameAs: ["https://x.example/club"] };
+
+  it.each([
+    ["its url", { ...club, url: "https://club.example/" }],
+    ["its @id", { ...club, "@id": "https://www.club.example/#team" }]
+  ])("by %s", (_, about) => {
+    const p = page([{ "@context": ctx, "@type": "CollectionPage", name: "Fans", url: H, about }]);
+    expect(suggested(p)).toContain("Organization or Person");
+    expect(entity(p)).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
+  });
+
+  it.each([
+    ["the site's own home", "http://site.example/"],
+    ["a page of the site's own, without www", "https://site.example/about-us/"]
+  ])("but is when its url is %s", (_, url) => {
+    const p = page([{ "@context": ctx, "@type": "CollectionPage", name: "Club", url: H, about: { ...club, url } }]);
+    expect(suggested(p)).not.toContain("Organization or Person");
+    expect(entity(p)).toMatchObject({ label: "Organization entity", ok: true, value: "logo · 1 sameAs link" });
+  });
+});
