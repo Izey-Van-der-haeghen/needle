@@ -4063,8 +4063,8 @@ function renderTechnical(d, age) {
   const statusTag = !d.status ? tag('not reachable', 'bad')
     : away ? `${tag(String(d.status), 'warn')} <span class="muted">${escapeHtml(away.note)}</span>`
       : tag(String(d.status), d.status < 300 ? 'good' : d.status < 400 ? 'warn' : 'bad');
-  // Such an answer's redirect and X-Robots-Tag are its own: shown as they came, as information with a note, and
-  // never read as the page's rules (pageRobotsHeader), as the verdict and the AI card don't.
+  // Such an answer's redirect, the address it ended on and its X-Robots-Tag are its own: shown as they came, as
+  // information with a note, and never read as the page's rules (pageRobotsHeader), as the verdict and the AI card don't.
   const awayNote = away ? ` <span class="muted">${escapeHtml(notVerifiedNote(away))}</span>` : '';
   const rawXrt = d.headers['x-robots-tag'];
   const xrt = pageRobotsHeader(d);
@@ -4079,7 +4079,7 @@ function renderTechnical(d, age) {
       <h2>Server answer</h2>
       ${d.fetchError ? `<p class="muted">${escapeHtml(d.fetchError)}</p>` : ''}
       ${row('HTTP status', statusTag)}
-      ${row('Final URL', `<span class="mono">${escapeHtml(displayUrl(d.finalUrl))}</span>`)}
+      ${row('Final URL', `<span class="mono">${escapeHtml(displayUrl(d.finalUrl))}</span>${d.redirected ? awayNote : ''}`)}
       ${row('Redirects', d.redirected ? `${tag('this URL redirects', away ? 'info' : 'warn')}${awayNote}` : 'none')}
       ${refreshRowsHtml(d)}
       ${row('X-Robots-Tag', rawXrt ? `${tag(rawXrt, !away && robotsBlocksIndexing(rawXrt) ? 'bad' : 'info')}${awayNote}` : '<span class="muted">not set</span>')}

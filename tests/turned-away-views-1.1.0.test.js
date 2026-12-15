@@ -52,6 +52,15 @@ describe("the report's server answer, when the server turned Needle's check away
     expect(cell(doc, "X-Robots-Tag").querySelector(".muted").textContent).toBe("not verified: asked Needle to slow down");
   });
 
+  // The Final URL is where that answer's redirect ended: shown as it came, with the same note as Redirects.
+  it("a 429 reached through a redirect: the Final URL carries the note too; without a redirect, or on a page, it doesn't", () => {
+    const busy = cell(report({ status: 429, finalUrl: `${FX.url}busy/`, redirected: true, headers: {}, raw: rawSnapshot("<html>Too many</html>", `${FX.url}busy/`) }), "Final URL");
+    expect(busy.querySelector(".code").textContent).toMatch(/busy\/$/);
+    expect(busy.querySelector(".muted")?.textContent).toBe("not verified: asked Needle to slow down");
+    expect(cell(report({ status: 503, headers: {}, raw: rawSnapshot("<html>Back soon</html>", FX.url) }), "Final URL").querySelector(".muted")).toBeNull();
+    expect(cell(report({ status: 200, finalUrl: `${FX.url}new/`, redirected: true, headers: {}, raw: rawSnapshot("<html></html>", `${FX.url}new/`) }), "Final URL").querySelector(".muted")).toBeNull();
+  });
+
   it("the page's own robots meta tag still gives the Copilot row", () => {
     const doc = report({ status: 503, headers: { "x-robots-tag": "nosnippet" }, raw: rawSnapshot("<html>Back soon</html>", FX.url) }, { ...ONPAGE, robots: "noarchive" });
     expect(cell(doc, "Microsoft Copilot").textContent).toMatch(/left out of answers/);
@@ -101,6 +110,12 @@ describe("the Technical tab, when the server asks Needle to slow down through a 
     expect(kinds(xrt)).toEqual(["info"]);
     expect(word(xrt.querySelector(".tag"))).toBe(XRT);
     expect(xrt.querySelector(".muted").textContent).toBe("not verified: asked Needle to slow down");
+  });
+
+  it("the Final URL, where that answer's redirect ended, carries the same note", () => {
+    const end = cardRow("Server answer", "Final URL");
+    expect(end.querySelector(".mono").textContent).toMatch(/busy\/$/);
+    expect(end.querySelector(".muted")?.textContent).toBe("not verified: asked Needle to slow down");
   });
 
   it("Snippet and AI controls read only the robots meta tag: no nosnippet, no Copilot row, and a line that says why", () => {
