@@ -3614,7 +3614,7 @@ async function runHreflangCluster() {
   const pageIsLocal = isLocalUrl(pageUrl);
   const load = async (url) => {
     if (!pageIsLocal && isLocalUrl(url)) throw new Error('local-network address, not requested');
-    const r = await fetchWithTimeout(url, { credentials: 'omit', redirect: 'follow' }, 15000);
+    const r = await fetchWithTimeout(url, { credentials: 'omit', redirect: 'follow', cache: 'no-store' }, 15000);
     if (!pageIsLocal && isLocalUrl(r.url)) {
       try { await r.body?.cancel(); } catch {}
       throw new Error('redirects to a local-network address');
