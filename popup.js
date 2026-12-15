@@ -783,11 +783,12 @@ async function rereadIfNewDocument() {
  * The reader is typing in "Check a keyword": the re-read (readAgainLoaded) would redraw On-page under them, and a
  * digit typed meanwhile would reach the tab shortcuts. It waits until they leave the box, then runs if this audit is
  * still the one on screen and still waits for its page; the phrase and its check carry over (loadOnpageAndTechnical).
- * Returns whether the re-read waits.
+ * Only while the reader can be typing: the box stays the focused element of a side panel that lost focus to the page
+ * (its blur came then), and that panel reads a reload at once. Returns whether the re-read waits.
  */
 function rereadAfterTyping() {
   const box = $('kw-input');
-  if (!box || document.activeElement !== box) return false;
+  if (!box || document.activeElement !== box || !document.hasFocus()) return false;
   if (rereadDeferred === box) return true;
   rereadDeferred = box;
   // The page has loaded: no need to ask it again.
