@@ -66,18 +66,27 @@ describe("another party named on the page isn't the site's organisation", () => 
     ["a film's music (musicBy)", { "@context": ctx, "@type": "Movie", name: "Film", musicBy: named("MusicGroup", "Band") }],
     ["an event's attendees (attendee)", event("BusinessEvent", { attendee: named("Corporation", "Visitor") })],
     ["an event's performers, by the older name (performers)", event("MusicEvent", { performers: named("MusicGroup", "Band") })],
-    ["a match's stadium (location)", event("SportsEvent", { location: at("StadiumOrArena") })],
-    ["a screening's cinema (location)", event("ScreeningEvent", { location: at("MovieTheater") })],
     ["a product certificate's issuer (issuedBy)", { "@context": ctx, "@type": "Product", name: "Fridge",
       hasCertification: { "@type": "Certification", name: "Energy label", issuedBy: named("GovernmentOrganization", "Agency") } }],
     ["an event's sponsor (sponsor)", event("SportsEvent", { sponsor: named("Corporation", "Bank") })],
     ["a report's funder (funder)", { "@context": ctx, "@type": "Report", name: "Report", funder: named("GovernmentOrganization", "Ministry") }],
     ["a product's brand (brand)", { "@context": ctx, "@type": "Product", name: "Shoe", brand: named("Organization", "Brand") }],
-    ["a product's maker (manufacturer)", { "@context": ctx, "@type": "Product", name: "Shoe", manufacturer: named("Corporation", "Maker") }],
-    ["a reviewed restaurant (itemReviewed)", { "@context": ctx, "@type": "Review", reviewBody: "Good", itemReviewed: at("Restaurant") }]
+    ["a product's maker (manufacturer)", { "@context": ctx, "@type": "Product", name: "Shoe", manufacturer: named("Corporation", "Maker") }]
   ])("%s", (_, block) => {
     const p = page([block, { "@context": ctx, "@type": "WebSite", name: "Site", url: H }], { hasAddress: true, hasPhone: true });
     expect(suggested(p)).toEqual(expect.arrayContaining(["Organization or Person", "LocalBusiness"]));
+    expect(entity(p)).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
+  });
+
+  // A business named there is in the page's markup already, so LocalBusiness isn't suggested (review round 2, issue 2).
+  it.each([
+    ["a match's stadium (location)", event("SportsEvent", { location: at("StadiumOrArena") })],
+    ["a screening's cinema (location)", event("ScreeningEvent", { location: at("MovieTheater") })],
+    ["a reviewed restaurant (itemReviewed)", { "@context": ctx, "@type": "Review", reviewBody: "Good", itemReviewed: at("Restaurant") }]
+  ])("%s", (_, block) => {
+    const p = page([block, { "@context": ctx, "@type": "WebSite", name: "Site", url: H }], { hasAddress: true, hasPhone: true });
+    expect(suggested(p)).toContain("Organization or Person");
+    expect(suggested(p)).not.toContain("LocalBusiness");
     expect(entity(p)).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
   });
 
@@ -353,5 +362,23 @@ describe("what the About page is about, and on the home page what the WebSite is
     const p = page([{ "@context": ctx, "@type": "WebSite", name: "Shop", url: H, about: company("Organization") }]);
     expect(suggested(p)).not.toContain("Organization or Person");
     expect(entity(p)).toMatchObject({ label: "Organization entity", ok: true, value: "logo · 1 sameAs link" });
+  });
+});
+
+// Review round 2, issue 2: the LocalBusiness suggestion asks the site to add one. When the page's markup already
+// describes a business (a restaurant it reviews, the stadium of a match), the address and phone are most likely that
+// business's, and its details are already there. 1.0.3 didn't suggest it for a restaurant a page reviews either.
+describe("LocalBusiness isn't suggested when the page's markup already has one", () => {
+  const review = (block) => ({ ...page([block]), url: `${H}reviews/chez-marie/`, schemaSignals: { hasAddress: true, hasPhone: true } });
+
+  it.each([
+    ["what a review page is about", { "@context": ctx, "@type": "WebPage", name: "Chez Marie", about: at("Restaurant") }],
+    ["what a review reviews (itemReviewed)", { "@context": ctx, "@type": "Review", reviewBody: "Good", itemReviewed: at("Restaurant") }]
+  ])("a restaurant as %s", (_, block) => {
+    expect(suggested(review(block))).not.toContain("LocalBusiness");
+  });
+
+  it("but is when the page names only a band", () => {
+    expect(suggested(review({ "@context": ctx, "@type": "MusicAlbum", name: "Album", byArtist: named("MusicGroup", "Band") }))).toContain("LocalBusiness");
   });
 });
