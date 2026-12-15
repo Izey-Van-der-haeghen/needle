@@ -637,6 +637,7 @@ describe("Page text in the reasons is quoted as written", () => {
 });
 
 describe("Notes for the whole card", () => {
+  const WITHOUT_AMAZON = "OpenAI, Anthropic, Perplexity, Meta and DuckDuckGo don't say whether they read it.";
   const ALWAYS = "Also not visible from your browser: blocks at the network edge (Cloudflare, a firewall) and settings in Bing Webmaster Tools. These verdicts don't change the AI readiness score.";
 
   it("always says what Needle can't see from the browser", async () => {
@@ -645,7 +646,8 @@ describe("Notes for the whole card", () => {
 
   it("with noindex, names only the engines that read it, and says the others don't document it", async () => {
     const OTHERS = "OpenAI, Anthropic, Perplexity, Meta, DuckDuckGo and Amazon don't say whether they read it.";
-    expect((await verdicts({ onpage: { robots: "noindex" } })).pageNotes).toEqual([`noindex keeps this page out of Google, Bing and Apple. ${OTHERS}`, ALWAYS]);
+    // Amazon reads the robots meta tag for all crawlers (its page of 14 December 2026; tests/amazon-noindex-1.1.0.test.js).
+    expect((await verdicts({ onpage: { robots: "noindex" } })).pageNotes).toEqual([`noindex keeps this page out of Google, Bing, Apple and Amazon. ${WITHOUT_AMAZON}`, ALWAYS]);
     expect((await verdicts({ onpage: { robots: "googlebot: noindex" } })).pageNotes[0]).toBe(`noindex keeps this page out of Google. ${OTHERS}`);
     expect((await verdicts({ onpage: { robots: "msnbot: noindex" } })).pageNotes[0]).toBe(`noindex keeps this page out of Bing. ${OTHERS}`);
     expect((await verdicts({ tech: techFor(undefined, { headers: { "x-robots-tag": "applebot: none" } }) })).pageNotes[0]).toBe(`noindex keeps this page out of Apple. ${OTHERS}`);
@@ -656,12 +658,14 @@ describe("A noindex the crawler can't read: robots.txt blocks it first (review, 
   // Google: a page blocked by robots.txt is never crawled, so its noindex is never seen and the URL can
   // still be indexed. Needle's indexability hint says so: "To keep it out of Google, allow crawling and use noindex."
   const OTHERS = "OpenAI, Anthropic, Perplexity, Meta, DuckDuckGo and Amazon don't say whether they read it.";
+  // A noindex in the robots meta tag for all crawlers: Amazon reads it too (tests/amazon-noindex-1.1.0.test.js).
+  const WITHOUT_AMAZON = "OpenAI, Anthropic, Perplexity, Meta and DuckDuckGo don't say whether they read it.";
   const APPLE_NOINDEX = "noindex: Apple won't show the page in Spotlight or Siri Suggestions.";
   const BING_NOINDEX = "noindex: Bing leaves the page out of its index.";
 
   it("every crawler blocked: the note says none of them sees the noindex, and no row gives it as a reason", async () => {
     const v = await verdicts({ text: "User-agent: *\nDisallow: /\n", onpage: { robots: "noindex" } });
-    expect(v.pageNotes[0]).toBe(`robots.txt blocks Googlebot, Bingbot and Applebot, so Google, Bing and Apple never see the noindex. ${OTHERS}`);
+    expect(v.pageNotes[0]).toBe(`robots.txt blocks Googlebot, Bingbot, Applebot and Amzn-SearchBot, so Google, Bing, Apple and Amazon never see the noindex. ${WITHOUT_AMAZON}`);
     expect(texts(row(v, "google"))).toEqual(["robots.txt blocks Googlebot (Disallow: /)."]);
     for (const id of ["google", "gemini", "copilot", "apple"]) expect(texts(row(v, id)).filter((t) => /noindex/.test(t)), id).toEqual([]);
     // Apple: the robots.txt block alone, which PLAN makes "limited", not the noindex Applebot can't read.
@@ -671,7 +675,7 @@ describe("A noindex the crawler can't read: robots.txt blocks it first (review, 
 
   it("one crawler blocked: the others are named as kept out, the blocked one as never seeing it", async () => {
     const v = await verdicts({ text: "User-agent: Googlebot\nDisallow: /\n\nUser-agent: Applebot\nAllow: /\n", onpage: { robots: "noindex" } });
-    expect(v.pageNotes[0]).toBe(`noindex keeps this page out of Bing and Apple. robots.txt blocks Googlebot, so Google never sees the noindex. ${OTHERS}`);
+    expect(v.pageNotes[0]).toBe(`noindex keeps this page out of Bing, Apple and Amazon. robots.txt blocks Googlebot, so Google never sees the noindex. ${WITHOUT_AMAZON}`);
     expect(texts(row(v, "google"))).toEqual(["robots.txt blocks Googlebot (Disallow: /)."]);
     expect(row(v, "apple")).toMatchObject({ status: "out", reasons: [{ status: "out", text: APPLE_NOINDEX }] });
     expect(texts(row(v, "copilot"))).toContain(BING_NOINDEX);
@@ -690,7 +694,7 @@ describe("A noindex the crawler can't read: robots.txt blocks it first (review, 
 
   it("robots.txt that couldn't be read blocks nothing: the noindex still counts", async () => {
     const v = await verdicts({ tech: techFor(undefined, { robotsTxt: unreadRobots(503) }), onpage: { robots: "noindex" } });
-    expect(v.pageNotes[0]).toBe(`noindex keeps this page out of Google, Bing and Apple. ${OTHERS}`);
+    expect(v.pageNotes[0]).toBe(`noindex keeps this page out of Google, Bing, Apple and Amazon. ${WITHOUT_AMAZON}`);
     expect(texts(row(v, "apple"))).toContain(APPLE_NOINDEX);
     expect(texts(row(v, "google"))).toContain("noindex in the robots meta tag.");
   });
