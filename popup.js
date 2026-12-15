@@ -8,7 +8,7 @@ import { buildCompareCsv, buildCompareMd, compareExportFilename, buildUrlListCsv
 import { classifyIntent } from './lib/intent.js';
 import { readableHost } from './lib/idn.js';
 import { plural, pageText, escapeHtml, tag, row, pixelWidth, pixelTag, charTag, fmtKB, cachedBanner, cwvTag, timeAgo, fmtNum, SNIPPET, sheetCell, tsv, hasUncleanFilename, popupSizeForZoom, isHtmlDocument, notHtmlNotice, localDate, inlineImageLabel, displayUrl, pathSlug, nameBit, pageToggle, skipButton, nextFocusableAfter } from './lib/popup-helpers.js';
-import { computeHealthScore, computeIndexability, detectMarketFromUrl, snippetDirectives, limitsSnippets, robotsBlocksIndexing, copilotUse, canonicalFromLinkHeader } from './lib/popup-compute.js';
+import { computeHealthScore, computeIndexability, detectMarketFromUrl, snippetDirectives, limitsSnippets, robotsBlocksIndexing, copilotUse, canonicalFromLinkHeader, checkTurnedAway } from './lib/popup-compute.js';
 import { sendWithRetry, safeSendTabMessage, waitForTabLoad } from './lib/popup-messaging.js';
 import { readableError } from './lib/errors.js';
 import { initTheme, setTheme } from './lib/theme.js';
@@ -3833,7 +3833,11 @@ registerCopy('schemaStarterFill', starterCopy, 'Starter copied: fill in the REPL
 // ---------------------------------------------------------------------------
 
 function renderTechnical(d, age) {
-  const statusTag = !d.status ? tag('not reachable', 'bad') : tag(String(d.status), d.status < 300 ? 'good' : d.status < 400 ? 'warn' : 'bad');
+  // A bot check, 429 or 503 on Needle's check (checkTurnedAway) is a warning with a note, as the verdict says "Not verified".
+  const away = checkTurnedAway(d);
+  const statusTag = !d.status ? tag('not reachable', 'bad')
+    : away ? `${tag(String(d.status), 'warn')} <span class="muted">${escapeHtml(away.note)}</span>`
+      : tag(String(d.status), d.status < 300 ? 'good' : d.status < 400 ? 'warn' : 'bad');
   const xrt = d.headers['x-robots-tag'];
   const robots = d.robotsTxt || {};
   // A crawler's robots.txt verdict for this URL. allowed null: the rules were too many to check in time, no verdict either way.
