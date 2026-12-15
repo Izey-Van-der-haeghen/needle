@@ -5,8 +5,8 @@
 //   curl -sSL -o schemaorg.jsonld https://schema.org/version/latest/schemaorg-current-https.jsonld
 //   node tools/schema-types.mjs schemaorg.jsonld 30.1 "16 September 2026" > lib/schema-types.js
 //
-// The version and its release day are on https://schema.org/docs/releases.html. Core and pending types are kept;
-// superseded ones (such as UserComments) are left out. A node that schema.org types otherwise but puts under a
+// The version and its release day are on https://schema.org/docs/releases.html. Core, pending and extension types
+// (such as health-lifesci and auto) are kept; superseded ones (such as UserComments) are left out. A node that schema.org types otherwise but puts under a
 // type is a type too: Physiotherapy is a MedicalSpecialty and a type under MedicalBusiness. Tested in tests/schema-types-1.1.0.test.js.
 import { readFileSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -61,9 +61,10 @@ export function schemaTypesModule(vocab, version, released) {
 // run the tool again for a newer version.
 
 /**
- * schema.org's types under ${ROOTS.slice(0, -1).join(", ")} and ${ROOTS.at(-1)},
- * core and pending, without superseded ones. One line per type that has types directly under it: the type, a
- * colon, then those types. A type with several parents is on the line of each.
+ * schema.org's types under ${ROOTS.slice(0, -1).join(", ")} and ${ROOTS.at(-1)}:
+ * core, pending and extension types (such as health-lifesci and auto), without superseded ones. One line per type
+ * that has types directly under it: the type, a colon, then those types. A type with several parents is on the
+ * line of each.
  */
 export const SCHEMA_TREE = \`
 ${lines.join("\n")}
