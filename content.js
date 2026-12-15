@@ -789,8 +789,11 @@
   const OWN_LABEL_RE = new RegExp(String.raw`^((${MODIFIED_WORDS})|(${PUBLISHED_WORDS}))(?=[\s:]|$)`, "iu");
   const MODIFIED_HINT = /updat|modif/i;
   const PUBLISHED_HINT = /publish|posted|entry-date|post-date|created/i;
-  // Dates that aren't the article's: menus, sidebars, footers, comments and other posts.
-  const NOT_THE_ARTICLE = 'nav, [role="navigation"], aside, [role="complementary"], footer, [role="contentinfo"], .wp-block-query, .wp-block-post-template';
+  // Dates that aren't the article's: menus, sidebars, footers, comments and other posts (WordPress's Query Loop
+  // and Latest Posts block). Tables, lists and grids of other posts or events: inOtherEntries.
+  const NOT_THE_ARTICLE = 'nav, [role="navigation"], aside, [role="complementary"], footer, [role="contentinfo"], .wp-block-query, .wp-block-post-template, .wp-block-latest-posts';
+  /** The items of a list or a grid: other posts or events when two or more of them show a date of one kind. */
+  const ENTRY_ITEM = "li, article";
 
   /** The words just before a date, within its line: the text of its previous siblings, or its wrapper's. */
   function dateLabel(el) {
@@ -801,6 +804,65 @@
     }
     const m = text.slice(-120).replace(/[\t\n\f\r ]+/g, " ").match(DATE_LABEL_RE);
     return m ? { label: capPageText(m[0].replace(/^[^\p{L}]+/u, ""), 40), role: m[2] ? "modified" : "published" } : { label: "", role: "" };
+  }
+
+  /**
+   * A date's role, "published", "modified" or "unknown": from its itemprop, its pubdate, its own class, the label
+   * before it, its own words, else its wrapper's class. label: the words before it that gave the role.
+   * @param {Element} el - an element of DATE_SEL
+   * @param {boolean} visible - false for a <meta> or <link>, which has no words
+   */
+  function dateRole(el, visible) {
+    const props = (el.getAttribute("itemprop") || "").split(/\s+/);
+    const text = visible ? capPageText(cleanText(el), 60) : "";
+    const { label, role: labelRole } = visible ? dateLabel(el) : { label: "", role: "" };
+    const own = `${el.getAttribute("class") || ""} ${el.id || ""}`;
+    const ownText = text.match(OWN_LABEL_RE);
+    const parentHint = [el.parentElement, el.parentElement?.parentElement].map((p) => (p ? `${p.getAttribute("class") || ""} ${p.id || ""}` : "")).join(" ");
+    const role = props.includes("datePublished") || el.hasAttribute("pubdate") ? "published"
+      : props.includes("dateModified") ? "modified"
+      : PUBLISHED_HINT.test(own) ? "published" : MODIFIED_HINT.test(own) ? "modified"
+      : labelRole || (ownText ? (ownText[2] ? "modified" : "published") : "")
+      || (PUBLISHED_HINT.test(parentHint) ? "published" : MODIFIED_HINT.test(parentHint) ? "modified" : "unknown");
+    return { role, label, text, props };
+  }
+
+  /**
+   * Whether a date belongs to other posts or events, not to the page (final check R2G-D1):
+   * - a table without the page's h1 (an events table, a product's release date; a table that lays out the whole
+   *   page holds the h1);
+   * - an item of a list or a grid, an li or an article without an h1, of which two or more items of its list show a
+   *   date, each of the same kind (each a published date, or each a date without a label), by the first date in
+   *   each (a list of latest posts, an events list, a grid of post cards). A byline list keeps its dates:
+   *   "Published" and "Updated" are two kinds. The item that holds the page's h1 is the page's own.
+   * @param {Element} el
+   * @param {{tables: Map<Element, boolean>, lists: Map<Element, Object<string, boolean>>}} seen - per read: each
+   *   table and each list is asked once
+   */
+  function inOtherEntries(el, seen) {
+    const table = el.closest("table");
+    if (table) {
+      if (!seen.tables.has(table)) seen.tables.set(table, !table.querySelector("h1"));
+      if (seen.tables.get(table)) return true;
+    }
+    for (let item = el.closest(ENTRY_ITEM); item?.parentElement; item = item.parentElement.closest(ENTRY_ITEM)) {
+      if (item.querySelector("h1")) return false;
+      const list = item.parentElement;
+      const key = item.localName;
+      let byKind = seen.lists.get(list);
+      if (!byKind) seen.lists.set(list, (byKind = {}));
+      if (!Object.hasOwn(byKind, key)) {
+        const kinds = [];
+        for (const c of list.children) {
+          if (c.localName !== key) continue;
+          const d = c.querySelector(DATE_SEL);
+          if (d) kinds.push(dateRole(d, !d.matches("meta, link")).role);
+        }
+        byKind[key] = kinds.length >= 2 && kinds.every((k) => k === kinds[0]);
+      }
+      if (byKind[key]) return true;
+    }
+    return false;
   }
 
   /**
@@ -821,8 +883,9 @@
    * The dates an article shows at its top (X14), and the microdata dates readers never see: up to 3 of
    * each, as {i, datetime, text, role, label, visible, itemprop}. i is the element's place in DATE_SEL's
    * list, for the crosshair; itemprop: the element is itself a microdata datePublished or dateModified.
-   * Left out: hidden dates, those in the site's header, menus, sidebars, footers, comments and query
-   * loops, and those in or after the main content's first paragraph of 20 or more words (related posts).
+   * Left out: hidden dates, those in the site's header, menus, sidebars, footers, comments, WordPress's Query
+   * Loop and Latest Posts block, tables, lists and grids of other posts or events (inOtherEntries), and those in or
+   * after the main content's first paragraph of 20 or more words (related posts).
    * A <time> whose datetime doesn't start with a year is a duration or a time of day ("PT5M", "09:30").
    * A <meta> or <link> has no box: visible false, text "".
    * @param {{els: Element[]}|null} main - mainContent()
@@ -835,28 +898,20 @@
     let unseen = 0;
     let contentH1;
     const contentHasH1 = () => (contentH1 ??= !!document.querySelector('main h1, article h1, [role="main"] h1, [role="article"] h1'));
+    const seen = { tables: new Map(), lists: new Map() };
     const all = document.querySelectorAll(DATE_SEL);
     for (let i = 0; i < all.length && (shown < 3 || unseen < 3); i++) {
       const el = all[i];
       const visible = !el.matches("meta, link");
       if (visible ? shown >= 3 : unseen >= 3) continue;
-      if (el.closest(NOT_THE_ARTICLE) || el.closest(inComments) || inBanner(el, contentHasH1)) continue;
+      if (el.closest(NOT_THE_ARTICLE) || el.closest(inComments) || inBanner(el, contentHasH1) || inOtherEntries(el, seen)) continue;
       if (firstLong && (firstLong.contains(el) || firstLong.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
       if (visible && isHidden(el)) continue;
       const datetime = dateValue(el);
       const props = (el.getAttribute("itemprop") || "").split(/\s+/);
       const itemprop = props.includes("datePublished") || props.includes("dateModified");
       if (!datetime || (!itemprop && !/^\d{4}/.test(datetime))) continue;
-      const text = visible ? capPageText(cleanText(el), 60) : "";
-      const { label, role: labelRole } = visible ? dateLabel(el) : { label: "", role: "" };
-      const own = `${el.getAttribute("class") || ""} ${el.id || ""}`;
-      const ownText = text.match(OWN_LABEL_RE);
-      const parentHint = [el.parentElement, el.parentElement?.parentElement].map((p) => (p ? `${p.getAttribute("class") || ""} ${p.id || ""}` : "")).join(" ");
-      const role = props.includes("datePublished") || el.hasAttribute("pubdate") ? "published"
-        : props.includes("dateModified") ? "modified"
-        : PUBLISHED_HINT.test(own) ? "published" : MODIFIED_HINT.test(own) ? "modified"
-        : labelRole || (ownText ? (ownText[2] ? "modified" : "published") : "")
-        || (PUBLISHED_HINT.test(parentHint) ? "published" : MODIFIED_HINT.test(parentHint) ? "modified" : "unknown");
+      const { role, label, text } = dateRole(el, visible);
       out.push({ i, datetime, text, role, label, visible, itemprop });
       if (visible) shown++;
       else unseen++;
