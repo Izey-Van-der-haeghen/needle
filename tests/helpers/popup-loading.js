@@ -13,21 +13,30 @@ export const SEEDED = { ...seeded(), ...seeded({ url: OTHER, daysAgo: 3 }) };
 /**
  * Open the popup on the demo page while it is still loading (its H1 isn't in the document yet, and the document
  * says it hasn't loaded: readyState "interactive"), and wait for its first read to be drawn and settled.
+ * @param {Object} [opts]
+ * @param {string} [opts.doc] - the document's token, as content.js gives each document (the page's reads and
+ *   READY_STATE answer it; a test changes state.doc for a new document); without it the page gives none
+ * @param {Object} [opts.onpage] - fields to change in the page's reads
+ * @param {Object} [opts.popup] - more loadPopup options (allSites, runtime, scripting, panel …); its tabHandlers
+ *   come on top of the page's own
  * @returns {Promise<Object>} the popup (loadPopup's answer), `state` ({loading}: the page reads half-loaded, and says
- *   so, while true), and helpers to read what the popup recorded and to fire the tab's onUpdated events
+ *   so, while true; {doc}: its token), and helpers to read what the popup recorded and to fire the tab's onUpdated
+ *   events
  */
-export async function openOnLoadingTab() {
-  const state = { loading: true };
+export async function openOnLoadingTab({ doc, onpage = {}, popup: more = {} } = {}) {
+  const state = { loading: true, doc };
   let popup;
   const readyState = () => (state.loading ? "interactive" : "complete");
+  const token = () => (state.doc === undefined ? {} : { doc: state.doc });
   const read = () => {
-    const page = { ...FX.onpage, url: popup?.tab.url || FX.url, readyState: readyState() };
+    const page = { ...FX.onpage, ...onpage, url: popup?.tab.url || FX.url, readyState: readyState(), ...token() };
     return state.loading ? { ...page, headings: FX.onpage.headings.filter((h) => h.level !== 1) } : page;
   };
   popup = await loadPopup({
     locks: true, queryDelay: 20, scripting, tab: { status: "loading" },
     local: { snapshots: SEEDED },
-    tabHandlers: { ANALYZE_ONPAGE: read, READY_STATE: () => ({ readyState: readyState() }) }
+    ...more,
+    tabHandlers: { ANALYZE_ONPAGE: read, READY_STATE: () => ({ readyState: readyState(), ...token() }), ...more.tabHandlers }
   });
   const t = {
     popup, state,

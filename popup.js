@@ -149,6 +149,10 @@ let rereadDeferred = null;
 // The last fresh read of the page on screen: its document's token (content.js) and whether it had loaded. A read
 // again of that same document once loaded would find nothing new (rereadIfNewDocument).
 let lastRead = null;
+// The checks the reader started (whileChecking) that are still running, and what runs once the last has ended: the
+// view's read once its page has loaded waits for them (rereadAfterChecks).
+const checksRunning = new Set();
+let afterChecks = null;
 // Side panel: each tab's last onUpdated status ('loading' once a navigation has started its new page, 'complete' once
 // the tab has loaded). onUpdated says 'complete' once per navigation.
 const tabLoads = new Map();
@@ -161,6 +165,12 @@ let mainText = null;
 let currentFindings = [];
 let techPending = false; // the server check is still running for this audit
 let imageMeasureNote = ''; // the last "Measure them" result, kept when the images card redraws
+// The file sizes "Measure them" got for this document, by image address; and the images of this read that a re-read of
+// the same document gave them to (onSameDocument), which the audit's record leaves out (pageWithoutCarriedSizes).
+let measuredBytes = new Map();
+let carriedSizes = new Set();
+// The link check on screen, for a re-read of the same document to keep: {results, savedAt} (0 for a check just run).
+let linkCheckShown = null;
 // Every audit gets a number. An answer that arrives after the side panel moved to
 // another tab, or after Refresh, carries an older number and is dropped.
 let tabGen = 0; // bumped when the view switches to a tab
@@ -181,6 +191,11 @@ function auditTicket() {
 const onAuditStart = hookList('onAuditStart');
 const afterOnpage = hookList('afterOnpage');
 const afterTechnical = hookList('afterTechnical');
+// The view's own read once its page has loaded, of the document already on screen (hook.sameDoc: the same token from
+// content.js), keeps what the reader asked for on it: the link check, image sizes, the alternates … An onAuditStart
+// hook puts its result in hook.kept (an object only for such a read) before it clears it; onSameDocument hooks put it
+// back before On-page is drawn, and afterOnpage and afterTechnical hooks draw what isn't drawn from it.
+const onSameDocument = hookList('onSameDocument');
 
 // Requests that should stop when this view closes (link check, image sizes) carry this id;
 // the worker aborts them when this view's port disconnects, and sends link-check progress over it.
@@ -386,7 +401,7 @@ document.addEventListener('click', async (e) => {
     const retry = btn.dataset.retry;
     // The pressed button is gone: keep focus on what the retry runs (or the element it names), else in the panel.
     ($(btn.dataset.focus || retry) || panel)?.focus({ preventScroll: true });
-    if (retry === 'measure-images') measureImages();
+    if (retry === 'measure-images') whileChecking(measureImages());
     else if (retry === 'panel-retry') chrome.tabs.get(currentTab.id).then(startForTab).catch(() => {});
     else if (retry && $(retry)) $(retry).click();
     // Whichever button granted it, the Sitemap card reads the sitemap it offered access for (review M7). Only the
@@ -769,14 +784,46 @@ function readAgainLoaded(now) {
  */
 async function rereadIfNewDocument() {
   const last = lastRead;
-  if (last?.loaded && last.doc) {
+  if (last?.doc && (last.loaded || checksRunning.size)) {
     const gen = auditGen;
     const tab = currentTab;
     const reply = await safeSendTabMessage(tab.id, { type: 'READY_STATE' }).catch(() => null);
     if (gen !== auditGen || tab !== currentTab) return;
-    if (reply?.doc === last.doc) return;
+    if (reply?.doc === last.doc && (last.loaded || rereadAfterChecks())) return;
   }
   loadOnpageAndTechnical(true, { reason: 'reread' });
+}
+
+/**
+ * The document on screen has loaded while a check the reader started on it runs (whileChecking): read again now, the
+ * check's answer would be dropped (its audit is over). The read waits until the last such check has ended, then runs
+ * if this audit is still the one on screen; the re-read keeps the answer (hook.kept). Returns whether it waits.
+ */
+function rereadAfterChecks() {
+  if (!checksRunning.size) return false;
+  const gen = auditGen;
+  const tg = tabGen;
+  afterChecks = () => { if (gen === auditGen && tg === tabGen) rereadIfNewDocument(); };
+  return true;
+}
+
+/**
+ * Run a check the reader started (the link check, Measure them, the alternates …) as one the re-read once the page
+ * has loaded waits for (rereadAfterChecks).
+ * @param {Promise<*>} run - the check, running
+ */
+function whileChecking(run) {
+  const p = Promise.resolve(run);
+  checksRunning.add(p);
+  const done = () => {
+    checksRunning.delete(p);
+    if (checksRunning.size || !afterChecks) return;
+    const next = afterChecks;
+    afterChecks = null;
+    next();
+  };
+  p.then(done, done);
+  return p;
 }
 
 /**
@@ -1013,7 +1060,10 @@ function attachStatePersistence() {
  */
 async function loadOnpageAndTechnical(forceRefresh = false, { reason } = {}) {
   const gen = ++auditGen;
-  const hook = { ticket: auditTicket(), refresh: forceRefresh, reason };
+  // The view's own read once its page has loaded keeps what the reader asked for on the document on screen, when it
+  // reads that same document (onSameDocument). Not after a check-again: it reloaded the page to check it anew.
+  const keptDoc = reason === 'reread' && !fixCheckRequested ? lastRead?.doc || null : null;
+  const hook = { ticket: auditTicket(), refresh: forceRefresh, reason, kept: keptDoc ? {} : null, sameDoc: false };
   // Refresh means a fresh look at everything, the saved link check and llms.txt answer included. So does the page a
   // check-again's reload ended on: the reader asked to check it as it is now.
   const fresh = forceRefresh || reason === 'moved';
@@ -1103,11 +1153,14 @@ async function loadOnpageAndTechnical(forceRefresh = false, { reason } = {}) {
     // has; one that had ends the wait, unless a navigation will replace it.
     loaded = !op.data.readyState || op.data.readyState === 'complete';
     lastRead = op.cached ? null : { doc: op.data.doc, loaded };
+    hook.sameDoc = !!keptDoc && !op.cached && op.data.doc === keptDoc;
     if (!loaded) { if (!readAgainWhenLoaded) waitForLoad(true, { navigating: false }); }
     else if (readAgainWhenLoaded && !provisionalReads) waitForLoad(false);
     // A provisional read (the view will read the page again once it has loaded) is never saved: an audit later, after
-    // the reader left the tab and came back, would take the half-loaded page from the cache and record it.
-    if (!op.cached && loaded && !startedProvisional && !provisionalReads) setCache(onKey, op.data);
+    // the reader left the tab and came back, would take the half-loaded page from the cache and record it. The page as
+    // read, without what a re-read of the same document puts back in it (onSameDocument).
+    if (!op.cached && loaded && !startedProvisional && !provisionalReads) setCache(onKey, hook.sameDoc ? structuredClone(op.data) : op.data);
+    if (hook.sameDoc) onSameDocument.run(hook);
     applyImageRules(onpageData.images, imageRules);
     rerender(onpagePanel, renderOnpage(onpageData, onpageAge));
     attachOnpageHandlers();
@@ -1178,6 +1231,8 @@ async function loadOnpageAndTechnical(forceRefresh = false, { reason } = {}) {
     });
     const verdict = computeIndexability(onpageData, technicalData);
     const health = computeHealthScore(onpageData, technicalData, snippetPx());
+    // The audit's record holds no check run on a click: its score is the page's without the sizes Measure them got.
+    const recorded = carriedSizes.size ? computeHealthScore(pageWithoutCarriedSizes(), technicalData, snippetPx()) : health;
     // One sentence once the server check is in: the verdict and the score, as the screen shows them. The page a
     // check-again's reload ended on says where it moved in the same sentence, so neither cuts the other off.
     announce(`Page analysed: ${verdict.verdict}, score ${health.score}${tech.error ? '. The server check failed' : ''}${reason === 'moved' ? `. ${movedSentence(url)}` : ''}`);
@@ -1202,8 +1257,8 @@ async function loadOnpageAndTechnical(forceRefresh = false, { reason } = {}) {
     // A read of a page that hadn't loaded, or one a navigation replaces, is provisional: History and the snapshots
     // file the read made once the page has loaded.
     const provisional = startedProvisional || provisionalReads || !loaded;
-    if (!provisional) saveToHistory(pageId(withoutTracking(url)), onpageData.title || '', verdict.level, serverAnswered ? health?.score ?? null : null);
-    if (serverAnswered) fixTrackerReady = showChanges(health?.score ?? null, gen, geoDone, { recheck, provisional });
+    if (!provisional) saveToHistory(pageId(withoutTracking(url)), onpageData.title || '', verdict.level, serverAnswered ? recorded?.score ?? null : null);
+    if (serverAnswered) fixTrackerReady = showChanges(recorded?.score ?? null, gen, geoDone, { recheck, provisional });
   }
 }
 
@@ -2774,7 +2829,16 @@ function resetRelease() {
   rerender($('release-result'), '');
   showReleasePath();
 }
-onAuditStart.add(() => resetRelease());
+onAuditStart.add(({ kept }) => {
+  if (kept && releaseModel) kept.release = { check: releaseCheck, model: releaseModel, shown: [...$('release-result').childNodes] };
+  resetRelease();
+});
+// A re-read of the same document keeps the release check's result, drawn as it was.
+onSameDocument.add(({ kept }) => {
+  if (!kept.release) return;
+  ({ check: releaseCheck, model: releaseModel } = kept.release);
+  $('release-result').replaceChildren(...kept.release.shown);
+});
 
 // Clears this mode only: Compare's competitor inputs and result stay (and its Clear leaves these alone).
 onAction('clear-release', () => {
@@ -2785,7 +2849,7 @@ onAction('clear-release', () => {
   resetRelease();
   if (hadFinding) renderFindings();
 });
-onAction('run-release', () => runReleaseCheck());
+onAction('run-release', () => whileChecking(runReleaseCheck()));
 registerCopy('releaseMarkdown', () => (releaseModel ? buildReleaseMd(releaseModel) : ''));
 
 /**
@@ -3106,7 +3170,14 @@ function linkCheckSummary(results, overLimit = 0) {
   ].filter(Boolean).join('. ');
 }
 
-function applyLinkCheckResults(results, ageMs) {
+/**
+ * Show a link check's results: on each link, in the summary and in Fix this first.
+ * @param {Object[]} results
+ * @param {number} ageMs - how long ago a saved result was saved; 0 for a check just run
+ * @param {{say?: boolean}} [opts] - say the summary (a re-read that keeps the check on screen doesn't)
+ */
+function applyLinkCheckResults(results, ageMs, { say = true } = {}) {
+  linkCheckShown = { results, savedAt: ageMs ? Date.now() - ageMs : 0 };
   const map = new Map(results.map((r) => [r.url, r]));
   onpageData.links.details.forEach((l) => { const r = map.get(l.href); if (r) l.checkedStatus = r; });
   const summary = linkCheckSummary(results, linksOverLimit(onpageData.links.details.map((l) => l.href), results));
@@ -3116,7 +3187,7 @@ function applyLinkCheckResults(results, ageMs) {
   renderLinkList();
   renderFindings();
   // Screen readers hear the whole summary, the links that were not requested included.
-  announce(summary);
+  if (say) announce(summary);
 }
 
 const FILTER_GROUP_NAME = { kind: 'Filter links by type', ctx: 'Filter links by place on the page', checkStatus: 'Filter links by check result' };
@@ -3222,6 +3293,13 @@ async function recheckImages() {
   } finally {
     setBusy($('recheck-images'), false);
   }
+}
+
+/** The page read, without the file sizes a re-read of the same document put back (carriedSizes): what its record scores. */
+function pageWithoutCarriedSizes() {
+  const images = onpageData.images.map((i) => (carriedSizes.has(i) ? { ...i, bytes: 0 } : i));
+  applyImageRules(images, imageRules);
+  return { ...onpageData, images };
 }
 
 /**
@@ -3367,6 +3445,7 @@ async function measureImages() {
     onpageData.images.forEach((i) => {
       if (sizes[i.src] != null) i.bytes = sizes[i.src];
     });
+    missing.forEach((u) => { if (sizes[u] != null) measuredBytes.set(u, sizes[u]); });
     const got = missing.filter((u) => sizes[u] != null).length;
     // Count web files, not <img> elements: a slider can show the same file twice, and a data: image has no file.
     const known = new Set(getBodyImages().map((i) => i.src).filter((s) => /^https?:/.test(s))).size - missing.length;
@@ -3697,12 +3776,20 @@ async function runHreflangCluster() {
   if (ticket.stale) return;
   hreflangCluster = { rows, total };
   renderFindings();
+  drawHreflangCluster();
+}
+
+/** Draw the alternates check's result (hreflangCluster) under its button, and say its headline unless say is false. */
+function drawHreflangCluster({ say = true } = {}) {
+  const box = $('hreflang-cluster');
+  if (!box || !hreflangCluster) return;
+  const { rows, total } = hreflangCluster;
   const bad = rows.filter((r) => r.problems.length).length;
   const partly = total > rows.length ? ` <span class="muted">Checked the first ${rows.length} of ${total} alternates.</span>` : '';
   const headline = rows.length === 1 ? (bad ? 'The alternate has problems' : 'The alternate links back')
     : bad ? `${fmtNum(bad)} of ${plural(rows.length, 'alternate')} with problems`
     : `All ${plural(rows.length, rows.length === total ? 'alternate' : 'checked alternate')} link back`;
-  announce(headline);
+  if (say) announce(headline);
   rerender(box, `<p>${tag(headline, bad ? 'warn' : 'good')}${partly}</p>
     <table class="data-table"><thead><tr><th scope="col" class="lang">hreflang</th><th scope="col">Alternate</th><th scope="col">Result</th></tr></thead><tbody>
     ${rows.map((r) => `<tr><td class="mono lang">${escapeHtml(r.lang)}</td><td class="mono">${escapeHtml(displayUrl(r.href))}</td><td>${r.problems.length ? r.problems.map((p) => tag(p, 'warn')).join(' ') : tag('ok', 'good')}</td></tr>`).join('')}
@@ -3752,10 +3839,16 @@ afterTechnical.add(() => renderTitleLink());
 
 // Site name and favicon: drawn with the page, and again once the server check's robots.txt is in. Each
 // audit tries the favicon again and starts without the last one's home page check.
-onAuditStart.add(() => { faviconFailed = ''; homeCheck = null; });
+onAuditStart.add(({ kept }) => {
+  if (kept && homeCheck?.state !== 'loading') kept.home = homeCheck;
+  faviconFailed = '';
+  homeCheck = null;
+});
+// A re-read of the same document keeps the home page check (the Google preview draws its site name from it).
+onSameDocument.add(({ kept }) => { homeCheck = kept.home || null; });
 afterOnpage.add(() => renderSiteBlock());
 afterTechnical.add(() => renderSiteBlock());
-onAction('home-check', () => checkHomePage());
+onAction('home-check', () => whileChecking(checkHomePage()));
 // A favicon that doesn't show in the preview: the empty circle and a muted note, never a finding. The popup
 // isn't Googlebot-Image: a hotlink rule, a Cross-Origin-Resource-Policy or a slow network can stop it alone.
 // Error events don't bubble, so this listens while they go down to the image.
@@ -3766,13 +3859,35 @@ document.addEventListener('error', (e) => {
   renderSiteBlock();
 }, true);
 
-// Each audit starts without the last one's alternates check and image-size note.
-onAuditStart.add(() => {
+// Each audit starts without the last one's alternates check, image sizes and image-size note, and without its link
+// check on screen; a re-read of the same document keeps them (onSameDocument).
+onAuditStart.add(({ kept }) => {
+  if (kept) Object.assign(kept, { hreflang: hreflangCluster, sizes: { note: imageMeasureNote, bytes: measuredBytes }, links: linkCheckShown });
   hreflangCluster = null; // the hreflang card is drawn again without its check result
   imageMeasureNote = '';
+  measuredBytes = new Map();
+  carriedSizes = new Set();
+  linkCheckShown = null;
 });
-// The saved link check comes back with the page, unless Refresh asked for a fresh look.
-afterOnpage.add(({ ticket, refresh }) => {
+onSameDocument.add(({ kept }) => {
+  hreflangCluster = kept.hreflang;
+  imageMeasureNote = kept.sizes.note;
+  measuredBytes = kept.sizes.bytes;
+  // A size the page itself now gives stays the page's.
+  (onpageData.images || []).forEach((i) => {
+    if (i.bytes || !measuredBytes.has(i.src)) return;
+    i.bytes = measuredBytes.get(i.src);
+    carriedSizes.add(i);
+  });
+});
+afterOnpage.add(({ sameDoc }) => { if (sameDoc && hreflangCluster) drawHreflangCluster({ say: false }); });
+// The saved link check comes back with the page, unless Refresh asked for a fresh look. A re-read of the same document
+// keeps the one on screen, without a word: the audit says its own sentence.
+afterOnpage.add(({ ticket, refresh, sameDoc, kept }) => {
+  if (sameDoc && kept.links) {
+    applyLinkCheckResults(kept.links.results, kept.links.savedAt ? Date.now() - kept.links.savedAt : 0, { say: false });
+    return;
+  }
   if (refresh) return;
   getCache(cacheKey('linkcheck', pageId(pageUrl))).then((hit) => { if (hit && !ticket.stale && onpageData) applyLinkCheckResults(hit.data, hit.age); });
 });
@@ -3812,8 +3927,8 @@ $('panel-onpage').addEventListener('click', async (e) => {
 });
 
 onAction('toggle-links', (t) => setLinkHighlight(!shownOnPage(t)));
-onAction('check-broken', () => runLinkCheck());
-onAction('measure-images', () => measureImages());
+onAction('check-broken', () => whileChecking(runLinkCheck()));
+onAction('measure-images', () => whileChecking(measureImages()));
 onAction('kw-check', () => checkKeyword());
 onAction('findings-more', () => { showAllFindings = !showAllFindings; renderFindings(); });
 // "Show all findings" under a filter goes with the filter: focus goes to "All", which is now pressed.
@@ -3830,7 +3945,7 @@ onAction('toggle-issues', async () => {
   setIssuesButton();
   if (!(await showIssuesOnPage(filteredFindings(), on)) && on) { issuesShown = false; setIssuesButton(); }
 });
-onAction('hreflang-check', () => runHreflangCluster());
+onAction('hreflang-check', () => whileChecking(runHreflangCluster()));
 onAction('toggle-headings', async (t) => {
   const on = !shownOnPage(t);
   try {
@@ -4123,13 +4238,28 @@ async function variantsCheck(box) {
     ${r.consistent || !pages ? '' : '<div class="hint">Redirect every version (http and https, with and without www) to one address with a permanent (301) redirect.</div>'}`);
 }
 
-onAction('sitemap-check', () => runSitemapCheck());
-onAction('variants-check', () => runVariantsCheck());
+onAction('sitemap-check', () => whileChecking(runSitemapCheck()));
+onAction('variants-check', () => whileChecking(runVariantsCheck()));
+// A re-read of the same document keeps the sitemap and http/https/www results, drawn as they were (a check still
+// running has none: the re-read waited for it, rereadAfterChecks).
+const RESULT_BOXES = ['sitemap-result', 'variants-result'];
+onAuditStart.add(({ kept }) => {
+  if (kept) kept.shown = Object.fromEntries(RESULT_BOXES.map((id) => [id, $(id) && !$(id).querySelector('.loading') ? [...$(id).childNodes] : []]));
+});
+afterTechnical.add(({ sameDoc, kept }) => {
+  if (!sameDoc) return;
+  Object.entries(kept.shown).forEach(([id, nodes]) => { if (nodes.length && $(id)) $(id).replaceChildren(...nodes); });
+});
 
 // How a missing page answers (X19). The last result, for Fix this first and the report: null until the
 // check ran in this audit. Nothing is requested before the click.
 let missingPage = null;
-onAuditStart.add(() => { missingPage = null; });
+onAuditStart.add(({ kept }) => {
+  if (kept) kept.missingPage = missingPage;
+  missingPage = null;
+});
+onSameDocument.add(({ kept }) => { missingPage = kept.missingPage || null; });
+afterTechnical.add(({ sameDoc }) => { if (sameDoc && missingPage && $('missing-page-result')) rerender($('missing-page-result'), missingPageHtml(missingPage)); });
 
 /**
  * Ask this site for a made-up address, once per click (a new address each time): through the tab (same
@@ -4156,7 +4286,7 @@ async function runMissingPageCheck() {
     setBusy(btn, false);
   }
 }
-onAction('missing-page-check', () => runMissingPageCheck());
+onAction('missing-page-check', () => whileChecking(runMissingPageCheck()));
 
 // robots.txt "Try a change" (X8). Drafts live here only, never in chrome.storage: one per site (origin), so a page
 // on another site never shows this site's edit, and the edit is back when the side panel returns to the site. A
