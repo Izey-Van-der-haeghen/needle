@@ -15,7 +15,7 @@ As Needle shows it:
 
 ## When Needle shows it
 
-Needle looks for a `<link rel="canonical">` in the page's `<head>`, and for a canonical in the `Link` HTTP header when there is none in `<head>`. It shows this finding when it finds neither.
+Needle looks for a `<link rel="canonical">` in the page's `<head>`, and for a canonical in the `Link` HTTP header when there is none in `<head>`. It shows this finding when it finds neither. The fix suggests the page's own address, without its `#` part and without campaign tracking parameters such as `utm_source`, `gclid`, `fbclid` or `srsltid`, which a link from a newsletter, an ad or a search result can add.
 
 A canonical is not required: without one, Google picks the address it thinks is best among the copies of the page it knows. That can be an address with tracking parameters, or the http or www version. A canonical in `<body>` doesn't count and gives [Canonical link outside `<head>`](canonical-body.md) as well.
 
