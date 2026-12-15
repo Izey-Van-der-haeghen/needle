@@ -78,8 +78,39 @@ describe("Settings", () => {
     expect(sends).toMatch(/^With access to websites on, /);
     // The side panel requests nothing from other websites: it reads the tab.
     expect(missing(sends, USES, ["panel-retry"])).toEqual([]);
-    // A sitemap on another website is read with every audit once access is on, without a click.
-    expect(sends).toContain("Each audit also reads sitemaps on another website that robots.txt names.");
+    // Each audit requests the sitemaps robots.txt names, also on another website, with or without access: without it
+    // the tab asks, and reads the answer only if that website allows it (CORS). Fix-up round 2 (P3): the sentence
+    // said only that each audit reads them, under "With access to websites on", so the request seemed to need access.
+    expect(sends).toContain("Each audit requests the sitemaps that robots.txt names, also on another website. Without access, Needle can read a sitemap on another website only if that website allows it.");
+    expect(sends).not.toContain("Each audit also reads sitemaps on another website that robots.txt names.");
+  });
+});
+
+describe("what Settings says about a sitemap on another website is what an audit does", () => {
+  const PAGE = "https://shop.example/a";
+  const OTHER = "https://cdn.sitemaps.example/shop/sitemap.xml";
+  const URLSET = `<?xml version="1.0"?><urlset><url><loc>${PAGE}</loc></url></urlset>`;
+  /** The tab: it is asked for every address; another website's answer is readable only when `allows` is true. */
+  const tab = (allows) => {
+    const asked = [];
+    const fetcher = async (reqs) => reqs.map((r) => {
+      asked.push(r.url);
+      if (r.url === OTHER) return allows ? { ok: true, status: 200, url: r.url, headers: {}, text: URLSET } : { ok: false, status: 0, url: r.url, error: "Could not connect" };
+      return { ok: false, status: 404, url: r.url, headers: {}, text: "" };
+    });
+    return { asked, fetcher };
+  };
+  it("without access, the audit still requests it, from the tab", async () => {
+    const { readSitemaps } = await import("../lib/technical.js");
+    const t = tab(false);
+    const sitemap = await readSitemaps(PAGE, { sitemaps: [OTHER] }, t.fetcher);
+    expect(t.asked).toEqual([OTHER]);
+    expect(sitemap).toMatchObject({ ok: false, unchecked: true, needsAccess: true });
+  });
+  it("without access, it is read only if that website allows it", async () => {
+    const { readSitemaps } = await import("../lib/technical.js");
+    const sitemap = await readSitemaps(PAGE, { sitemaps: [OTHER] }, tab(true).fetcher);
+    expect(sitemap).toMatchObject({ ok: true, urlCount: 1, host: "cdn.sitemaps.example" });
   });
 });
 
