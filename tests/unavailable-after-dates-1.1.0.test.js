@@ -116,3 +116,45 @@ describe("the verdict, Fix this first and the AI card read the date the same way
     expect(google("unavailable_after: 31 December").status).toBe("may");
   });
 });
+
+// A US date's year rule joins each part that starts with a year to the part before it. On a value built so that
+// every part does ("unavailable_after: dec 31, 2027 dec 31, 2027 dec 31, …"), the parser used to read the whole
+// growing rule again for every part: a meta robots of a few hundred KB froze the popup for seconds (final check of
+// 1.1.0, R-3). It now reads each part once. The limits are far above what a linear read takes, so a busy machine
+// doesn't fail them.
+describe("a long value in the date's shape is read in one pass", () => {
+  const HOSTILE = `unavailable_after: dec 31${", 2027 dec 31".repeat(80000)}`; // about 1 MB
+  const ms = (f) => { const t = performance.now(); f(); return performance.now() - t; };
+
+  it("robotsRules on 1 MB takes well under a second, and still reads it as one unavailable_after rule", () => {
+    let rules;
+    expect(ms(() => { rules = robotsRules(HOSTILE); })).toBeLessThan(1000);
+    expect(rules).toHaveLength(1);
+    expect(rules[0].rule.startsWith("unavailable_after:dec 31, 2027 dec 31, 2027")).toBe(true);
+  });
+
+  it("the verdict, Fix this first and the AI card on 1 MB of it take well under three seconds together", () => {
+    expect(ms(() => {
+      computeIndexability(page(HOSTILE), tech());
+      collectFindings({ onpage: page(HOSTILE), tech: tech(), now: NOW });
+      google(HOSTILE);
+    })).toBeLessThan(3000);
+  });
+
+  it("a rule's name with a long run of spaces and a line break after it is read in one pass too", () => {
+    // As before, a line break after the value keeps the whole part one rule for all crawlers.
+    const v = `googlebot:${" ".repeat(100000)}x\n x`;
+    let rules;
+    expect(ms(() => { rules = robotsRules(v); })).toBeLessThan(1000);
+    expect(rules).toEqual([{ scope: null, rule: v.toLowerCase() }]);
+    expect(robotsRules("googlebot: noindex\n, nofollow")).toEqual([{ scope: "googlebot", rule: "noindex" }, { scope: "googlebot", rule: "nofollow" }]);
+    expect(robotsRules("googlebot:\n noindex")).toEqual([{ scope: "googlebot", rule: "noindex" }]);
+  });
+
+  it("joins parts as before: a year after a month and day, a date after a weekday, nothing else", () => {
+    expect(robotsRules("unavailable_after: Friday, December 31, 2027, noindex").map((r) => r.rule)).toEqual(["unavailable_after:Friday, December 31, 2027", "noindex"]);
+    expect(robotsRules("noarchive, unavailable_after: dec 31, 2027 dec 31, 2028, nosnippet").map((r) => r.rule)).toEqual(["noarchive", "unavailable_after:dec 31, 2027 dec 31, 2028", "nosnippet"]);
+    expect(robotsRules("max-snippet: 50, dec 31, 2027").map((r) => r.rule)).toEqual(["max-snippet:50", "dec 31", "2027"]);
+    expect(robotsRules("unavailable_after: dec 31   , 2027").map((r) => r.rule)).toEqual(["unavailable_after:dec 31   , 2027"]);
+  });
+});
