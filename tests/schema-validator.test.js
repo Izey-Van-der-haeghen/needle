@@ -27,7 +27,9 @@ describe("validateSchema", () => {
   });
 
   it("accepts any one of offers, review or aggregateRating for Product", () => {
-    const withReview = validateSchema([{ type: "Product", raw: { "@context": "https://schema.org", "@type": "Product", name: "x", review: { "@type": "Review" } } }]);
+    // A complete nested review: since 1.1.0's final check a nested review is checked too (tests/schema-nested-1.1.0.test.js).
+    const review = { "@type": "Review", author: { "@type": "Person", name: "An" }, reviewRating: { "@type": "Rating", ratingValue: 5 } };
+    const withReview = validateSchema([{ type: "Product", raw: { "@context": "https://schema.org", "@type": "Product", name: "x", review } }]);
     expect(withReview[0].issues.filter(i => i.level === "error")).toEqual([]);
   });
 
