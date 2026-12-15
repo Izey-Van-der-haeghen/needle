@@ -268,7 +268,9 @@ describe("the tracker's line and its announcement", () => {
     at(5 * 60 * 1000);
     const t = compareRun(fxOf(rec({ "img-alt": 2, "lang": 1 }), rec({ "img-alt": 2, "lang": 1 })));
     expect(trackerSentence(t)).toBe("Same findings as your audit 5 min ago: 2 still open");
-    expect(trackerSentence(compareRun(fxOf(rec({}), rec({}))))).toBe("Nothing to fix, as in your audit 5 min ago");
+    // Nothing to fix only above an empty list; with a finding from a check that isn't compared, what was compared.
+    expect(trackerSentence(compareRun(fxOf(rec({}), rec({}))), { listEmpty: true })).toBe("Nothing to fix, as in your audit 5 min ago");
+    expect(trackerSentence(compareRun(fxOf(rec({}), rec({}))), { listEmpty: false })).toBe("No change in the compared checks since your audit 5 min ago");
   });
 
   it("only findings that weren't compared moved: No other change, never Same findings", () => {
