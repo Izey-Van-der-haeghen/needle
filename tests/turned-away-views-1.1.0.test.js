@@ -26,9 +26,12 @@ const kinds = (el) => [...el.querySelectorAll(".tag")].map((t) => [...t.classLis
 
 describe("the report's server answer, when the server turned Needle's check away", () => {
   const ONPAGE = { url: FX.url, robots: "", headings: [], images: [], links: { details: [] }, schema: [], hreflang: [], og: {}, twitter: {} };
+  // The Copilot row's words depend on the day (Bing reads noarchive until 1 March 2027): the report is made on a
+  // fixed day before that, so these tests don't start failing, or passing without the fix, after it.
+  const NOW = new Date(2026, 11, 15, 12);
   const report = (technical, onpage = ONPAGE) => new DOMParser().parseFromString(buildHtmlReport({ url: FX.url, onpage,
     technical: { finalUrl: FX.url, redirected: false, headers: {}, robotsTxt: null, sitemap: null, ...technical }, geo: null, health: null, verdict: null,
-    theme: "light", version: "1.1.0", offpage: null }), "text/html");
+    theme: "light", version: "1.1.0", offpage: null, now: NOW }), "text/html");
   const cell = (doc, label) => [...doc.querySelectorAll("#technical tr")].find((tr) => tr.querySelector("th")?.textContent === label)?.querySelector("td") || null;
 
   it("a bot check with X-Robots-Tag noarchive, nosnippet: the header shows as that answer's, and no Copilot row reads it", () => {
