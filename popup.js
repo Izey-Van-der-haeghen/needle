@@ -3926,7 +3926,8 @@ function sitemapCardHtml(d) {
  * card is drawn on every audit, so it announces nothing. `reading`: the re-read after the grant is running.
  */
 function sitemapRowsHtml(s, { reading = false } = {}) {
-  const path = s.url ? (() => { try { return new URL(s.url).pathname; } catch { return '/sitemap.xml'; } })() : '/sitemap.xml';
+  // A robots.txt line that isn't a full address is named as written (lib/technical.js readSitemaps: line).
+  const path = typeof s.line === 'string' ? s.line : s.url ? (() => { try { return new URL(s.url).pathname; } catch { return '/sitemap.xml'; } })() : '/sitemap.xml';
   const host = s.host ? nameBit(readableHost(s.host)) : '';
   // "on another site, not checked" names its site in the hint below instead.
   const where = host && !(s.unchecked && s.needsAccess) ? ` <span class="muted">on ${escapeHtml(host)}</span>` : '';
