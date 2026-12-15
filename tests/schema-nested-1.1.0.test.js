@@ -1,6 +1,7 @@
 // Offers, aggregate ratings and reviews where real markup puts them: nested in the Product, the LocalBusiness or
-// the Recipe they are about. Only a top-level Offer or AggregateRating was checked, so a product whose offer has
-// no price was called valid (final check of 15 December 2026, R2-TH-3). Google (checked 15 December 2026):
+// the Recipe they are about (a business's own reviews and ratings: schema-self-serving-reviews-1.1.0.test.js).
+// Only a top-level Offer or AggregateRating was checked, so a product whose offer has no price was called valid
+// (final check of 15 December 2026, R2-TH-3). Google (checked 15 December 2026):
 // - product snippets: "A nested Offer or AggregateOffer to sell the product", which needs "price or
 //   priceSpecification.price"; an AggregateOffer needs lowPrice and priceCurrency;
 // - review snippets: "if the review is nested into another schema.org type using the review property, omit the
@@ -86,11 +87,10 @@ describe("offers elsewhere", () => {
 });
 
 describe("aggregate ratings and reviews nested in the item they are about", () => {
-  it("an aggregate rating without a count is an error in a Product, a LocalBusiness and a Recipe", () => {
+  // In a LocalBusiness or another organisation it is a note: see schema-self-serving-reviews-1.1.0.test.js.
+  it("an aggregate rating without a count is an error in a Product and a Recipe", () => {
     const noCount = { "@type": "AggregateRating", ratingValue: 4.5 };
     expect(errors(product({ aggregateRating: noCount }))).toEqual(['Product › aggregateRating › AggregateRating: missing required "ratingCount" or "reviewCount"']);
-    expect(errors({ "@type": "LocalBusiness", name: "Zaak", address: "Veldstraat 1", aggregateRating: noCount }))
-      .toEqual(['LocalBusiness › aggregateRating › AggregateRating: missing required "ratingCount" or "reviewCount"']);
     expect(errors({ "@type": "Recipe", name: "Soep", image: "https://www.koken.example/soep.jpg", aggregateRating: { ratingValue: 4.5 } }))
       .toEqual(['Recipe › aggregateRating › AggregateRating: missing required "ratingCount" or "reviewCount"']);
   });
