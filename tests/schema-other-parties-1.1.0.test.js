@@ -181,6 +181,14 @@ describe("only the site's own publisher is the site's", () => {
     expect(entity(onPage(`${H}box/`, [graph(house, product, book)]))).toMatchObject({ label: "Organization entity", ok: false, value: "no Organization schema" });
   });
 
+  it("but the publisher of the site's blog is, also when an author works for it", () => {
+    const id = `${H}about/#company`;
+    const company = { "@type": "Organization", "@id": id, name: "Company", logo: `${H}logo.png`, sameAs: ["https://x.example/company"] };
+    const blog = { "@type": "Blog", "@id": `${H}blog/`, name: "Blog", publisher: { "@id": id } };
+    const post = { "@type": "BlogPosting", headline: "News", author: { "@type": "Person", name: "Jan Peeters", worksFor: { "@id": id } } };
+    expect(entity(onPage(`${H}blog/news/`, [graph(company, blog, post)]))).toMatchObject({ label: "Organization entity", ok: true, value: "logo · 1 sameAs link" });
+  });
+
   it("but the publisher of the page itself is, also when an author works for it", () => {
     const id = `${H}about/#company`;
     const company = { "@type": "Organization", "@id": id, name: "Company", logo: `${H}logo.png`, sameAs: ["https://x.example/company"] };
