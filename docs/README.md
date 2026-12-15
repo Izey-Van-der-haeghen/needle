@@ -22,7 +22,7 @@ In Needle, severity orders the list, from critical to low. It is Needle's judgem
 | [JavaScript changes the canonical](findings/canonical-js.md) | `canonical-js` | High |
 | [No canonical URL](findings/canonical-missing.md) | `canonical-missing` | Medium |
 | [Several different canonical URLs](findings/canonical-multiple.md) | `canonical-multiple` | High |
-| [The page answers with an HTTP error](findings/http-error.md) | `http-error` | Critical |
+| [The page answers with an HTTP error](findings/http-error.md) | `http-error` | Critical or Medium |
 | [The page points at a local address](findings/local-refs.md) | `local-refs` | High |
 | [The page redirects with a meta refresh or Refresh header](findings/meta-refresh.md) | `meta-refresh` | High or Medium |
 | [The page tells Bing not to index it](findings/noindex-bing.md) | `noindex-bing` | Medium |
