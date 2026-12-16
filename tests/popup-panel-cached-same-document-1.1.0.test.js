@@ -4,8 +4,10 @@
 // API call at its own address (a single-page app; the same document) from a reload. As the first address Chrome names
 // for the tab, that call comes as {status: "loading", url: <the same address>}, which is now a sign of a reload: the
 // panel read the same document again, recorded it in History, said "Page analysed" again and dropped the link check's
-// answer. A saved read keeps its document's token now: the panel reads again only when the tab has a new document. An
-// anchor and back (a scroll-spy menu) reads nothing either, and the reader's own reload is still read.
+// answer. Once Chrome has named the address, the same call comes without it ({status: "loading"}): the panel read and
+// recorded the same document again for that form too, before this fix. A saved read keeps its document's token now:
+// the panel reads again only when the tab has a new document. An anchor and back (a scroll-spy menu) reads nothing
+// either, and the reader's own reload is still read.
 import { describe, it, expect, vi, beforeAll } from "vitest";
 import { loadPopup } from "./helpers/popup-harness.js";
 import { settle } from "./helpers/stale.js";
@@ -71,7 +73,23 @@ describe("a side panel opened on a page whose read it saved minutes ago", () => 
     expect(said.all).toEqual([]);
   });
 
+  it("then the page's own History API call at its address without the address (Chrome named it already): nothing read, recorded or said, and the link check's answer stays", async () => {
+    const shown = linkStatus();
+    expect(shown).toMatch(/^\d+ links checked: \d+ work, 1 broken$/);
+    const n = audits();
+    const recorded = historyWrites;
+    const said = listenSaid();
+    loads(FX.url, { status: "loading" });
+    await quiet(2600);
+    said.stop();
+    expect(audits()).toBe(n);
+    expect(linkStatus()).toBe(shown);
+    expect(historyWrites).toBe(recorded);
+    expect(said.all).toEqual([]);
+  });
+
   it("an anchor and back, twice (a scroll-spy menu; the address named each time): nothing read, asked or recorded", async () => {
+    const n = audits();
     const asked = asks();
     const recorded = historyWrites;
     for (let i = 0; i < 2; i++) {
@@ -81,20 +99,21 @@ describe("a side panel opened on a page whose read it saved minutes ago", () => 
       await quiet(600);
     }
     await quiet(2000);
-    expect(audits()).toBe(0);
+    expect(audits()).toBe(n);
     expect(asks()).toBe(asked);
     expect(historyWrites).toBe(recorded);
   });
 
   it("the reader's own reload (a new document, no address since Chrome named it): read once, and recorded", async () => {
+    const n = audits();
     const recorded = historyWrites;
     page.doc = "doc-2";
     loads(FX.url, { status: "loading" });
-    await vi.waitFor(() => expect(audits()).toBe(1), { timeout: 4000 });
+    await vi.waitFor(() => expect(audits()).toBe(n + 1), { timeout: 4000 });
     await finished();
     await vi.waitFor(() => expect(historyWrites).toBe(recorded + 1), { timeout: 4000 });
     await quiet(2600);
-    expect(audits()).toBe(1);
+    expect(audits()).toBe(n + 1);
     expect(historyWrites).toBe(recorded + 1);
   });
 });
