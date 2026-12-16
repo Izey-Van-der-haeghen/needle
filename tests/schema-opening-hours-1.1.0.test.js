@@ -93,6 +93,24 @@ describe("F1: the Worth adding ideas name openingHoursSpecification", () => {
     expect(hoursIdea(page(items(nested), shown))).toEqual([]);
   });
 
+  it("hours of another party's place don't stand for the business's own: an event's venue, a reviewed restaurant", () => {
+    // Review of the merged fix (16 December 2026): the walk counted hours on any node, so a venue's or a reviewed
+    // restaurant's hours hid the idea for the page's own business, which main showed.
+    const salon = node("HairSalon");
+    const venue = { "@type": "Event", name: "Open day", startDate: "2027-01-09", location: { "@type": "Place", name: "Town hall", openingHoursSpecification: weekdays } };
+    const review = { "@type": "Review", itemReviewed: { "@type": "Restaurant", name: "Chez Marie", openingHours: "Mo-Su 12:00-22:00" }, reviewRating: { "@type": "Rating", ratingValue: 4 } };
+    for (const other of [venue, review]) {
+      const graph = { "@context": ctx, "@graph": [salon, other] };
+      expect(hoursIdea(page(items(graph), shown)).map((s) => s.type)).toEqual(["LocalBusiness.openingHoursSpecification"]);
+    }
+  });
+
+  it("in microdata or RDFa, an OpeningHoursSpecification item anywhere counts (Needle reads only which types are there)", () => {
+    const md = { url: `${HOME}contact/`, schema: [], microdataTypes: ["HairSalon", "PostalAddress", "OpeningHoursSpecification"], schemaSignals: { isHomepage: false, hasOpeningHours: true } };
+    expect(hoursIdea(md)).toEqual([]);
+    expect(hoursIdea({ ...md, microdataTypes: ["HairSalon", "PostalAddress"] }).map((s) => s.type)).toEqual(["LocalBusiness.openingHoursSpecification"]);
+  });
+
   it("an empty list of hours is no hours", () => {
     expect(hoursIdea(page(items(restaurant({ openingHoursSpecification: [] })), shown)).map((s) => s.type)).toEqual(["LocalBusiness.openingHoursSpecification"]);
   });
