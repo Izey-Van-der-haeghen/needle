@@ -928,14 +928,20 @@ function followTabs() {
       }
     }, delay);
   };
+  // The tabs Chrome has named an address for in onUpdated since the panel began listening.
+  const named = new Set();
   chrome.tabs.onActivated.addListener(() => later());
   chrome.tabs.onUpdated.addListener((tabId, info) => {
     if (info.status) tabLoads.set(tabId, info.status);
+    // Chrome names a tab's address in the event only when it differs from the last one it reported for that tab.
+    const firstNamed = !!info.url && !named.has(tabId);
+    if (info.url) named.add(tabId);
     if (tabId !== currentTab?.id) return;
-    // A reload starts loading at the address on screen. Chrome names the address in the event only when it differs
-    // from the last one it reported for this tab: the first reload of a page the panel was opened on comes with it,
-    // the next ones without. A #fragment is another address: no reload.
-    if (info.status === 'loading' && (!info.url || info.url === pageUrl)) waitForLoad(true);
+    // A reload starts loading at the address on screen, so it comes without the address, or with it as the first one
+    // Chrome names for the tab (the first reload of a page the panel was opened on). Once Chrome has named one, a
+    // loading at the address on screen is a move back to it in the same document (Back after an anchor, a menu that
+    // drops the #fragment): no reload. A #fragment is another address: no reload either.
+    if (info.status === 'loading' && (!info.url || (firstNamed && info.url === pageUrl))) waitForLoad(true);
     if (info.status === 'complete') later();
     // A new address while the page doesn't reload (a single-page app): give its new view time to render.
     else if (info.url) later(info.status === 'loading' ? 400 : 1200);

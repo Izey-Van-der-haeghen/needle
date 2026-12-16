@@ -1,24 +1,22 @@
 // @vitest-environment jsdom
-// The browser round on the 1.1.0 release candidate, F1 (P1). Chrome names the tab's address in a "loading" event when
-// it hasn't reported that tab's address before. The reload of a page the side panel was opened on with the toolbar
-// button (no navigation since the panel began listening) comes as {status: "loading", url: <the same address>}; only
-// the reloads after it come as {status: "loading"} alone, as every reload does once the panel has followed a
-// navigation to the page. The panel took only a "loading" without an address for a reload, so the first "I've fixed
-// it, check again" in a panel opened on the page itself never audited, and "Reloading the page to check it again…"
-// stayed. A "loading" at the address on screen is a reload too now. The panel here is opened on the page itself.
+// The browser round on the 1.1.0 release candidate, F1 (P1). Chrome names a tab's address in onUpdated only when it
+// differs from the last one it reported for that tab. In a side panel opened with the toolbar button on the page itself
+// Chrome hasn't named one yet, so the first reload comes as {status: "loading", url: <the same address>}, and only the
+// reloads after it as {status: "loading"} alone, as every reload does once the panel has followed a navigation to the
+// page. The panel took only a "loading" without an address for a reload, so the first "I've fixed it, check again" in
+// such a panel never audited, and "Reloading the page to check it again…" stayed. The first address Chrome names for a
+// tab is a reload when it is the address on screen; the later presses here check that the reloads after it are still
+// read. The first press with a frame that keeps the tab loading: popup-fix-tracker-panel-reload-url-frame-1.1.0.
 import { describe, it, expect, vi, beforeAll, afterEach } from "vitest";
-import { loadPopup } from "./helpers/popup-harness.js";
 import { settle } from "./helpers/stale.js";
-import { FX, OTHER, scripting, seeded, $, line, unchangedThen } from "./helpers/fix-tracker.js";
+import { OTHER, $, line, unchangedThen } from "./helpers/fix-tracker.js";
+import { panelOnPage, SENTENCE } from "./helpers/panel-on-page.js";
 
-const SENTENCE = "Since your audit 2 d ago: 1 fixed, 1 new, 6 still open";
 const TIMEOUT_NOTE = "The page hasn't finished loading. When it has, press Refresh.";
-// The page in the tab: its document's token (content.js gives each document its own) and whether it has loaded.
-// Each reload gives it a new document as it commits (Chrome's "loading"); onCommit can change what the new one says.
-const page = { doc: "doc-1", readyState: "complete" };
-let docs = 1;
-let onCommit = null;
 let popup;
+let page;
+// The "loading" events of the tab, as the panel got them.
+const loadings = [];
 const audits = () => popup.tabMessages.filter((m) => m.msg.type === "ANALYZE_ONPAGE").length;
 const finished = () => vi.waitFor(() => expect($("export-audit-header").hidden).toBe(false), { timeout: 6000 });
 const quiet = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -28,34 +26,15 @@ const updated = (info) => popup.chrome.tabs.onUpdated._all.forEach((f) => f(popu
 const FAKE = { toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] };
 
 beforeAll(async () => {
-  popup = await loadPopup({
-    panel: true, locks: true, queryDelay: 50, scripting, reloadUrl: true,
-    local: { snapshots: seeded() },
-    tabHandlers: {
-      ANALYZE_ONPAGE: () => ({ ...FX.onpage, url: popup?.tab.url || FX.url, readyState: page.readyState, doc: page.doc }),
-      READY_STATE: () => ({ readyState: page.readyState, doc: page.doc })
-    }
-  });
-  let reloading = false;
-  const reload = popup.chrome.tabs.reload;
-  popup.chrome.tabs.reload = (...args) => { reloading = true; return reload(...args); };
-  popup.chrome.tabs.onUpdated.addListener((tabId, info) => {
-    if (!reloading || info.status !== "loading") return;
-    reloading = false;
-    page.doc = `doc-${++docs}`;
-    if (onCommit) onCommit();
-  });
-  await vi.waitFor(() => expect(line()).toBe(SENTENCE), { timeout: 6000 });
-  await finished();
-  await settle();
+  ({ popup, page } = await panelOnPage());
+  popup.chrome.tabs.onUpdated.addListener((tabId, info) => { if (info.status === "loading") loadings.push(info); });
 });
-// Each test starts from a loaded page, and a reload that names the address, as the first one in such a panel does.
+// Each test starts from a loaded page.
 afterEach(async () => {
   vi.useRealTimers();
-  onCommit = null;
+  page.onCommit = null;
   page.readyState = "complete";
   popup.setReload("load");
-  popup.setReloadUrl(true);
   await settle();
 });
 
@@ -66,6 +45,7 @@ describe("I've fixed it, check again, in a side panel opened on the page itself"
     $("fix-check-again").click();
     expect(popup.reloads).toHaveLength(1);
     await vi.waitFor(() => expect(document.activeElement?.id).toBe("fix-tracker-summary"), { timeout: 6000 });
+    expect(loadings).toEqual([{ status: "loading", url: popup.tab.url }]);
     expect(line()).toMatch(unchangedThen(SENTENCE));
     expect(busyShown()).toBe(false);
     await finished();
@@ -75,20 +55,20 @@ describe("I've fixed it, check again, in a side panel opened on the page itself"
   });
 
   it("a later press, its reload saying loading with no address: audited once too", async () => {
-    popup.setReloadUrl(false);
     const before = audits();
     $("fix-check-again").focus();
     $("fix-check-again").click();
     await vi.waitFor(() => expect(document.activeElement?.id).toBe("fix-tracker-summary"), { timeout: 6000 });
+    expect(loadings.at(-1)).toEqual({ status: "loading" });
     expect(line()).toMatch(unchangedThen(SENTENCE));
     await finished();
     await quiet(2600);
     expect(audits()).toBe(before + 1);
   });
 
-  it("the reload at the same address while a frame keeps the tab loading: the audit follows once the page says it has loaded", async () => {
+  it("a later press while a frame keeps the tab loading: the audit follows once the page says it has loaded", async () => {
     popup.setReload("frame");
-    onCommit = () => {
+    page.onCommit = () => {
       page.readyState = "interactive";
       setTimeout(() => { page.readyState = "complete"; }, 300);
     };
@@ -104,7 +84,7 @@ describe("I've fixed it, check again, in a side panel opened on the page itself"
     expect($("findings-slot").textContent).not.toContain(TIMEOUT_NOTE);
   });
 
-  it("while the reader types in Check a keyword, the audit of the reloaded page waits until they leave the box, then runs once", async () => {
+  it("a later press while the reader types in Check a keyword: the audit of the reloaded page waits until they leave the box, then runs once", async () => {
     const before = audits();
     $("fix-check-again").focus();
     $("fix-check-again").click();
@@ -141,9 +121,9 @@ describe("I've fixed it, check again, in a side panel opened on the page itself"
     expect(audits()).toBe(before);
   });
 
-  it("the reload at the same address whose page never finishes loading: the note after 30 s, and no audit until then", async () => {
+  it("a later press whose page never finishes loading: the note after 30 s, and no audit until then", async () => {
     popup.setReload("frame");
-    onCommit = () => { page.readyState = "interactive"; };
+    page.onCommit = () => { page.readyState = "interactive"; };
     const before = audits();
     vi.useFakeTimers(FAKE);
     $("fix-check-again").click();
@@ -164,7 +144,7 @@ describe("I've fixed it, check again, in a side panel opened on the page itself"
     expect(audits()).toBe(before + 1);
   });
 
-  it("the reload at the same address whose page then moves on while the reader types: the old address isn't read, the new one is", async () => {
+  it("a later press whose page then moves on while the reader types: the old address isn't read, the new one is", async () => {
     const before = audits();
     $("fix-check-again").click();
     const box = $("kw-input");

@@ -31,10 +31,10 @@ const read = (f) => readFileSync(path.join(ROOT, f), "utf8");
  *   loading and no complete comes (the 1.1.0 browser round, part 3, F2); "never": nothing happens (a prompt the user
  *   cancelled); "stuck": pending for good; "fail": it rejects. setReload(mode) changes it and puts the tab back to
  *   complete.
- * @param {boolean} [opts.reloadUrl] - the reload's "loading" event names the tab's address ({status, url}), as Chrome's
- *   does when it hasn't reported that tab's address before: the first reload of a page the side panel was opened on
- *   with the toolbar button. Without it (default) the event has no url, as Chrome's once it has reported the address
- *   (after the panel followed a navigation there). setReloadUrl(on) changes it.
+ * @param {boolean} [opts.reloadUrl] - Chrome hasn't named the tab's address since the view began listening (a side
+ *   panel opened with the toolbar button on the page itself): the first reload's "loading" event names it ({status,
+ *   url}), the ones after it don't, as Chrome names an address only when it differs from the last one it reported for
+ *   that tab. Without it (default) no reload's event has a url, as after the panel followed a navigation there.
  * @param {boolean} [opts.locks] - a navigator.locks stand-in: one holder per name, the others wait in order, as
  *   Web Locks do (without it, withStoreLock just runs). heldLocks() names the locks held now.
  * @param {number} [opts.queryDelay] - ms before chrome.tabs.query answers: in Chrome it is a round trip, not a
@@ -42,13 +42,11 @@ const read = (f) => readFileSync(path.join(ROOT, f), "utf8");
  * @param {Object} [opts.tab] - fields of the active tab at the start, such as {status: "loading"}: a tab that is
  *   still loading when the popup or side panel opens
  * @returns {Promise<{markedBeforePopupJs: boolean, storage: Object, chrome: Object, tab: Object, tabMessages: Object[],
- *   deliverChanges: () => Promise<void>, reloads: Object[], setReload: (mode: string) => void,
- *   setReloadUrl: (on: boolean) => void}>} whether theme-boot.js
+ *   deliverChanges: () => Promise<void>, reloads: Object[], setReload: (mode: string) => void}>} whether theme-boot.js
  *   marked the side panel; the stubbed chrome.storage (to read what the popup saved) and the whole stub (its
  *   onUpdated/onActivated listeners are in `_all`); the active tab, which a test may change (tabs.query and tabs.get
  *   answer with it); every chrome.tabs.sendMessage message, in order; a function that delivers the held onChanged
- *   events; every chrome.tabs.reload call ({tabId, props}); and the reload mode's setter, and
- *   reloadUrl's
+ *   events; every chrome.tabs.reload call ({tabId, props}); and the reload mode's setter
  */
 export async function loadPopup({ panel = false, activeTab = null, local = {}, sync = {}, onpage = {}, unreadable = "",
   tabHandlers: moreTabHandlers = {}, runtime = {}, scripting = null, allSites = false, deferChanges = false, reload = "load",
@@ -115,14 +113,15 @@ export async function loadPopup({ panel = false, activeTab = null, local = {}, s
       if (reloadMode === "stuck") return;
       setTimeout(() => {
         delete TAB.pendingUrl;
-        fireUpdated(namesUrl ? { status: "loading", url: TAB.url } : { status: "loading" });
+        const named = namesUrl;
+        namesUrl = false;
+        fireUpdated(named ? { status: "loading", url: TAB.url } : { status: "loading" });
         if (reloadMode === "frame") return;
         setTimeout(() => { TAB.status = "complete"; fireUpdated({ status: "complete" }); }, 20);
       }, 20);
     }, 10);
   };
   const setReload = (mode) => { reloadMode = mode; TAB.status = "complete"; delete TAB.pendingUrl; };
-  const setReloadUrl = (on) => { namesUrl = on; };
   // Web Locks: each name has one holder; a request waits for the ones before it.
   const lockQueues = new Map();
   const lockHolders = new Set();
@@ -160,5 +159,5 @@ export async function loadPopup({ panel = false, activeTab = null, local = {}, s
   // Wait until the On-page tab shows something (an audit, a notice or an error), at most 3 s.
   for (let t = 0; t < 300 && !document.querySelector("#panel-onpage > *:not(.loading)"); t++) await new Promise((r) => setTimeout(r, 10));
   const deliverChanges = async () => { held.splice(0).forEach((f) => f()); await new Promise((r) => setTimeout(r, 0)); };
-  return { markedBeforePopupJs, storage: globalThis.chrome.storage, chrome: globalThis.chrome, tab: TAB, tabMessages, deliverChanges, reloads, setReload, setReloadUrl, heldLocks };
+  return { markedBeforePopupJs, storage: globalThis.chrome.storage, chrome: globalThis.chrome, tab: TAB, tabMessages, deliverChanges, reloads, setReload, heldLocks };
 }
