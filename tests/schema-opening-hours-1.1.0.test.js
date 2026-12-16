@@ -111,6 +111,21 @@ describe("F1: the Worth adding ideas name openingHoursSpecification", () => {
     expect(hoursIdea({ ...md, microdataTypes: ["HairSalon", "PostalAddress"] }).map((s) => s.type)).toEqual(["LocalBusiness.openingHoursSpecification"]);
   });
 
+  it("a business that is only another party's gets no idea: a restaurant the page reviews, a ticket page's venue", () => {
+    // Review of d764da1: the idea asked whether a LocalBusiness was there on every node, but read the hours only on
+    // the site's own, so a review page whose restaurant gives its hours was told to add them.
+    const review = { "@context": ctx, "@type": "Review", itemReviewed: { "@type": "Restaurant", name: "Chez Marie", url: "https://chez-marie.example/", openingHours: "Mo-Su 12:00-22:00" }, reviewRating: { "@type": "Rating", ratingValue: 4 } };
+    const ticket = { "@context": ctx, "@type": "Event", name: "Night", startDate: "2027-01-09", location: { "@type": "NightClub", name: "Club", url: "https://club.example/", openingHours: "Fr-Sa 22:00-05:00" } };
+    for (const block of [review, ticket]) expect(hoursIdea(page(items(block), shown))).toEqual([]);
+  });
+
+  it("the site's own venue in a list of locations is read item by item: its hours count", () => {
+    const own = { "@type": "NightClub", name: "Club", url: HOME, openingHours: "Fr-Sa 22:00-05:00" };
+    const ev = (location) => ({ "@context": ctx, "@type": "Event", name: "Night", startDate: "2027-01-09", location });
+    expect(hoursIdea(page(items(ev(own)), shown))).toEqual([]);
+    expect(hoursIdea(page(items(ev([own])), shown))).toEqual([]);
+  });
+
   it("an empty list of hours is no hours", () => {
     expect(hoursIdea(page(items(restaurant({ openingHoursSpecification: [] })), shown)).map((s) => s.type)).toEqual(["LocalBusiness.openingHoursSpecification"]);
   });
