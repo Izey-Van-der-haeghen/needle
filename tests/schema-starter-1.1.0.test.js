@@ -337,7 +337,7 @@ describe("Article starter (spec tests 22 and 23)", () => {
 
 describe("types without a starter in this version", () => {
   it("VideoObject, LocalBusiness, opening hours, AggregateRating and Recipe give none", () => {
-    for (const type of ["VideoObject", "LocalBusiness", "LocalBusiness.openingHours", "AggregateRating", "Recipe", "Unknown"]) {
+    for (const type of ["VideoObject", "LocalBusiness", "LocalBusiness.openingHoursSpecification", "AggregateRating", "Recipe", "Unknown"]) {
       expect(buildStarters(suggestion(type), page()), type).toEqual([]);
     }
     expect(buildStarters(null, page())).toEqual([]);

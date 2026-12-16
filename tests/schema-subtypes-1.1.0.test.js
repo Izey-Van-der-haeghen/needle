@@ -82,10 +82,10 @@ describe("R1-SC-1: every schema.org type under Organization is an organisation",
     expect(typesOf({ ...homePage([]), schema: [], microdataTypes: ["HairSalon", "PostalAddress"] })).toEqual(["WebSite"]);
   });
 
-  it("a HairSalon without openingHours gets the opening-hours note, as a LocalBusiness does", () => {
+  it("a HairSalon without opening hours in its markup gets the opening-hours note, as a LocalBusiness does", () => {
     const signals = { isHomepage: false, hasOpeningHours: true };
-    expect(typesOf({ url: `${HOME}contact/`, schema: [{ type: "HairSalon", raw: business("HairSalon") }], schemaSignals: signals })).toEqual(["LocalBusiness.openingHours"]);
-    expect(typesOf({ url: `${HOME}contact/`, schema: [{ type: "LocalBusiness", raw: business("LocalBusiness") }], schemaSignals: signals })).toEqual(["LocalBusiness.openingHours"]);
+    expect(typesOf({ url: `${HOME}contact/`, schema: [{ type: "HairSalon", raw: business("HairSalon") }], schemaSignals: signals })).toEqual(["LocalBusiness.openingHoursSpecification"]);
+    expect(typesOf({ url: `${HOME}contact/`, schema: [{ type: "LocalBusiness", raw: business("LocalBusiness") }], schemaSignals: signals })).toEqual(["LocalBusiness.openingHoursSpecification"]);
   });
 
   it("a page with a UserReview gets no AggregateRating suggestion, as a page with a Review doesn't", () => {
