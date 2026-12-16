@@ -13,7 +13,7 @@ import { sendWithRetry, safeSendTabMessage, waitForTabLoad } from './lib/popup-m
 import { readableError } from './lib/errors.js';
 import { initTheme, setTheme } from './lib/theme.js';
 import { validateHreflang } from './lib/hreflang.js';
-import { analyzeTechnical, readSitemaps } from './lib/technical.js';
+import { analyzeTechnical, readSitemaps, lineAsWritten } from './lib/technical.js';
 import { pageFetcher, fetchInPage } from './lib/page-fetch.js';
 import { extensionFetcher, routedFetcher } from './lib/fetch-router.js';
 import { parseOtherHost, sameHostPath, tabPath, readReleaseSide, buildRelease, buildReleaseMd } from './lib/release.js';
@@ -4118,7 +4118,7 @@ function renderTechnical(d, age) {
       ${robots.pathAllowed ? row('This URL for Googlebot', robotsVerdict(robots.pathAllowed)) : ''}
       ${robots.bingAllowed ? row('This URL for Bingbot', robotsVerdict(robots.bingAllowed)) : ''}
       ${row('Sitemaps listed', robots.sitemaps?.length ? fmtNum(robots.sitemaps.length) : '<span class="muted">none</span>')}
-      ${robots.sitemaps?.length ? `<ul class="plain-list mono">${robots.sitemaps.slice(0, 10).map((s) => `<li>${escapeHtml(s)}</li>`).join('')}</ul>` : ''}
+      ${robots.sitemaps?.length ? `<ul class="plain-list mono">${robots.sitemaps.slice(0, 10).map((s) => `<li>${escapeHtml(lineAsWritten(s))}</li>`).join('')}</ul>` : ''}
       ${robots.ok ? `<details class="sub"><summary>Show robots.txt</summary><pre class="code" tabindex="0" role="region" aria-label="robots.txt">${escapeHtml((robots.text || '').slice(0, 20000))}</pre></details>` : ''}
       ${robotsTryFormHtml({ hint: initialDraft(d.robotsTxt || null).hint })}
     </div>
