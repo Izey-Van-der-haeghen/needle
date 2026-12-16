@@ -56,6 +56,9 @@ describe("a side panel opened on a page whose read it saved minutes ago", () => 
     $("check-broken").click();
     await vi.waitFor(() => expect(linkStatus()).toMatch(/^\d+ links checked: \d+ work, 1 broken$/), { timeout: 4000 });
     const shown = linkStatus();
+    // The link check says its summary 30 ms after drawing it (announce): listen only once it has, so what is heard is
+    // what the History API call causes.
+    await vi.waitFor(() => expect($("sr-status").textContent).toBe(shown));
     const recorded = historyWrites;
     const said = listenSaid();
     loads(FX.url, { status: "loading", url: FX.url });
