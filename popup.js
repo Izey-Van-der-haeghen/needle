@@ -147,8 +147,9 @@ let loadProbe = 0;
 // A re-read that waits while the reader types in "Check a keyword" (waitWhileTyping): {box, then, stale}, the box it
 // waits on, what runs once they leave it, and whether that is stale by then.
 let rereadDeferred = null;
-// The last fresh read of the page on screen: its document's token (content.js) and whether it had loaded. A read
-// again of that same document once loaded would find nothing new (rereadIfNewDocument).
+// The last read of the page on screen: its document's token (content.js) and whether it had loaded. A read again of
+// that same document once loaded would find nothing new (rereadIfNewDocument). A saved read (the 5-minute cache) has
+// the token of the document it read: the tab has that document still unless the page was reloaded since.
 let lastRead = null;
 // The checks the reader started (whileChecking) that are still running, each with the ticket of the audit it was
 // started on, and what runs once the last of the audit on screen has ended: the view's read once its page has loaded
@@ -1203,7 +1204,7 @@ async function loadOnpageAndTechnical(forceRefresh = false, { reason } = {}) {
     // The page says whether it had loaded when it was read (a saved read had). One that hadn't is read again once it
     // has; one that had ends the wait, unless a navigation will replace it.
     loaded = !op.data.readyState || op.data.readyState === 'complete';
-    lastRead = op.cached ? null : { doc: op.data.doc, loaded };
+    lastRead = { doc: op.data.doc, loaded };
     hook.sameDoc = !!keptDoc && !op.cached && op.data.doc === keptDoc;
     if (!loaded) { if (!readAgainWhenLoaded) waitForLoad(true, { navigating: false }); }
     else if (readAgainWhenLoaded && !provisionalReads) waitForLoad(false);
