@@ -792,7 +792,7 @@ function readIfStillHere(now) {
 /**
  * Read the page again (readAgainLoaded), unless the last read was of this same document once it had loaded. Chrome
  * reports a page's own History API call on its own address (a single-page app replacing its state) as the tab
- * loading with no new address, then complete: the side panel's sign of a reload (followTabs). Read again, the same
+ * loading at the address on screen, then complete: the side panel's sign of a reload (followTabs). Read again, the same
  * document would be recorded as a second audit, compared with the one just made.
  */
 async function rereadIfNewDocument() {
@@ -932,8 +932,10 @@ function followTabs() {
   chrome.tabs.onUpdated.addListener((tabId, info) => {
     if (info.status) tabLoads.set(tabId, info.status);
     if (tabId !== currentTab?.id) return;
-    // A reload starts loading without a new address.
-    if (info.status === 'loading' && !info.url) waitForLoad(true);
+    // A reload starts loading at the address on screen. Chrome names the address in the event only when it differs
+    // from the last one it reported for this tab: the first reload of a page the panel was opened on comes with it,
+    // the next ones without. A #fragment is another address: no reload.
+    if (info.status === 'loading' && (!info.url || info.url === pageUrl)) waitForLoad(true);
     if (info.status === 'complete') later();
     // A new address while the page doesn't reload (a single-page app): give its new view time to render.
     else if (info.url) later(info.status === 'loading' ? 400 : 1200);
