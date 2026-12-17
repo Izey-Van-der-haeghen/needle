@@ -4,8 +4,8 @@
 // a U+202E turned the address around on screen, and a zero-width space hid in it. They are drawn as the Sitemap card
 // draws such a line now: hidden characters shown escaped, as in an address. "Show robots.txt" still shows the file as
 // it is. Browser recheck of 16 December 2026, R-ST-1: these lists cut a valid address longer than 200 characters with
-// "…", as the Sitemap card's sentence does, so the report had the full address nowhere. The lists show every line
-// whole (lib/technical.js listedLine); only the card's sentence is cut (lineAsWritten).
+// "…", as the Sitemap card's sentence does, so the report had the full address nowhere. The lists show a line whole
+// up to 2,048 characters (lib/technical.js listedLine); the card's sentence is cut at 200 (lineAsWritten).
 import { describe, it, expect, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { buildHtmlReport } from "../lib/export.js";
