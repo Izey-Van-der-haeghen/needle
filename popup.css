@@ -72,7 +72,8 @@ details.sub > summary { color: var(--ink-2); font-size: 13px; overflow-wrap: any
 /* ----- Rows ----- */
 .row { display: grid; grid-template-columns: minmax(120px, 38%) 1fr; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--rule); }
 .row:last-child { border-bottom: 0; }
-.row .k { color: var(--ink-2); }
+/* A long label, such as a sitemap path, wraps in its column instead of running under the value's tag (R-D-2). */
+.row .k { color: var(--ink-2); overflow-wrap: anywhere; }
 .row .v { overflow-wrap: anywhere; }
 /* Page data in a label (robots values, errors) may be one long word: let it break. */
 .row .v .tag, .data-table .tag { overflow-wrap: anywhere; }
