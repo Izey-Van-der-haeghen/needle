@@ -4176,7 +4176,9 @@ function sitemapRowsHtml(s, { reading = false } = {}) {
   const offer = !s.needsAccess ? ''
     : reading ? loading('Reading the sitemap…')
     : `<div class="hint">${s.accessHost ? 'robots.txt also names a sitemap on' : "It's on"} <span class="wrap-anywhere">${accessHost}</span>. Needle can read it with access to websites.</div>${allowSitesButton('sitemap-read', 'sitemap-check')}`;
-  return `${row(escapeHtml(path), s.ok ? `${tag('valid', 'good')}${notes}${where}`
+  // A break after each "/": a long path wraps at a slash first, and inside a part only when it is wider than the column
+  // (.row .k wraps anywhere, R-D-2), so it doesn't end with one letter on a line of its own (R-1F-1).
+  return `${row(escapeHtml(path).replaceAll('/', '/<wbr>'), s.ok ? `${tag('valid', 'good')}${notes}${where}`
         // On another site, compressed in a way Needle can't unpack, or not a web address: no sign of a problem.
         : `${tag(s.reason || 'not found', s.unchecked ? 'neutral' : 'warn')}${where}`)}
       ${offer}
