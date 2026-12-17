@@ -274,8 +274,13 @@ describe("Clear in Compare", () => {
     $("compare-keyword").value = KEYWORD;
     $("compare-result").innerHTML = "";
     $("run-compare").click();
-    await vi.waitFor(() => expect($("compare-result").querySelector(".compare-table")).not.toBeNull());
+    // Wait for the new run itself: under load (CI, 17 December 2026) an earlier draw could put a table back first, and
+    // the count was read before this run asked DataForSEO.
+    await vi.waitFor(() => expect(FETCH_SERP).toHaveBeenCalledTimes(calls + 1));
+    await vi.waitFor(() => {
+      expect($("compare-result").querySelector(".compare-table")).not.toBeNull();
+      expect($("compare-result").textContent).not.toContain("From your Google search");
+    });
     expect(FETCH_SERP).toHaveBeenCalledTimes(calls + 1);
-    expect($("compare-result").textContent).not.toContain("From your Google search");
   });
 });
