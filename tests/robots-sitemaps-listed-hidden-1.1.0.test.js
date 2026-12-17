@@ -2,8 +2,10 @@
 // The browser round on the 1.1.0 release candidate, F-1 (P3, as the merged review's R-5). The Technical tab's
 // "Sitemaps listed" and the report's list drew each robots.txt Sitemap line with its hidden characters as they are, so
 // a U+202E turned the address around on screen, and a zero-width space hid in it. They are drawn as the Sitemap card
-// draws such a line now (lib/technical.js lineAsWritten): hidden characters shown escaped, as in an address, cut at
-// 200 characters. "Show robots.txt" still shows the file as it is.
+// draws such a line now: hidden characters shown escaped, as in an address. "Show robots.txt" still shows the file as
+// it is. Browser recheck of 16 December 2026, R-ST-1: these lists cut a valid address longer than 200 characters with
+// "…", as the Sitemap card's sentence does, so the report had the full address nowhere. The lists show every line
+// whole (lib/technical.js listedLine); only the card's sentence is cut (lineAsWritten).
 import { describe, it, expect, vi } from "vitest";
 import { JSDOM } from "jsdom";
 import { buildHtmlReport } from "../lib/export.js";
@@ -14,12 +16,12 @@ const SITE = new URL(FX.url).origin;
 // A line with a right-to-left override, one with a zero-width space, and one too long to show whole.
 const LONG = `${SITE}/${"s".repeat(300)}.xml`;
 const LINES = ["/site‮map.xml", `${SITE}/a​b.xml`, LONG];
-const SHOWN = ["/site%E2%80%AEmap.xml", `${SITE}/a%E2%80%8Bb.xml`, `${[...LONG].slice(0, 199).join("")}…`];
+const SHOWN = ["/site%E2%80%AEmap.xml", `${SITE}/a%E2%80%8Bb.xml`, LONG];
 const ROBOTS = `User-agent: *\nDisallow:\n\n${LINES.map((l) => `Sitemap: ${l}`).join("\n")}\n`;
 const HIDDEN = /[\p{Cc}\p{Cf}]/u;
 
 describe("robots.txt Sitemap lines with hidden characters", () => {
-  it("the report's list shows them escaped, and cuts a long one", () => {
+  it("the report's list shows them escaped, and a long one whole", () => {
     const page = { url: FX.url, title: "A title", description: "", canonical: FX.url, robots: "", lang: "en", headings: [], images: [], schema: [], hreflang: [], links: { details: [] }, og: {} };
     const technical = { status: 200, finalUrl: FX.url, redirected: false, fetchError: null, headers: {}, raw: null, sitemap: null,
       robotsTxt: { ok: true, status: 200, text: ROBOTS, sitemaps: LINES, pathAllowed: { allowed: true, rule: null }, bingAllowed: { allowed: true, rule: null } } };
