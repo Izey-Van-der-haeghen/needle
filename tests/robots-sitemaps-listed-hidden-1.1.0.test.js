@@ -51,5 +51,7 @@ describe("robots.txt Sitemap lines with hidden characters", () => {
     expect(items).toEqual(SHOWN);
     expect(items.some((t) => HIDDEN.test(t))).toBe(false);
     expect(card().querySelector("pre.code").textContent).toContain("Sitemap: /site‮map.xml");
+    // Three lines: all listed, so no "…and N more" (tests/popup-sitemaps-listed-more-1.1.0.test.js).
+    expect(card().querySelector("ul.plain-list.mono").nextElementSibling?.tagName).not.toBe("P");
   });
 });

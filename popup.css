@@ -74,6 +74,8 @@ details.sub > summary { color: var(--ink-2); font-size: 13px; overflow-wrap: any
 .row:last-child { border-bottom: 0; }
 /* A long label, such as a sitemap path, wraps in its column instead of running under the value's tag (R-D-2). */
 .row .k { color: var(--ink-2); overflow-wrap: anywhere; }
+/* A sitemap path evens out its last lines, so it rarely ends in a short tail (R-E-1). */
+.row .k:has(> .sitemap-path) { text-wrap: pretty; }
 .row .v { overflow-wrap: anywhere; }
 /* Page data in a label (robots values, errors) may be one long word: let it break. */
 .row .v .tag, .data-table .tag { overflow-wrap: anywhere; }

@@ -28,6 +28,10 @@ it("shows hostile texts as text in every tab, in History and in every check resu
   await refreshWithOnlyRawSitemap();
   expect(injected().map((el) => el.outerHTML.slice(0, 120))).toEqual([]);
   expect(sitemapCard().textContent).toContain(MARK);
+  // The path's break points (<wbr>) split the payload, so no attribute forms even unescaped: the label may hold only
+  // its own span and <wbr> elements (review of 17 December 2026).
+  expect([...sitemapCard().querySelectorAll(".row .k *")].map((el) => `${el.tagName.toLowerCase()}${el.className ? `.${el.className}` : ""}`)
+    .filter((t) => t !== "span.sitemap-path" && t !== "wbr")).toEqual([]);
 });
 
 it("keeps the hostile page's texts as text in the downloadable report too", async () => {

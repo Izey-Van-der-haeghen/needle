@@ -19,6 +19,11 @@ describe("popup.css", () => {
     expect(css).toMatch(/(^|\n)\.row \.k\s*\{[^}]*overflow-wrap:\s*anywhere/);
   });
 
+  it("evens out the last lines of a sitemap path, so a long one doesn't end in a short tail", () => {
+    // R-E-1, measured as K4: only the Sitemap card's path label, so no other row changes.
+    expect(css).toMatch(/(^|\n)\.row \.k:has\(> \.sitemap-path\)\s*\{[^}]*text-wrap:\s*pretty/);
+  });
+
   it("keeps History, theme and Settings in place in the side panel when Download appears", () => {
     // The brand takes the free space, so a new icon appears to the left of History.
     expect(css).toMatch(/(^|\n)html\.side-panel \.topbar \.brand\s*\{[^}]*margin-inline-end:\s*auto/);

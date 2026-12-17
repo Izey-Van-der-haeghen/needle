@@ -13,7 +13,7 @@ import { sendWithRetry, safeSendTabMessage, waitForTabLoad } from './lib/popup-m
 import { readableError } from './lib/errors.js';
 import { initTheme, setTheme } from './lib/theme.js';
 import { validateHreflang } from './lib/hreflang.js';
-import { analyzeTechnical, readSitemaps, listedLine } from './lib/technical.js';
+import { analyzeTechnical, readSitemaps, listedLine, sitemapLabel, lineAsWritten } from './lib/technical.js';
 import { pageFetcher, fetchInPage } from './lib/page-fetch.js';
 import { extensionFetcher, routedFetcher } from './lib/fetch-router.js';
 import { parseOtherHost, sameHostPath, tabPath, readReleaseSide, buildRelease, buildReleaseMd } from './lib/release.js';
@@ -4125,7 +4125,7 @@ function renderTechnical(d, age) {
       ${robots.pathAllowed ? row('This URL for Googlebot', robotsVerdict(robots.pathAllowed)) : ''}
       ${robots.bingAllowed ? row('This URL for Bingbot', robotsVerdict(robots.bingAllowed)) : ''}
       ${row('Sitemaps listed', robots.sitemaps?.length ? fmtNum(robots.sitemaps.length) : '<span class="muted">none</span>')}
-      ${robots.sitemaps?.length ? `<ul class="plain-list mono">${robots.sitemaps.slice(0, 10).map((s) => `<li>${escapeHtml(listedLine(s))}</li>`).join('')}</ul>` : ''}
+      ${robots.sitemaps?.length ? `<ul class="plain-list mono">${robots.sitemaps.slice(0, 10).map((s) => `<li>${escapeHtml(listedLine(s))}</li>`).join('')}</ul>${robots.sitemaps.length > 10 ? `<p class="muted">…and ${fmtNum(robots.sitemaps.length - 10)} more. The downloaded report lists them all.</p>` : ''}` : ''}
       ${robots.ok ? `<details class="sub"><summary>Show robots.txt</summary><pre class="code" tabindex="0" role="region" aria-label="robots.txt">${escapeHtml((robots.text || '').slice(0, 20000))}</pre></details>` : ''}
       ${robotsTryFormHtml({ hint: initialDraft(d.robotsTxt || null).hint })}
     </div>
@@ -4165,8 +4165,8 @@ function sitemapCardHtml(d) {
  * card is drawn on every audit, so it announces nothing. `reading`: the re-read after the grant is running.
  */
 function sitemapRowsHtml(s, { reading = false } = {}) {
-  // A robots.txt line that isn't a full address is named as written (lib/technical.js readSitemaps: line).
-  const path = typeof s.line === 'string' ? s.line : s.url ? (() => { try { return new URL(s.url).pathname; } catch { return '/sitemap.xml'; } })() : '/sitemap.xml';
+  // A robots.txt line that isn't a full address is named as written, else the address's path (lib/technical.js).
+  const path = sitemapLabel(s);
   const host = s.host ? nameBit(readableHost(s.host)) : '';
   // "on another site, not checked" names its site in the hint below instead.
   const where = host && !(s.unchecked && s.needsAccess) ? ` <span class="muted">on ${escapeHtml(host)}</span>` : '';
@@ -4176,9 +4176,10 @@ function sitemapRowsHtml(s, { reading = false } = {}) {
   const offer = !s.needsAccess ? ''
     : reading ? loading('Reading the sitemap…')
     : `<div class="hint">${s.accessHost ? 'robots.txt also names a sitemap on' : "It's on"} <span class="wrap-anywhere">${accessHost}</span>. Needle can read it with access to websites.</div>${allowSitesButton('sitemap-read', 'sitemap-check')}`;
-  // A break after each "/": a long path wraps at a slash first, and inside a part only when it is wider than the column
-  // (.row .k wraps anywhere, R-D-2), so it doesn't end with one letter on a line of its own (R-1F-1).
-  return `${row(escapeHtml(path).replaceAll('/', '/<wbr>'), s.ok ? `${tag('valid', 'good')}${notes}${where}`
+  // A break after each "/" but the first, and after each "_" (a hyphen gives one already): a long path wraps there, and
+  // inside a part only when it is wider than the column (.row .k wraps anywhere, R-D-2). With text-wrap: pretty on the
+  // label a real path rarely ends with a letter or two, or a lone "/", on a line of its own (R-1F-1, R-E-1, measured as K4).
+  return `${row(`<span class="sitemap-path">${escapeHtml(path).replace(/(?!^)\//g, '/<wbr>').replaceAll('_', '_<wbr>')}</span>`, s.ok ? `${tag('valid', 'good')}${notes}${where}`
         // On another site, compressed in a way Needle can't unpack, or not a web address: no sign of a problem.
         : `${tag(s.reason || 'not found', s.unchecked ? 'neutral' : 'warn')}${where}`)}
       ${offer}
@@ -4242,7 +4243,8 @@ async function sitemapCheck(box) {
     const hint = sitemapCheckHint(r);
     const why = `<div class="hint">${escapeHtml(hint.text)}</div>${hint.offerAccess ? allowSitesButton('sitemap-check') : ''}`;
     rerender(box, r.found
-      ? `<p>${tag(line.tag, line.kind)} in <span class="mono wrap-anywhere">${escapeHtml(displayUrl(r.sitemap))}</span></p>`
+      // The file's address, cut at 200 characters: a hostile sitemap index can list one of a million (review, 17 December).
+      ? `<p>${tag(line.tag, line.kind)} in <span class="mono wrap-anywhere">${escapeHtml(lineAsWritten(displayUrl(r.sitemap)))}</span></p>`
       : `<p>${tag(line.tag, line.kind)}${line.note ? ` <span class="muted">${escapeHtml(line.note)}</span>` : ''}</p>${why}`);
   } catch (e) {
     rerender(box, errorBox('The sitemap check failed', e.message));
